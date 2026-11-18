@@ -18,6 +18,15 @@ const secret = () => process.env.ADMIN_SECRET ?? "";
 export const authConfigured = () =>
   Boolean((process.env.ADMIN_PASSWORD_HASH || process.env.ADMIN_PASSWORD) && secret().length >= 32);
 
+/** What's missing from the admin login setup (names only — never values). */
+export function authSetupProblems() {
+  const problems: string[] = [];
+  if (!process.env.ADMIN_PASSWORD_HASH && !process.env.ADMIN_PASSWORD) problems.push("ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) is not set.");
+  if (!secret()) problems.push("ADMIN_SECRET is not set.");
+  else if (secret().length < 32) problems.push(`ADMIN_SECRET is too short (${secret().length} characters — needs at least 32).`);
+  return problems;
+}
+
 function sign(value: string) {
   return createHmac("sha256", secret()).update(value).digest("base64url");
 }

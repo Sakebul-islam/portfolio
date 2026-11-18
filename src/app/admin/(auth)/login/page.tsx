@@ -1,21 +1,48 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
-import { authConfigured, isAdmin } from "@/lib/auth";
+import { authSetupProblems, isAdmin } from "@/lib/auth";
 import LoginForm from "./LoginForm";
 
-async function AlreadyIn() {
+/**
+ * Checked on every request (not at build time), so adding the env vars on the host
+ * and redeploying is all it takes — the page never gets stuck on an old answer.
+ */
+async function LoginGate() {
+  await connection();
   if (await isAdmin()) redirect("/admin");
-  return null;
+  const problems = authSetupProblems();
+  if (problems.length === 0) return <LoginForm />;
+
+  const dev = process.env.NODE_ENV !== "production";
+  return (
+    <div className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-5 text-sm leading-relaxed text-dim">
+      <p className="font-medium text-amber-300">Admin login isn&apos;t set up yet.</p>
+      <ul className="mt-3 list-disc space-y-1 pl-5">
+        {problems.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+      <p className="mt-3">
+        {dev ? (
+          <>
+            Add them to <code className="text-paper">.env.local</code> and restart the dev server.
+          </>
+        ) : (
+          <>
+            Add them in your host&apos;s environment variables (Netlify: <span className="text-paper">Site configuration → Environment variables</span>), then
+            redeploy.
+          </>
+        )}
+      </p>
+    </div>
+  );
 }
 
 export default function LoginPage() {
-  const configured = authConfigured();
   return (
     <main className="grid min-h-svh place-items-center p-5">
-      <Suspense fallback={null}>
-        <AlreadyIn />
-      </Suspense>
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
           <LogoMark className="size-10" />
@@ -24,17 +51,9 @@ export default function LoginPage() {
             <p className="text-sm text-dim">Blog, projects & experience</p>
           </div>
         </div>
-        {configured ? (
-          <LoginForm />
-        ) : (
-          <div className="rounded-xl border border-line bg-ink-2 p-5 text-sm leading-relaxed text-dim">
-            <p className="font-medium text-paper">Admin login isn&apos;t set up yet.</p>
-            <p className="mt-2">
-              Add <code className="text-volt">ADMIN_PASSWORD</code> and <code className="text-volt">ADMIN_SECRET</code> to{" "}
-              <code>.env.local</code>, then restart the dev server.
-            </p>
-          </div>
-        )}
+        <Suspense fallback={<div className="h-44 animate-pulse rounded-xl bg-ink-2" />}>
+          <LoginGate />
+        </Suspense>
       </div>
     </main>
   );
