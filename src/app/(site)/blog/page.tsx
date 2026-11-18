@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import { getPublishedPosts } from "@/lib/content";
+import BlogIndex from "@/components/BlogIndex";
+
+export const metadata: Metadata = {
+  title: "Blog",
+  description: "Notes on frontend craft, Next.js and my journey into AI-driven software engineering — by Sakebul Islam.",
+  alternates: { canonical: "/blog" },
+};
+
+export default async function BlogPage() {
+  const posts = await getPublishedPosts();
+  return (
+    <main className="hero-glow mx-auto max-w-[1400px] px-5 pt-36 pb-28 sm:px-8">
+      <p className="label">Blog · {posts.length} article{posts.length === 1 ? "" : "s"}</p>
+      <h1 className="mt-6 max-w-4xl text-[clamp(2.8rem,7vw,6.5rem)] leading-[0.92] font-medium tracking-[-0.045em]">
+        Notes on building <span className="serif text-volt">for the web.</span>
+      </h1>
+      <p className="mt-6 max-w-xl text-lg leading-relaxed text-dim text-pretty">
+        Frontend craft, Next.js patterns, and what I&apos;m learning on the road to AI-driven engineering.
+      </p>
+      <div className="mt-16">
+        {posts.length ? (
+          <BlogIndex posts={posts} />
+        ) : (
+          <p className="rounded-2xl border border-dashed border-line p-12 text-center text-dim">
+            The first article is on its way — check back soon.
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}

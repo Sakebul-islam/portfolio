@@ -1,0 +1,134 @@
+/**
+ * Public content readers. Cached with "use cache" + tags; admin actions call updateTag() to refresh.
+ * Every reader falls back to the static content in data.ts if the database isn't connected,
+ * is empty, or errors — so the site never goes blank.
+ */
+import { and, asc, desc, eq, lte } from "drizzle-orm";
+import { cacheLife, cacheTag } from "next/cache";
+import { db, schema } from "@/db";
+import { jobs as staticJobs, projects as staticProjects, type Job, type Project } from "./data";
+
+export const TAGS = { posts: "posts", projects: "projects", jobs: "jobs" } as const;
+
+export type Post = {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverUrl: string | null;
+  tags: string[];
+  publishedAt: string; // ISO
+  readingMinutes: number;
+};
+
+export const readingMinutes = (md: string) => Math.max(1, Math.round(md.trim().split(/\s+/).length / 220));
+
+function toPost(r: typeof schema.posts.$inferSelect): Post {
+  return {
+    id: r.id,
+    slug: r.slug,
+    title: r.title,
+    excerpt: r.excerpt,
+    content: r.content,
+    coverUrl: r.coverUrl,
+    tags: r.tags,
+    publishedAt: (r.publishedAt ?? r.createdAt).toISOString(),
+    readingMinutes: readingMinutes(r.content),
+  };
+}
+
+export async function getPublishedPosts(): Promise<Post[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(TAGS.posts);
+  if (!db) return [];
+  try {
+    const rows = await db
+      .select()
+      .from(schema.posts)
+      .where(and(eq(schema.posts.published, true), lte(schema.posts.publishedAt, new Date())))
+      .orderBy(desc(schema.posts.publishedAt));
+    return rows.map(toPost);
+  } catch (err) {
+    console.error("[content] posts", err);
+    return [];
+  }
+}
+
+export async function getPostBySlug(slug: string): Promise<Post | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(TAGS.posts, `post:${slug}`);
+  if (!db) return null;
+  try {
+    const [row] = await db
+      .select()
+      .from(schema.posts)
+      .where(and(eq(schema.posts.slug, slug), eq(schema.posts.published, true)))
+      .limit(1);
+    return row ? toPost(row) : null;
+  } catch (err) {
+    console.error("[content] post", err);
+    return null;
+  }
+}
+
+export async function getProjects(): Promise<Project[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(TAGS.projects);
+  if (!db) return staticProjects;
+  try {
+    const rows = await db
+      .select()
+      .from(schema.projects)
+      .where(eq(schema.projects.visible, true))
+      .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));
+    if (rows.length === 0) return staticProjects;
+    return rows.map((r) => ({
+      slug: r.slug,
+      title: r.title,
+      tag: r.tag,
+      role: r.role,
+      desc: r.description,
+      features: r.features,
+      stack: r.stack,
+      image: r.imageUrl || "/work/skillup.png",
+      live: r.liveUrl,
+      client: r.clientUrl,
+      server: r.serverUrl,
+      accent: r.accent,
+    }));
+  } catch (err) {
+    console.error("[content] projects", err);
+    return staticProjects;
+  }
+}
+
+export async function getJobs(): Promise<Job[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(TAGS.jobs);
+  if (!db) return staticJobs;
+  try {
+    const rows = await db.select().from(schema.jobs).orderBy(asc(schema.jobs.sortOrder), desc(schema.jobs.start));
+    if (rows.length === 0) return staticJobs;
+    return rows.map((r) => ({
+      title: r.title,
+      company: r.company,
+      monogram: r.monogram || r.company.slice(0, 2).toUpperCase(),
+      type: r.type,
+      mode: r.mode,
+      location: r.location,
+      start: r.start,
+      end: r.end,
+      summary: r.summary,
+      highlights: r.highlights,
+      stack: r.stack,
+    }));
+  } catch (err) {
+    console.error("[content] jobs", err);
+    return staticJobs;
+  }
+}

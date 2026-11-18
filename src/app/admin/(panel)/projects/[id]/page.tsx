@@ -1,0 +1,70 @@
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import RequestTime from "@/components/admin/RequestTime";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { isUuid } from "@/lib/ids";
+import { deleteProject } from "@/app/admin/actions";
+import ProjectEditor, { type ProjectInput } from "@/components/admin/ProjectEditor";
+import { DeleteButton } from "@/components/admin/fields";
+import { NoDb, PageHead } from "@/components/admin/PageHead";
+
+const blank: ProjectInput = {
+  slug: "",
+  title: "",
+  tag: "",
+  role: "",
+  description: "",
+  features: [],
+  stack: [],
+  imageUrl: "",
+  liveUrl: "",
+  clientUrl: "",
+  serverUrl: "",
+  accent: "#d4ff3f",
+  sortOrder: 0,
+  visible: true,
+};
+
+async function EditProject({ params, searchParams }: PageProps<"/admin/projects/[id]">) {
+  await connection(); // admin is always live data (request-time)
+  const { id } = await params;
+  const { saved } = await searchParams;
+  if (!db) return (<><PageHead title="Project" back="/admin/projects" /><NoDb /></>);
+
+  let project = blank;
+  if (id !== "new") {
+    if (!isUuid(id)) notFound();
+    const [row] = await db.select().from(schema.projects).where(eq(schema.projects.id, id)).limit(1);
+    if (!row) notFound();
+    project = row;
+  }
+
+  return (
+    <>
+      <PageHead title={project.id ? "Edit project" : "New project"} back="/admin/projects">
+        {project.id && <DeleteButton action={deleteProject} id={project.id} what="project" />}
+      </PageHead>
+      <ProjectEditor key={project.id ?? "new"} project={project} created={saved === "1"} />
+    </>
+  );
+}
+
+// Prerender the "new" form; real ids are resolved at request time (behind admin auth).
+export function generateStaticParams() {
+  return [{ id: "new" }];
+}
+
+export default function Page(props: PageProps<"/admin/projects/[id]">) {
+  return (
+    <>
+      <Suspense fallback={null}>
+        <RequestTime />
+      </Suspense>
+      <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-ink-2" />}>
+        <EditProject {...props} />
+      </Suspense>
+    </>
+  );
+}

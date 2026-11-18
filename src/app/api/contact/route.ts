@@ -1,0 +1,89 @@
+import nodemailer, { type Transporter } from "nodemailer";
+import { profile } from "@/lib/data";
+import { contactEmailHtml } from "@/lib/email-template";
+import { ipFromRequest, rateLimit, waitText } from "@/lib/security";
+import { getSettings } from "@/lib/settings";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+
+
+// Sends contact-form messages to Sakebul's inbox through Gmail SMTP.
+// Credentials come from Admin → Settings (falls back to GMAIL_USER / GMAIL_APP_PASSWORD in .env.local).
+
+const LIMITS = { name: 80, email: 120, message: 4000 };
+
+
+const json = (body: unknown, status = 200) => Response.json(body, { status });
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+
+let cached: { id: string; t: Transporter } | null = null;
+async function mailer() {
+  const s = await getSettings(["email.gmailUser", "email.gmailAppPassword", "email.contactTo", "profile.email"]);
+  const user = s["email.gmailUser"];
+  const pass = s["email.gmailAppPassword"].replace(/\s+/g, ""); // Google shows it with spaces
+  if (!user || !pass) return null;
+  const id = `${user}:${pass}`;
+  if (cached?.id !== id) cached = { id, t: nodemailer.createTransport({ service: "gmail", auth: { user, pass } }) };
+  return { t: cached.t, user, to: s["email.contactTo"] || s["profile.email"] };
+}
+
+export async function POST(req: Request) {
+  let data: Record<string, unknown>;
+  try {
+    data = await req.json();
+  } catch {
+    return json({ error: "Bad request" }, 400);
+  }
+
+  // Honeypot: real people never fill the hidden "company" field.
+  if (typeof data.company === "string" && data.company.trim()) return json({ ok: true });
+
+  const name = oneLine(String(data.name ?? "")).slice(0, LIMITS.name);
+  const email = oneLine(String(data.email ?? "")).slice(0, LIMITS.email);
+  const message = String(data.message ?? "").trim().slice(0, LIMITS.message);
+
+  if (!name || !message) return json({ error: "Please add your name and a message." }, 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: "Please enter a valid email address." }, 400);
+
+  const ip = ipFromRequest(req);
+  const [perIp, daily] = await Promise.all([rateLimit(`contact:${ip}`, 3, 600), rateLimit("contact:global:day", 50, 86_400)]);
+  if (!perIp.ok) return json({ error: `Too many messages — please try again in ${waitText(perIp.retryAfterSec)}.` }, 429);
+  if (!daily.ok) return json({ error: "The contact form is busy today — please email me directly.", fallback: true }, 429);
+
+  // 1) Always save to the admin Inbox first, so no message is ever lost.
+  let savedId: string | null = null;
+  if (db) {
+    try {
+      const [row] = await db
+        .insert(schema.messages)
+        .values({ name, email, message, ip, userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300) })
+        .returning({ id: schema.messages.id });
+      savedId = row.id;
+    } catch (err) {
+      console.error("[contact] save failed", (err as Error).message);
+    }
+  }
+
+  // 2) Then notify by email (if Gmail is configured).
+  const m = await mailer();
+  if (!m) return savedId ? json({ ok: true }) : json({ error: "Email isn't set up yet.", fallback: true }, 503);
+
+  const when = new Date().toLocaleString("en-US", { timeZone: profile.timeZone, dateStyle: "medium", timeStyle: "short" });
+
+  try {
+    await m.t.sendMail({
+      from: { name: `Portfolio · ${name}`, address: m.user },
+      to: m.to,
+      replyTo: { name, address: email },
+      subject: `New message from ${name} — sakebul.com`,
+      text: `${message}\n\n— ${name} <${email}>\nSent from the portfolio contact form · ${when} (Dhaka)`,
+      html: contactEmailHtml({ name, email, message, when, site: "sakebul.com" }),
+    });
+    if (db && savedId) await db.update(schema.messages).set({ emailed: true }).where(eq(schema.messages.id, savedId)).catch(() => {});
+    return json({ ok: true });
+  } catch (err) {
+    console.error("[contact] send failed", (err as Error).message);
+    // Saved in the Inbox already → the visitor's message still reached you.
+    return savedId ? json({ ok: true }) : json({ error: "Couldn't send right now.", fallback: true }, 502);
+  }
+}

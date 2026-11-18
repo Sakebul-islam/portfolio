@@ -1,0 +1,74 @@
+"use client";
+import { motion } from "motion/react";
+import type { ReactNode } from "react";
+
+const ease = [0.22, 1, 0.36, 1] as const;
+
+export function Reveal({
+  children,
+  delay = 0,
+  className,
+  y = 32,
+}: {
+  children: ReactNode;
+  delay?: number;
+  className?: string;
+  y?: number;
+}) {
+  return (
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, y }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-80px" }}
+      transition={{ duration: 0.9, delay, ease }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** Masked line-by-line headline reveal. */
+export function LineReveal({ lines, className }: { lines: ReactNode[]; className?: string }) {
+  return (
+    <span className={className}>
+      {lines.map((l, i) => (
+        <span key={i} className="block overflow-hidden pb-[0.08em]">
+          <motion.span
+            className="block"
+            initial={{ y: "105%" }}
+            whileInView={{ y: 0 }}
+            viewport={{ once: true }}
+            transition={{ duration: 1, delay: i * 0.08, ease }}
+          >
+            {l}
+          </motion.span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function SectionHead({
+  index,
+  label,
+  title,
+  aside,
+}: {
+  index: string;
+  label: string;
+  title: ReactNode[];
+  aside?: ReactNode;
+}) {
+  return (
+    <div className="mb-14 grid gap-6 border-t border-line pt-6 md:grid-cols-12">
+      <p className="label md:col-span-3">
+        ({index}) {label}
+      </p>
+      <h2 className="text-4xl leading-[0.95] font-medium tracking-tight sm:text-6xl md:col-span-7">
+        <LineReveal lines={title} />
+      </h2>
+      {aside && <div className="self-end md:col-span-2 md:text-right">{aside}</div>}
+    </div>
+  );
+}
