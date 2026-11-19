@@ -2,7 +2,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
 import nodemailer from "nodemailer";
-import { GoogleGenAI } from "@google/genai";
+import { aiErrorMessage, generateGemini } from "@/lib/gemini";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { audit } from "@/lib/security";
@@ -88,22 +88,21 @@ export async function testIntegration(group: "ai" | "email" | "media"): Promise<
     if (group === "ai") {
       const s = await getSettings(["ai.geminiKey", "ai.model"]);
       if (!s["ai.geminiKey"]) return { error: "No Gemini API key set." };
-      const ai = new GoogleGenAI({ apiKey: s["ai.geminiKey"] });
-      // Same fallback order the chat uses — quota is counted per model.
-      const models = [...new Set([s["ai.model"], "gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite"])].filter(Boolean);
-      const failed: string[] = [];
-      for (const model of models) {
-        try {
-          const res = await ai.models.generateContent({ model, contents: "Reply with exactly: OK", config: { abortSignal: AbortSignal.timeout(20_000), maxOutputTokens: 10 } });
-          const note = failed.length ? ` (${failed.join(", ")} unavailable — the chat falls back automatically)` : "";
-          return { ok: true, message: `Gemini works — “${(res.text ?? "").trim().slice(0, 20)}” from ${model}${note}` };
-        } catch (err) {
-          const status = (err as { status?: number }).status;
-          failed.push(`${model}: ${status === 429 ? "quota used up" : status ?? "error"}`);
-          if (status === 400 || status === 401 || status === 403) return { error: "Gemini rejected the API key — check it in AI Studio." };
-        }
+      // Same model order and fallbacks the chat uses.
+      const started = Date.now();
+      try {
+        const { text, model } = await generateGemini({
+          apiKey: s["ai.geminiKey"],
+          contents: "Reply with exactly: OK",
+          config: { maxOutputTokens: 10 },
+          firstTokenMs: 8_000,
+          totalMs: 15_000,
+        });
+        const note = s["ai.model"] && model !== s["ai.model"] ? ` (${s["ai.model"]} was unavailable, so it fell back)` : "";
+        return { ok: true, message: `Gemini works — “${text.trim().slice(0, 20)}” from ${model} in ${((Date.now() - started) / 1000).toFixed(1)} s${note}` };
+      } catch (err) {
+        return { error: aiErrorMessage(err) };
       }
-      return { error: `No Gemini model is available right now — ${failed.join("; ")}. Free-tier quota resets daily; or enable billing in AI Studio.` };
     }
     if (group === "email") {
       const s = await getSettings(["email.gmailUser", "email.gmailAppPassword"]);

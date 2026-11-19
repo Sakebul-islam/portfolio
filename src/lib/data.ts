@@ -19,7 +19,7 @@ export const profile = {
 export const nav = [
   { label: "Work", href: "/#work" },
   { label: "About", href: "/#about" },
-  { label: "Experience", href: "/#experience" },
+  { label: "Experience", href: "/experience" },
   { label: "Blog", href: "/blog" },
   { label: "Contact", href: "/contact" },
 ];

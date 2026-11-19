@@ -7,6 +7,9 @@ import { NoDb, PageHead } from "@/components/admin/PageHead";
 import InboxList from "@/components/admin/InboxList";
 import { markAllRead } from "@/app/admin/inbox-actions";
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default async function MessagesPage({ searchParams }: PageProps<"/admin/messages">) {
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Inbox" /><NoDb /></>);
@@ -60,6 +63,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
               id: r.id,
               name: r.name,
               email: r.email,
+              type: r.type,
               message: r.message,
               ip: r.ip,
               emailed: r.emailed,

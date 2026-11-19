@@ -25,6 +25,25 @@ function sign(params: Record<string, string | number>, secret: string) {
   return createHash("sha1").update(base + secret).digest("hex");
 }
 
+/**
+ * Server-side upload of a remote URL or a data: URI into portfolio/<sub>/<publicId>.
+ * Used by the auto-blog for cover images. Returns the delivery URL.
+ */
+export async function uploadRemote(file: string, sub: "blog" | "projects", publicId: string) {
+  const c = await creds();
+  if (!c) throw new Error("Cloudinary isn't configured (Settings → Media).");
+  const params = { folder: `${ROOT_FOLDER}/${sub}`, public_id: publicId.slice(0, 100), timestamp: Math.round(Date.now() / 1000), overwrite: "true" };
+  const body = new FormData();
+  body.append("file", file);
+  for (const [k, v] of Object.entries(params)) body.append(k, String(v));
+  body.append("api_key", c.apiKey);
+  body.append("signature", sign(params, c.secret));
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${c.cloud}/image/upload`, { method: "POST", body, signal: AbortSignal.timeout(25_000) });
+  const out = (await res.json()) as { secure_url?: string; error?: { message?: string } };
+  if (!res.ok || !out.secure_url) throw new Error(out.error?.message || `Cloudinary HTTP ${res.status}`);
+  return out.secure_url;
+}
+
 export async function uploadSignature(sub: "blog" | "projects") {
   const c = await creds();
   if (!c) return null;

@@ -50,7 +50,7 @@ export default function Header() {
   return (
     <>
       <header
-        className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
+        className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${profile.features.timeTab ? "time-gutter" : ""} ${
           scrolled ? "border-b border-line bg-ink/75 backdrop-blur-xl" : "border-b border-transparent"
         }`}
       >
@@ -80,14 +80,14 @@ export default function Header() {
           <div className="flex items-center justify-end gap-4">
             <a
               href="/contact"
-              className="hidden items-center gap-1.5 rounded-full bg-paper px-4 py-2 text-sm font-medium text-ink transition hover:bg-volt sm:inline-flex"
+              className="btn btn-light btn-magnetic hidden h-9 rounded-full px-4 text-sm sm:inline-flex"
             >
               Let&apos;s talk <ArrowUpRight className="size-4" />
             </a>
             <button
               onClick={() => setOpen(true)}
               aria-label="Open menu"
-              className="grid size-10 place-items-center rounded-full border border-line md:hidden"
+              className="btn btn-ghost size-10 rounded-full md:hidden"
             >
               <Menu className="size-4" />
             </button>
@@ -106,7 +106,7 @@ export default function Header() {
           >
             <div className="flex items-center justify-between">
               <LogoMark className="size-9" />
-              <button onClick={() => setOpen(false)} aria-label="Close menu" className="grid size-10 place-items-center rounded-full border border-line">
+              <button onClick={() => setOpen(false)} aria-label="Close menu" className="btn btn-ghost size-10 rounded-full">
                 <X className="size-4" />
               </button>
             </div>

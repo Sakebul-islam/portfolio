@@ -5,11 +5,13 @@ import { AnimatePresence, motion } from "motion/react";
 import toast from "react-hot-toast";
 import { ChevronLeft, ChevronRight, Copy, MailOpen, MailWarning, Reply, Trash2, X } from "lucide-react";
 import { deleteMessage, setMessageRead } from "@/app/admin/inbox-actions";
+import { queryLabel } from "@/lib/query-types";
 
 export type InboxMessage = {
   id: string;
   name: string;
   email: string;
+  type: string;
   message: string;
   ip: string;
   emailed: boolean;
@@ -125,7 +127,10 @@ export default function InboxList({ messages }: { messages: InboxMessage[] }) {
                     {ago(m.createdAt)}
                   </span>
                 </span>
-                <span className="mt-1 line-clamp-2 block text-sm text-dim">{m.message}</span>
+                <span className="mt-1 flex items-start gap-2 text-sm text-dim">
+                  <span className="mt-0.5 shrink-0 rounded border border-volt/30 bg-volt/10 px-1.5 py-px text-[0.65rem] text-volt">{queryLabel(m.type)}</span>
+                  <span className="line-clamp-2">{m.message}</span>
+                </span>
                 {!m.emailed && (
                   <span className="mt-2 inline-flex items-center gap-1 text-xs text-amber-300">
                     <MailWarning className="size-3.5" /> Email notification wasn&apos;t sent — saved here only
@@ -161,8 +166,9 @@ export default function InboxList({ messages }: { messages: InboxMessage[] }) {
                   {current.name.charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p id="msg-title" className="truncate font-medium">
+                  <p id="msg-title" className="flex items-center gap-2 truncate font-medium">
                     {current.name}
+                    <span className="rounded border border-volt/30 bg-volt/10 px-1.5 py-px text-[0.65rem] font-normal text-volt">{queryLabel(current.type)}</span>
                   </p>
                   <button
                     onClick={() => navigator.clipboard.writeText(current.email).then(() => toast.success("Email copied"))}

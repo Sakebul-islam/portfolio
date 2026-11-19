@@ -54,7 +54,7 @@ export async function refreshGithub(): Promise<{ ok?: boolean; error?: string; r
 
 /* ───────── Web sources (public pages about you) ───────── */
 
-import { GoogleGenAI } from "@google/genai";
+import { generateGemini } from "@/lib/gemini";
 import { getSetting, getSettings } from "@/lib/settings";
 import { SourceError, fetchPublicText } from "@/lib/web-source";
 
@@ -76,30 +76,26 @@ async function summarise(page: { url: string; title: string; description: string
   const fallback = [page.title, page.description, page.body.slice(0, 3500)].filter(Boolean).join("\n").trim();
   const key = await getSetting("ai.geminiKey");
   if (!key) return { summary: fallback, ai: false };
-  const ai = new GoogleGenAI({ apiKey: key });
-  const models = [...new Set([await getSetting("ai.model"), "gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash"])].filter(Boolean);
-  for (const model of models) {
-    try {
-      const res = await ai.models.generateContent({
-        model,
-        contents: `PAGE: ${page.url}\nTITLE: ${page.title}\nDESCRIPTION: ${page.description}\n\nTEXT:\n${page.body}`,
-        config: { abortSignal: AbortSignal.timeout(20_000),
-          temperature: 0.2,
-          maxOutputTokens: 2048,
-          systemInstruction:
-            "Extract only facts about Sakebul Islam (a web developer from Bangladesh) from this web page: role, work, projects/products, skills, achievements, numbers, links, education, interests. Write them as short plain-text lines, one fact per line, in first person (\"I …\"). Do not invent anything. Ignore navigation, ads, cookie banners and content about other people. If the page has nothing about him, reply exactly: NOTHING_RELEVANT",
-        },
-      });
-      const text = (res.text ?? "").trim();
-      if (text === "NOTHING_RELEVANT") throw new SourceError("That page doesn't seem to contain information about you.");
-      if (text) return { summary: text.slice(0, 6000), ai: true };
-    } catch (err) {
-      if (err instanceof SourceError) throw err;
-      const status = (err as { status?: number }).status;
-      if (status && ![404, 429, 500, 503].includes(status)) break;
-    }
+  let text = "";
+  try {
+    ({ text } = await generateGemini({
+      apiKey: key,
+      contents: `PAGE: ${page.url}\nTITLE: ${page.title}\nDESCRIPTION: ${page.description}\n\nTEXT:\n${page.body}`,
+      config: {
+        temperature: 0.2,
+        maxOutputTokens: 2048,
+        systemInstruction:
+          "Extract only facts about Sakebul Islam (a web developer from Bangladesh) from this web page: role, work, projects/products, skills, achievements, numbers, links, education, interests. Write them as short plain-text lines, one fact per line, in first person (\"I …\"). Do not invent anything. Ignore navigation, ads, cookie banners and content about other people. If the page has nothing about him, reply exactly: NOTHING_RELEVANT",
+      },
+      firstTokenMs: 10_000,
+      totalMs: 45_000,
+    }));
+  } catch {
+    return { summary: fallback, ai: false }; // AI busy/out of quota → keep the raw excerpt
   }
-  return { summary: fallback, ai: false }; // AI busy/out of quota → keep the raw excerpt
+  text = text.trim();
+  if (text === "NOTHING_RELEVANT") throw new SourceError("That page doesn't seem to contain information about you.");
+  return text ? { summary: text.slice(0, 6000), ai: true } : { summary: fallback, ai: false };
 }
 
 async function saveSources(list: WebSource[]) {

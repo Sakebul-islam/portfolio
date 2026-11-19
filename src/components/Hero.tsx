@@ -81,22 +81,22 @@ export default function Hero() {
             <div className="flex flex-wrap items-center gap-3">
               <a
                 href="#work"
-                className="group inline-flex h-12 items-center gap-2 rounded-full bg-paper px-6 font-medium text-ink transition hover:bg-volt"
+                className="btn btn-light btn-magnetic h-12 rounded-full px-6"
               >
                 View my work
-                <ArrowDownRight className="size-4 transition-transform group-hover:rotate-[-45deg]" />
+                <ArrowDownRight className="size-4" />
               </a>
               {profile.features.chat && (
               <button
                 onClick={() => openChat()}
-                className="inline-flex h-12 items-center gap-2 rounded-full border border-volt/40 bg-volt/10 px-6 font-medium text-volt transition hover:bg-volt hover:text-ink"
+                className="btn btn-soft btn-magnetic h-12 rounded-full px-6"
               >
                 <Sparkles className="size-4" /> Ask my AI
               </button>
               )}
               <a
                 href={profile.resume}
-                className="inline-flex h-12 items-center gap-2 rounded-full border border-line px-6 text-dim transition hover:border-paper/40 hover:text-paper"
+                className="btn btn-ghost h-12 rounded-full px-6 text-dim hover:text-paper"
               >
                 Resume <ArrowUpRight className="size-4" />
               </a>

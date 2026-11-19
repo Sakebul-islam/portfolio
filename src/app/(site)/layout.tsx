@@ -20,8 +20,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
       <Effects />
       {f.timeTab && <TimeStrip />}
       <Header />
-      {/* Right gutter on tablet/desktop keeps content clear of the collapsed time tab. */}
-      <div className={f.timeTab ? "sm:pr-14" : ""}>
+      {/* Same right gutter as the header (see .time-gutter), so header and page containers always line up. */}
+      <div className={f.timeTab ? "time-gutter" : ""}>
         {children}
         <Footer />
       </div>

@@ -3,6 +3,7 @@ import Image from "next/image";
 import { ArrowRight, ArrowUpRight, Clock } from "lucide-react";
 import { canOptimize } from "@/lib/images";
 import type { Post } from "@/lib/content";
+import AuthorAvatar from "./AuthorAvatar";
 import { LogoMark } from "./Logo";
 
 export const fmtDate = (iso: string) =>
@@ -79,7 +80,7 @@ function Tags({ tags }: { tags: string[] }) {
 function Author() {
   return (
     <span className="flex items-center gap-2.5">
-      <LogoMark className="size-7" />
+      <AuthorAvatar className="size-8" />
       <span className="text-sm text-paper/90">Sakebul Islam</span>
     </span>
   );

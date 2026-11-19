@@ -136,12 +136,13 @@ function JobCard({ job }: { job: Job }) {
   );
 }
 
-export default function Experience({ jobs }: { jobs: Job[] }) {
+export default function Experience({ jobs, variant = "section" }: { jobs: Job[]; variant?: "section" | "page" }) {
   const now = useNow();
   // Earliest start date across all roles, for the running total.
   const first = [...jobs].sort((a, b) => a.start.localeCompare(b.start))[0];
   return (
-    <section id="experience" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
+    <section id="experience" className={`mx-auto max-w-[1400px] px-5 sm:px-8 ${variant === "page" ? "py-12" : "py-28"}`}>
+      {variant === "section" && (
       <SectionHead
         index="03"
         label="Experience"
@@ -157,6 +158,7 @@ export default function Experience({ jobs }: { jobs: Job[] }) {
           </span>
         }
       />
+      )}
 
       <div className="space-y-6">
         {jobs.map((job) => (
@@ -183,4 +185,10 @@ export default function Experience({ jobs }: { jobs: Job[] }) {
       </div>
     </section>
   );
+}
+
+/** Live "2 yrs 8 mos" since a YYYY-MM start (computed in the browser, so pages can stay static). */
+export function Tenure({ start }: { start: string }) {
+  const now = useNow();
+  return <>{now ? tenure(start, null, now) : "—"}</>;
 }

@@ -1,3 +1,5 @@
+import CtaBanner from "@/components/CtaBanner";
+import Breadcrumbs from "@/components/Breadcrumbs";
 import type { Metadata } from "next";
 import { getPublishedPosts } from "@/lib/content";
 import BlogIndex from "@/components/BlogIndex";
@@ -11,8 +13,10 @@ export const metadata: Metadata = {
 export default async function BlogPage() {
   const posts = await getPublishedPosts();
   return (
-    <main className="hero-glow mx-auto max-w-[1400px] px-5 pt-36 pb-28 sm:px-8">
-      <p className="label">Blog · {posts.length} article{posts.length === 1 ? "" : "s"}</p>
+    <>
+    <main className="page-glow mx-auto max-w-[1400px] px-5 pt-36 pb-20 sm:px-8">
+      <Breadcrumbs items={[{ label: "Blog" }]} />
+      <p className="label mt-8">Blog · {posts.length} article{posts.length === 1 ? "" : "s"}</p>
       <h1 className="mt-6 max-w-4xl text-[clamp(2.8rem,7vw,6.5rem)] leading-[0.92] font-medium tracking-[-0.045em]">
         Notes on building <span className="serif text-volt">for the web.</span>
       </h1>
@@ -29,5 +33,7 @@ export default async function BlogPage() {
         )}
       </div>
     </main>
+    <CtaBanner />
+    </>
   );
 }

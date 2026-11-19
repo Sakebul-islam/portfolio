@@ -1,6 +1,8 @@
+import Breadcrumbs from "@/components/Breadcrumbs";
 import type { Metadata } from "next";
-import { ArrowUpRight, CalendarClock, MailCheck, MessageSquareText, Rocket } from "lucide-react";
+import { CalendarClock, MailCheck, MessageSquareText, Rocket } from "lucide-react";
 import Contact from "@/components/Contact";
+import Accordion from "@/components/Accordion";
 import { Reveal } from "@/components/Reveal";
 import { getProfile } from "@/lib/settings";
 
@@ -28,8 +30,9 @@ export default async function ContactPage() {
   const profile = await getProfile();
   return (
     <main>
-      <section className="hero-glow mx-auto max-w-[1400px] px-5 pt-36 sm:px-8">
-        <p className="label">Contact · Usually replies within a day</p>
+      <section className="page-glow mx-auto max-w-[1400px] px-5 pt-36 sm:px-8">
+        <Breadcrumbs items={[{ label: "Contact" }]} />
+        <p className="label mt-8">Contact · Usually replies within 24 hours</p>
         <h1 className="mt-6 max-w-5xl text-[clamp(2.8rem,7.5vw,7rem)] leading-[0.92] font-medium tracking-[-0.045em]">
           Let&apos;s make something <span className="serif text-volt">people love.</span>
         </h1>
@@ -38,16 +41,16 @@ export default async function ContactPage() {
         </p>
       </section>
 
-      <Contact />
+      <Contact variant="page" />
 
       <section className="mx-auto max-w-[1400px] px-5 pb-10 sm:px-8">
         <p className="label mb-8">What happens next</p>
         <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map(({ icon: Icon, title, text }, i) => (
             <Reveal key={title} delay={i * 0.06}>
-              <li className="tile h-full p-6">
+              <li className="h-full rounded-xl border border-line bg-ink-2 p-6">
                 <div className="flex items-center justify-between">
-                  <span className="grid size-10 place-items-center rounded-xl bg-volt/10 text-volt">
+                  <span className="grid size-10 place-items-center rounded-md bg-volt/10 text-volt">
                     <Icon className="size-5" />
                   </span>
                   <span className="font-mono text-xs text-dim">0{i + 1}</span>
@@ -74,16 +77,8 @@ export default async function ContactPage() {
             .
           </p>
         </div>
-        <div className="divide-y divide-line border-y border-line lg:col-span-8">
-          {faqs.map((f) => (
-            <details key={f.q} className="group py-5">
-              <summary className="flex list-none items-center justify-between gap-6 text-lg font-medium [&::-webkit-details-marker]:hidden">
-                {f.q}
-                <ArrowUpRight className="size-5 shrink-0 text-dim transition group-open:rotate-90 group-open:text-volt" />
-              </summary>
-              <p className="mt-3 max-w-2xl leading-relaxed text-dim">{f.a}</p>
-            </details>
-          ))}
+        <div className="lg:col-span-8">
+          <Accordion items={faqs} />
         </div>
       </section>
     </main>

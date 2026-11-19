@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { streamGemini } from "@/lib/gemini";
 import { buildSystemPrompt } from "@/lib/knowledge";
 import { ipFromRequest, rateLimit, waitText } from "@/lib/security";
 import { getSetting } from "@/lib/settings";
@@ -6,13 +6,6 @@ import { getSetting } from "@/lib/settings";
 // Runs on the server only — the API key never reaches the browser.
 // (POST handlers are always dynamic and run on Node.js by default.)
 
-// Tried in order; if one is overloaded or unavailable, the next one answers.
-const FALLBACK_MODELS = [
-  "gemini-3.8-flash",
-  "gemini-3.5-flash",
-  "gemini-2.5-flash",
-  "gemini-3.5-flash-lite",
-];
 const MAX_QUESTION = 400;
 const MAX_TURNS = 6;
 
@@ -49,42 +42,32 @@ export async function POST(req: Request) {
   }
   if (!question) return json({ error: "Empty question" }, 400);
 
-  const ai = new GoogleGenAI({ apiKey: key });
   const today = new Date().toLocaleDateString("en-US", { timeZone: "Asia/Dhaka", dateStyle: "long" });
-
   const contents = [
     ...history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
     { role: "user", parts: [{ text: question }] },
   ];
   const systemInstruction = await buildSystemPrompt(today);
 
-  let stream: Awaited<ReturnType<typeof ai.models.generateContentStream>> | null = null;
-  for (const model of [...new Set([await getSetting("ai.model"), ...FALLBACK_MODELS])].filter(Boolean)) {
-    try {
-      stream = await ai.models.generateContentStream({
-        model,
-        contents,
-        // 20 s per model, so a busy model fails fast and the next one is tried.
-        config: { systemInstruction, temperature: 0.6, maxOutputTokens: 400, abortSignal: AbortSignal.timeout(20_000) },
-      });
-      break;
-    } catch (err) {
-      const status = (err as { status?: number }).status;
-      console.warn(`[ask] ${model} failed (${status ?? "error"}) — trying next model`);
-      if (status && ![404, 429, 500, 503].includes(status)) break; // e.g. bad key: don't keep trying
-    }
+  let chunks: AsyncGenerator<string>;
+  try {
+    // Fastest reliable model first; a model that hasn't started answering in 6 s is skipped.
+    ({ chunks } = await streamGemini({
+      apiKey: key,
+      contents,
+      config: { systemInstruction, temperature: 0.6, maxOutputTokens: 400 },
+      firstTokenMs: 6_000,
+      totalMs: 30_000,
+    }));
+  } catch {
+    return json({ error: "AI unavailable", fallback: true }, 502);
   }
-  if (!stream) return json({ error: "AI unavailable", fallback: true }, 502);
-  const chunks = stream;
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        for await (const chunk of chunks) {
-          const text = chunk.text;
-          if (text) controller.enqueue(encoder.encode(text));
-        }
+        for await (const text of chunks) controller.enqueue(encoder.encode(text));
       } catch (err) {
         console.error("[ask] stream error", err);
       } finally {

@@ -1,12 +1,13 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrainCircuit, BriefcaseBusiness, FolderKanban, Inbox, LayoutDashboard, NotebookPen, Settings } from "lucide-react";
+import { BrainCircuit, BriefcaseBusiness, CalendarClock, FolderKanban, Inbox, LayoutDashboard, NotebookPen, Settings } from "lucide-react";
 
 const links = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/messages", label: "Inbox", icon: Inbox },
   { href: "/admin/posts", label: "Blog posts", icon: NotebookPen },
+  { href: "/admin/autoblog", label: "Auto-blog", icon: CalendarClock },
   { href: "/admin/projects", label: "Projects", icon: FolderKanban },
   { href: "/admin/experience", label: "Experience", icon: BriefcaseBusiness },
   { href: "/admin/knowledge", label: "AI knowledge", icon: BrainCircuit },

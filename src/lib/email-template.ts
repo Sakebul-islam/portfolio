@@ -6,9 +6,9 @@
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-type Input = { name: string; email: string; message: string; when: string; site: string };
+type Input = { name: string; email: string; message: string; when: string; site: string; type?: string };
 
-export function contactEmailHtml({ name, email, message, when, site }: Input) {
+export function contactEmailHtml({ name, email, message, when, site, type = "" }: Input) {
   const n = esc(name);
   const e = esc(email);
   const initial = esc(name.trim().charAt(0).toUpperCase() || "?");
@@ -67,6 +67,7 @@ export function contactEmailHtml({ name, email, message, when, site }: Input) {
         <td style="padding-left:14px;vertical-align:middle;">
           <p style="margin:0;font:600 17px ${font};color:#0a0a0b;">${n}</p>
           <a href="mailto:${e}" style="font:14px ${font};color:#4d5d00;text-decoration:none;">${e}</a>
+          ${type ? `<div style="margin-top:6px;"><span style="display:inline-block;background:#0a0a0b;color:#d4ff3f;font:600 11px ${mono};letter-spacing:1px;padding:4px 9px;border-radius:5px;">${esc(type.toUpperCase())}</span></div>` : ""}
         </td>
       </tr></table>
     </td></tr>

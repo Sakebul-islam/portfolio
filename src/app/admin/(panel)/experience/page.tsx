@@ -11,6 +11,9 @@ const fmt = (iso: string | null) => {
   return `${MONTHS[m - 1]} ${y}`;
 };
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default async function ExperienceAdmin() {
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Experience" /><NoDb /></>);

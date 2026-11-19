@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import toast from "react-hot-toast";
 import { ImageUp, LoaderCircle, Save, Trash2, X } from "lucide-react";
-import { discardUpload, getUploadSignature, type FormState } from "@/app/admin/actions";
+import { discardUpload, type FormState } from "@/app/admin/actions";
+import { uploadToCloudinary } from "./cloudinary-upload";
 
 export const inputCls =
   "w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none transition placeholder:text-dim/70 focus:border-volt/60";
@@ -108,19 +109,9 @@ export function ImageField({
     setBusy(true);
     const t = toast.loading("Uploading image…");
     try {
-      const sig = await getUploadSignature(folder);
-      if ("error" in sig) throw new Error(sig.error);
-      const body = new FormData();
-      body.append("file", file);
-      body.append("api_key", sig.apiKey);
-      body.append("timestamp", String(sig.timestamp));
-      body.append("folder", sig.folder);
-      body.append("signature", sig.signature);
-      const res = await fetch(`https://api.cloudinary.com/v1_1/${sig.cloud}/image/upload`, { method: "POST", body });
-      const out = await res.json();
-      if (!res.ok) throw new Error(out?.error?.message || "Upload failed");
-      unsaved.current.add(out.secure_url);
-      replace(out.secure_url);
+      const out = await uploadToCloudinary(file, folder, file.name);
+      unsaved.current.add(out.url);
+      replace(out.url);
       toast.success("Image uploaded", { id: t });
     } catch (err) {
       toast.error((err as Error).message, { id: t });

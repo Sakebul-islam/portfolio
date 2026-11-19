@@ -4,6 +4,9 @@ import { asc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default async function ProjectsAdmin() {
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Projects" /><NoDb /></>);

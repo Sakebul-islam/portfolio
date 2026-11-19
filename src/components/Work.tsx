@@ -133,7 +133,7 @@ function ProjectCard({ p, i, total }: { p: Project; i: number; total: number }) 
               href={p.live}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full bg-paper px-5 py-2.5 text-sm font-medium text-ink transition hover:bg-volt"
+              className="btn btn-light h-10 rounded-full px-5 text-sm"
             >
               Live site <ArrowUpRight className="size-4" />
             </a>
@@ -141,7 +141,7 @@ function ProjectCard({ p, i, total }: { p: Project; i: number; total: number }) 
               href={p.client}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm transition hover:border-paper/40"
+              className="btn btn-ghost h-10 rounded-full px-4 text-sm"
             >
               <SiGithub className="size-4" /> Client
             </a>
@@ -149,7 +149,7 @@ function ProjectCard({ p, i, total }: { p: Project; i: number; total: number }) 
               href={p.server}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2.5 text-sm transition hover:border-paper/40"
+              className="btn btn-ghost h-10 rounded-full px-4 text-sm"
             >
               <SiGithub className="size-4" /> Server
             </a>

@@ -40,6 +40,9 @@ async function LoginGate() {
   );
 }
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default function LoginPage() {
   return (
     <main className="grid min-h-svh place-items-center p-5">

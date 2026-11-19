@@ -6,10 +6,11 @@ import { ExternalLink, LoaderCircle, RefreshCw, Sparkles, Wand2, X } from "lucid
 import { savePost } from "@/app/admin/actions";
 import { generatePostDraft, type DraftRequest } from "@/app/admin/ai-actions";
 import Markdown from "@/components/Markdown";
-import { LogoMark } from "@/components/Logo";
+import AuthorAvatar from "@/components/AuthorAvatar";
 import { slugify } from "@/lib/slug";
 import { Field, ImageField, SaveButton, Toggle, inputCls, useResultToast } from "./fields";
 import TagInput from "./TagInput";
+import MarkdownEditor, { type EditorMode } from "./MarkdownEditor";
 
 export type PostInput = {
   id?: string;
@@ -136,7 +137,7 @@ function ArticlePreview({ title, excerpt, tags, coverUrl, content, date }: { tit
         </h1>
         {excerpt && <p className="mt-4 text-lg leading-relaxed text-dim">{excerpt}</p>}
         <div className="mt-6 flex items-center gap-3 border-y border-line py-3">
-          <LogoMark className="size-8" />
+          <AuthorAvatar className="size-9" />
           <div className="leading-tight">
             <p className="text-sm font-medium">Sakebul Islam</p>
             <p className="font-mono text-xs text-dim">
@@ -170,9 +171,8 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
   const [tagList, setTagList] = useState<string[]>(post.tags);
   const [coverUrl, setCoverUrl] = useState(post.coverUrl ?? "");
   const [content, setContent] = useState(post.content);
-  const [tab, setTab] = useState<"write" | "preview">("write");
+  const [tab, setTab] = useState<EditorMode>("write");
   const [aiOpen, setAiOpen] = useState(!post.id && !post.content);
-  const words = content.trim() ? content.trim().split(/\s+/).length : 0;
 
   const applyDraft = (d?: { title: string; slug: string; excerpt: string; tags: string[]; content: string }) => {
     if (!d) return;
@@ -246,39 +246,18 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
           <textarea name="excerpt" value={excerpt} onChange={(e) => setExcerpt(e.target.value)} rows={2} maxLength={500} className={inputCls} />
         </Field>
 
-        <div className="min-w-0 overflow-hidden rounded-xl border border-line">
-          <div className="flex items-center justify-between border-b border-line bg-ink-2 px-2">
-            <div className="flex">
-              {(["write", "preview"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTab(t)}
-                  className={`px-3 py-2.5 text-sm capitalize transition ${tab === t ? "text-paper shadow-[inset_0_-2px_0_var(--volt)]" : "text-dim hover:text-paper"}`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-            <span className="pr-2 font-mono text-xs text-dim">
-              {words} words · {Math.max(1, Math.round(words / 220))} min read
-            </span>
-          </div>
-          <textarea
-            name="content"
-            value={content}
-            onChange={(e) => setContent(e.target.value)}
-            rows={24}
-            placeholder={"Write in Markdown…\n\n## A heading\n\nSome **bold** text, a [link](https://…), lists, `code` and more."}
-            className={`w-full resize-y bg-ink p-4 font-mono text-sm leading-relaxed outline-none ${tab === "write" ? "block" : "hidden"}`}
-          />
-          {tab === "preview" && (
-            <ArticlePreview title={title} excerpt={excerpt} tags={tagList} coverUrl={coverUrl} content={content} date={post.publishedAt ?? new Date()} />
-          )}
-        </div>
+        <MarkdownEditor
+          name="content"
+          value={content}
+          onChange={setContent}
+          mode={tab}
+          onModeChange={setTab}
+          placeholder={"Start writing your article…\n\nUse the toolbar (or Ctrl+B, Ctrl+I, Ctrl+K) to format text, add headings, lists, links, images and code."}
+          preview={<ArticlePreview title={title} excerpt={excerpt} tags={tagList} coverUrl={coverUrl} content={content} date={post.publishedAt ?? new Date()} />}
+        />
         <p className="text-xs text-dim">
-          Markdown: <code>## Heading</code> · <code>**bold**</code> · <code>- list</code> · <code>[text](url)</code> · <code>![alt](image-url)</code> ·{" "}
-          <code>```code```</code> · <code>&gt; quote</code>
+          Tip: select text and press a toolbar button to format it. In lists, <kbd className="font-mono">Enter</kbd> adds the next item and{" "}
+          <kbd className="font-mono">Tab</kbd> indents.
         </p>
       </div>
 

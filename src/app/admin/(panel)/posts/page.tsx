@@ -6,6 +6,9 @@ import { NoDb, PageHead } from "@/components/admin/PageHead";
 
 const fmt = (d: Date | null) => (d ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—");
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default async function PostsAdmin() {
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Blog posts" /><NoDb /></>);

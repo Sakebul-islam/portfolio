@@ -60,6 +60,7 @@ export async function buildLlmsTxt(full: boolean) {
 
   L.push("## Pages", "");
   L.push(`- [Home](${u}/): portfolio, projects, experience and skills`);
+  L.push(`- [Experience](${u}/experience): roles, tools and what I'm learning`);
   L.push(`- [Blog](${u}/blog): articles on frontend craft, Next.js and AI-driven engineering`);
   L.push(`- [Contact](${u}/contact): hire or collaborate`);
   L.push(`- [RSS feed](${u}/blog/feed.xml)`);

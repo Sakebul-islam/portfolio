@@ -1,0 +1,63 @@
+import { connection } from "next/server";
+import { inArray } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { NoDb, PageHead } from "@/components/admin/PageHead";
+import AutoblogPanel from "@/components/admin/AutoblogPanel";
+import { TIMEZONES, getConfig, getCovers, getHeartbeat, nextSchedule } from "@/lib/autoblog/config";
+import { recentRuns, todayStatus } from "@/lib/autoblog/pipeline";
+import { getSetting } from "@/lib/settings";
+
+// Admin data is always live, so this route renders per request (no instant prefetch shell).
+export const instant = false;
+
+export default async function AutoblogPage() {
+  await connection(); // live data
+  if (!db) return (<><PageHead title="Auto-blog" /><NoDb /></>);
+
+  const cfg = await getConfig();
+  const [today, covers, heartbeat, runs, geminiKey, gmail, cloud] = await Promise.all([
+    todayStatus(cfg),
+    getCovers(),
+    getHeartbeat(),
+    recentRuns(20),
+    getSetting("ai.geminiKey"),
+    getSetting("email.gmailUser"),
+    getSetting("media.cloudName"),
+  ]);
+  const postIds = runs.map((r) => r.postId).filter(Boolean) as string[];
+  const posts = postIds.length
+    ? await db.select({ id: schema.posts.id, title: schema.posts.title, slug: schema.posts.slug, published: schema.posts.published }).from(schema.posts).where(inArray(schema.posts.id, postIds))
+    : [];
+  const next = nextSchedule(cfg);
+
+  return (
+    <>
+      <PageHead title="Auto-blog" />
+      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
+        Every posting day the site reads your news sources, lets Gemini pick the strongest fresh story, writes an SEO post from the original
+        articles (with sources), adds a real cover photo and publishes it — on the schedule you set here.
+      </p>
+      <AutoblogPanel
+        config={cfg}
+        covers={covers}
+        timezones={TIMEZONES}
+        heartbeat={heartbeat}
+        today={today}
+        next={next ? { research: next.research.toISOString(), publish: next.publish.toISOString() } : null}
+        checks={{ gemini: Boolean(geminiKey), gmail: Boolean(gmail), cloudinary: Boolean(cloud) }}
+        runs={runs.map((r) => ({
+          id: r.id,
+          trigger: r.trigger,
+          stage: r.stage,
+          topic: r.topic,
+          error: r.error,
+          log: r.log,
+          postId: r.postId,
+          createdAt: r.createdAt.toISOString(),
+          publishAt: r.publishAt.toISOString(),
+        }))}
+        posts={Object.fromEntries(posts.map((p) => [p.id, p]))}
+      />
+    </>
+  );
+}

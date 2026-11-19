@@ -7,6 +7,9 @@ import { PageHead } from "@/components/admin/PageHead";
 import { getSettings } from "@/lib/settings";
 
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default async function Dashboard() {
   await connection(); // admin is always live data (request-time)
   let stats = { posts: 0, drafts: 0, projects: 0, jobs: 0 };

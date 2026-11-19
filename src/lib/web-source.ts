@@ -37,6 +37,74 @@ function privateIp(ip: string): boolean {
 
 export class SourceError extends Error {}
 
+/**
+ * Fetches a PUBLIC https URL (SSRF-safe: every redirect hop is re-checked) and returns the raw text.
+ * Used for RSS/Atom feeds by the auto-blog.
+ */
+export async function fetchPublicRaw(raw: string, { accept = "*/*", maxBytes = 3_000_000, timeoutMs = 12_000 } = {}) {
+  const { res, url } = await safeFetch(raw, accept, timeoutMs);
+  if (!res.ok) throw new SourceError(`HTTP ${res.status}`);
+  return { url, type: res.headers.get("content-type") ?? "", text: await readCapped(res, maxBytes) };
+}
+
+async function readCapped(res: Response, maxBytes: number) {
+  const reader = res.body?.getReader();
+  let out = "";
+  if (!reader) return out;
+  const dec = new TextDecoder();
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    out += dec.decode(value, { stream: true });
+    if (size > maxBytes) {
+      await reader.cancel();
+      break;
+    }
+  }
+  return out;
+}
+
+async function safeFetch(raw: string, accept: string, timeoutMs: number) {
+  let url: URL;
+  try {
+    url = new URL(raw.trim());
+  } catch {
+    throw new SourceError("That doesn't look like a valid link.");
+  }
+  if (url.username || url.password) throw new SourceError("Links with credentials aren't allowed.");
+  let res: Response | null = null;
+  for (let hop = 0; hop < 5; hop++) {
+    if (url.protocol !== "https:") throw new SourceError("Only https:// links are supported.");
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
+    if (!addrs.length) throw new SourceError("Couldn't find that website.");
+    if (addrs.some((a) => privateIp(a.address))) throw new SourceError("That address isn't a public website.");
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      res = await fetch(url, {
+        signal: ctrl.signal,
+        redirect: "manual",
+        cache: "no-store",
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; sakebul.com auto-blog)", Accept: accept },
+      });
+    } catch {
+      throw new SourceError("The site didn't respond in time.");
+    } finally {
+      clearTimeout(timer);
+    }
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      url = new URL(res.headers.get("location")!, url);
+      continue;
+    }
+    break;
+  }
+  if (!res || (res.status >= 300 && res.status < 400)) throw new SourceError("Too many redirects.");
+  return { res, url: url.toString() };
+}
+
 /** Fetches a PUBLIC https page and returns its readable text (title, description, body). */
 export async function fetchPublicText(raw: string) {
   let url: URL;

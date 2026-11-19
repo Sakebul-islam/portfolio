@@ -327,7 +327,7 @@ export default function ChatWidget() {
         }}
         aria-label={open ? "Close chat" : "Ask my AI"}
         aria-expanded={open}
-        className="group fixed right-5 bottom-5 z-[80] flex h-14 items-center gap-2 rounded-full bg-volt pr-5 pl-4 text-ink shadow-[0_12px_40px_-8px_rgba(212,255,63,.55)] transition-transform hover:scale-105 active:scale-95"
+        className="btn btn-primary btn-magnetic group fixed right-5 bottom-5 z-[80] h-14 rounded-full pr-5 pl-4"
       >
         {!open && <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-volt/40 [animation-duration:2.5s]" />}
         <AnimatePresence mode="wait" initial={false}>

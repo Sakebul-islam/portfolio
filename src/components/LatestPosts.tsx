@@ -19,7 +19,7 @@ export default function LatestPosts({ posts }: { posts: Post[] }) {
           </span>,
         ]}
         aside={
-          <Link href="/blog" className="inline-flex items-center gap-1.5 text-sm text-dim transition hover:text-volt">
+          <Link href="/blog" className="btn btn-ghost h-10 rounded-full px-4 text-sm text-dim hover:text-paper">
             All articles <ArrowUpRight className="size-4" />
           </Link>
         }

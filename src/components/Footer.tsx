@@ -36,7 +36,7 @@ export default async function Footer() {
           <p className="label">
             Local time · <LocalTime />
           </p>
-          <Link href="/#top" className="inline-flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm transition hover:border-paper/40">
+          <Link href="/#top" className="btn btn-ghost h-9 rounded-full px-4 text-sm">
             Back to top <ArrowUp className="size-4" />
           </Link>
         </div>

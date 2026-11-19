@@ -1,0 +1,647 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
+import nodemailer from "nodemailer";
+import { GoogleGenAI } from "@google/genai";
+import { db, schema } from "@/db";
+import { TAGS } from "@/lib/content";
+import { uploadRemote } from "@/lib/cloudinary";
+import { aiErrorMessage, generateGemini } from "@/lib/gemini";
+import { getSetting, getSettings } from "@/lib/settings";
+import { slugify } from "@/lib/slug";
+import { fetchPublicText } from "@/lib/web-source";
+import { getConfig, getCovers, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
+import { collectItems, type FeedItem } from "./feeds";
+
+/**
+ * Daily auto-blog, driven by a cron "tick" every few minutes:
+ *
+ *   research  – read the source feeds, let Gemini pick today's strongest fresh story
+ *   write     – read the original articles, let Gemini write an SEO post from them (facts only)
+ *   cover     – pick a real photo from the cover library (or generate one if billing is on)
+ *   ready     – waits for the publish time, then publishes (or leaves a draft) and emails you
+ *
+ * Each call does ONE stage, so every request stays short (serverless-friendly), and a failed
+ * stage is retried on the next tick (max 3 attempts).
+ */
+
+export type Stage = "research" | "write" | "cover" | "ready" | "published" | "draft" | "failed" | "skipped";
+export const ACTIVE: Stage[] = ["research", "write", "cover", "ready"];
+const MAX_ATTEMPTS = 3;
+const LOCK_MS = 120_000;
+
+type Research = {
+  mode: "publish" | "draft";
+  pick?: { topic: string; angle: string; keyword: string; tags: string[] };
+  items?: FeedItem[];
+  feedErrors?: string[];
+  cover?: string;
+  /** Source URLs rejected because the written post turned out to duplicate an existing one. */
+  rejected?: string[];
+};
+
+const WORDS = { short: "550–750", medium: "850–1100", long: "1300–1700" } as const;
+
+function need<T>(v: T | null | undefined, msg: string): T {
+  if (v === null || v === undefined) throw new Error(msg);
+  return v;
+}
+
+/** JSON.parse that also accepts raw newlines/tabs inside strings (a common LLM slip). */
+function parseJson<T>(text: string): T {
+  const raw = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    let out = "";
+    let inStr = false;
+    let esc = false;
+    for (const ch of raw) {
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === "\\") esc = true;
+        else if (ch === '"') inStr = false;
+        else if (ch === "\n") { out += "\\n"; continue; }
+        else if (ch === "\r") continue;
+        else if (ch === "\t") { out += "\\t"; continue; }
+        else if (ch < " ") continue;
+      } else if (ch === '"') inStr = true;
+      out += ch;
+    }
+    return JSON.parse(out) as T;
+  }
+}
+
+async function geminiKey() {
+  return need((await getSetting("ai.geminiKey")) || null, "No Gemini API key — add it in Settings → AI.");
+}
+
+async function addLog(id: string, line: string) {
+  const stamp = new Date().toISOString().slice(11, 19);
+  await db!
+    .update(schema.autoblogRuns)
+    .set({ log: sql`${schema.autoblogRuns.log} || ${`[${stamp}] ${line}\n`}`, updatedAt: new Date() })
+    .where(eq(schema.autoblogRuns.id, id));
+}
+
+/* ───────── creating runs ───────── */
+
+/** Creates today's scheduled run (no-op if it already exists). */
+async function ensureCronRun(cfg: AutoblogConfig, date: string) {
+  const [row] = await db!
+    .insert(schema.autoblogRuns)
+    .values({
+      key: `cron:${date}`,
+      trigger: "cron",
+      publishAt: zonedInstant(date, cfg.publishTime, cfg.timezone),
+      research: JSON.stringify({ mode: cfg.mode } satisfies Research),
+    })
+    .onConflictDoNothing()
+    .returning();
+  if (row) await addLog(row.id, `Scheduled run started (publish at ${cfg.publishTime} ${cfg.timezone}, mode: ${cfg.mode}).`);
+  return row ?? null;
+}
+
+/** "Run now" from the admin. */
+export async function createManualRun(mode: "publish" | "draft") {
+  if (!db) throw new Error("Database not connected.");
+  const [row] = await db
+    .insert(schema.autoblogRuns)
+    .values({
+      key: `manual:${randomUUID()}`,
+      trigger: "manual",
+      publishNow: true,
+      publishAt: new Date(),
+      research: JSON.stringify({ mode } satisfies Research),
+    })
+    .returning();
+  await addLog(row.id, `Manual run started (${mode === "publish" ? "publish when ready" : "save as draft"}).`);
+  return row;
+}
+
+/* ───────── advancing one stage ───────── */
+
+export type AdvanceResult = { id: string; stage: Stage; more: boolean; message?: string };
+
+/** Runs the next stage of a run. Safe to call concurrently (row lock). */
+export async function advanceRun(id: string): Promise<AdvanceResult> {
+  if (!db) throw new Error("Database not connected.");
+  const now = new Date();
+  const [run] = await db
+    .update(schema.autoblogRuns)
+    .set({ lockedUntil: new Date(now.getTime() + LOCK_MS) })
+    .where(and(eq(schema.autoblogRuns.id, id), or(isNull(schema.autoblogRuns.lockedUntil), lt(schema.autoblogRuns.lockedUntil, now))))
+    .returning();
+  if (!run) {
+    const [cur] = await db.select().from(schema.autoblogRuns).where(eq(schema.autoblogRuns.id, id));
+    return { id, stage: (cur?.stage as Stage) ?? "failed", more: false, message: "Busy — another step is running." };
+  }
+
+  const stage = run.stage as Stage;
+  if (!ACTIVE.includes(stage)) {
+    await unlock(id);
+    return { id, stage, more: false };
+  }
+
+  const research: Research = run.research ? JSON.parse(run.research) : { mode: "publish" };
+  try {
+    const cfg = await getConfig();
+    let next: Stage = stage;
+    if (stage === "research") next = await stageResearch(run.id, cfg, research);
+    else if (stage === "write") next = await stageWrite(run.id, cfg, research, run.publishAt);
+    else if (stage === "cover") next = await stageCover(run.id, cfg, research, run.postId);
+    else if (stage === "ready") {
+      if (!run.publishNow && run.publishAt > new Date()) {
+        await unlock(id);
+        return { id, stage, more: false, message: `Waiting for ${run.publishAt.toISOString()}` };
+      }
+      next = await stageFinish(run.id, research, run.postId, run.trigger === "cron" ? run.publishAt : new Date());
+    }
+    await db
+      .update(schema.autoblogRuns)
+      .set({ stage: next, attempts: 0, error: "", lockedUntil: null, updatedAt: new Date() })
+      .where(eq(schema.autoblogRuns.id, id));
+    const more = ACTIVE.includes(next) && (next !== "ready" || run.publishNow || run.publishAt <= new Date());
+    return { id, stage: next, more };
+  } catch (err) {
+    const isAi = typeof (err as { status?: unknown })?.status === "number" || ["AbortError", "TimeoutError"].includes((err as Error)?.name);
+    const msg = isAi ? aiErrorMessage(err) : (err as Error).message;
+    const attempts = run.attempts + 1;
+    const failed = attempts >= MAX_ATTEMPTS;
+    await addLog(id, `✗ ${stage} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${msg}`);
+    await db
+      .update(schema.autoblogRuns)
+      .set({ attempts, error: msg, stage: failed ? "failed" : stage, lockedUntil: null, updatedAt: new Date() })
+      .where(eq(schema.autoblogRuns.id, id));
+    if (failed) await notify("failed", { topic: run.topic, error: msg }).catch(() => {});
+    return { id, stage: failed ? "failed" : stage, more: false, message: msg };
+  }
+}
+
+async function unlock(id: string) {
+  await db!.update(schema.autoblogRuns).set({ lockedUntil: null }).where(eq(schema.autoblogRuns.id, id));
+}
+
+async function saveResearch(id: string, research: Research, extra: Partial<typeof schema.autoblogRuns.$inferInsert> = {}) {
+  await db!
+    .update(schema.autoblogRuns)
+    .set({ research: JSON.stringify(research), updatedAt: new Date(), ...extra })
+    .where(eq(schema.autoblogRuns.id, id));
+}
+
+/* ───────── duplicate-topic guard ───────── */
+
+const STOP = new Set(
+  "the a an and or for with from your you how what why when new now into over this that are is was its it’s it's can will via about after before more most just using use by on in of to at as be vs why's who whats what's".split(" "),
+);
+/** Significant words (and version numbers) of a title/topic. */
+const tokens = (s: string) =>
+  new Set(
+    s
+      .toLowerCase()
+      .replace(/[’']/g, "")
+      .split(/[^a-z0-9.]+/)
+      .map((w) => w.replace(/^\.+|\.+$/g, ""))
+      .filter((w) => w.length > 2 && !STOP.has(w)),
+  );
+/** Overlap of the smaller set (0–1). "Next.js security release" vs "Next.js security AI" → high. */
+function overlap(a: string, b: string) {
+  const A = tokens(a);
+  const B = tokens(b);
+  if (A.size < 2 || B.size < 2) return 0;
+  let n = 0;
+  for (const w of A) if (B.has(w)) n++;
+  return n / Math.min(A.size, B.size);
+}
+type Existing = { title: string; tags: string[] };
+const similarTo = (text: string, existing: Existing[], threshold = 0.6) => existing.find((p) => overlap(text, p.title) >= threshold);
+
+/** Every post on the blog (published or draft) + every source URL they already cite. */
+async function existingCoverage() {
+  const rows = await db!.select({ title: schema.posts.title, tags: schema.posts.tags, content: schema.posts.content }).from(schema.posts).orderBy(desc(schema.posts.createdAt)).limit(500);
+  const urls = new Set<string>();
+  for (const r of rows) for (const m of r.content.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)) urls.add(m[1].replace(/[#?].*$/, "").replace(/\/$/, ""));
+  return { posts: rows.map((r) => ({ title: r.title, tags: r.tags })), urls };
+}
+const normUrl = (u: string) => u.replace(/[#?].*$/, "").replace(/\/$/, "");
+
+/** Second opinion from Gemini: is the new topic the same subject as an existing post? */
+async function geminiDuplicateCheck(topic: string, existing: Existing[]) {
+  try {
+    const { text } = await generateGemini({
+      apiKey: await geminiKey(),
+      contents: `NEW TOPIC: ${topic}\n\nEXISTING POSTS:\n${existing.map((p) => `- ${p.title}`).join("\n")}`,
+      config: {
+        temperature: 0,
+        maxOutputTokens: 120,
+        responseMimeType: "application/json",
+        systemInstruction:
+          'Decide whether the NEW TOPIC covers the same subject as any EXISTING POST (same product/feature/release/event, or the same main idea). A different version of the same thing, or a broader post about something already covered, counts as a duplicate. Return ONLY JSON: {"duplicate": boolean, "of": "the existing title or empty"}',
+      },
+      firstTokenMs: 8_000,
+      totalMs: 20_000,
+    });
+    const out = parseJson<{ duplicate?: boolean; of?: string }>(text);
+    return out.duplicate ? out.of || "an existing post" : null;
+  } catch {
+    return null; // the word-overlap check still applies
+  }
+}
+
+/* ───────── stage 1: research ───────── */
+
+async function stageResearch(id: string, cfg: AutoblogConfig, research: Research): Promise<Stage> {
+  const { items, errors } = await collectItems(cfg.feeds);
+  await addLog(id, `Read ${cfg.feeds.filter((f) => f.enabled).length} sources → ${items.length} articles${errors.length ? ` (${errors.length} sources failed)` : ""}.`);
+  if (!items.length) throw new Error("No articles could be read from the sources.");
+
+  // Never reuse a source article or repeat a subject the blog already covers.
+  const { posts: existing, urls: citedUrls } = await existingCoverage();
+  const recentRuns = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(120);
+  const usedUrls = new Set([
+    ...citedUrls,
+    ...(research.rejected ?? []),
+    ...recentRuns.flatMap((r) => {
+      try {
+        return (JSON.parse(r.research || "{}") as Research).items?.map((i) => normUrl(i.url)) ?? [];
+      } catch {
+        return [];
+      }
+    }),
+  ]);
+  const usable = (i: FeedItem) => !usedUrls.has(normUrl(i.url)) && !similarTo(i.title, existing, 0.7);
+  const fresh = (hours: number) => items.filter((i) => usable(i) && Date.now() - Date.parse(i.date) < hours * 3_600_000);
+  let pool = fresh(cfg.freshHours);
+  if (pool.length < 3) pool = fresh(24 * 7);
+  if (!pool.length) throw new Error("Nothing new in the last 7 days that the blog hasn't covered already.");
+  pool = pool.slice(0, 70);
+  await addLog(id, `${pool.length} fresh articles left after removing anything already covered (checked ${existing.length} existing posts).`);
+
+  const rejectedTopics: string[] = [];
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const candidates = pool.filter((i) => !rejectedTopics.length || !similarTo(i.title, rejectedTopics.map((t) => ({ title: t, tags: [] })), 0.6));
+    if (!candidates.length) break;
+    const { text } = await generateGemini({
+      apiKey: await geminiKey(),
+      contents: `TODAY: ${new Date().toISOString().slice(0, 10)}
+
+CANDIDATE ARTICLES (id | source | published | title | summary):
+${candidates.map((i) => `${i.id} | ${i.source} | ${i.date.slice(0, 10)} | ${i.title} | ${i.summary.slice(0, 220)}`).join("\n")}
+
+EVERY POST ALREADY ON THE BLOG — never pick the same subject (same product, feature, release, event or main idea):
+${existing.map((p) => `- ${p.title}${p.tags.length ? ` [${p.tags.join(", ")}]` : ""}`).join("\n") || "(none)"}
+${rejectedTopics.length ? `\nALREADY REJECTED AS DUPLICATES (pick something different): ${rejectedTopics.join("; ")}` : ""}`,
+      config: {
+        temperature: 0.4,
+        maxOutputTokens: 1200,
+        responseMimeType: "application/json",
+        systemInstruction: `You are the editor of Sakebul Islam's developer blog (a React & Next.js frontend developer).
+Pick the ONE strongest story for today's post from the candidate articles. It MUST be a subject the blog has not covered yet.
+
+Blog focus: ${cfg.focus}
+Avoid: ${cfg.avoid}
+
+Prefer: official announcements and releases with real substance (enough detail for a full article), things readers can act on today, the freshest items. Skip tiny changelog entries unless nothing better exists. Use 1 main article plus up to 2 closely related ones (same story) as sources.
+Return ONLY JSON:
+{"skip": false, "ids": ["s3","s7"], "topic": "short topic", "angle": "the practical angle for frontend developers", "keyword": "main SEO keyword phrase", "tags": ["2-4 short tags"]}
+If nothing new fits the focus, return {"skip": true, "reason": "…"}.`,
+      },
+      firstTokenMs: 10_000,
+      totalMs: 40_000,
+    });
+    const out = parseJson<{ skip?: boolean; reason?: string; ids?: string[]; topic?: string; angle?: string; keyword?: string; tags?: string[] }>(text);
+    if (out.skip) throw new Error(`Gemini found nothing new that fits: ${out.reason ?? "no reason given"}`);
+    const chosen = (out.ids ?? []).map((x) => candidates.find((i) => i.id === x)).filter(Boolean).slice(0, 3) as FeedItem[];
+    if (!chosen.length || !out.topic) continue;
+
+    // Double-check: word overlap with every existing title, then Gemini's own judgement.
+    const label = `${out.topic} ${out.keyword ?? ""} ${chosen[0].title}`;
+    const dup = similarTo(out.topic, existing) ?? similarTo(chosen[0].title, existing);
+    const dupAi = dup ? null : await geminiDuplicateCheck(label, existing);
+    if (dup || dupAi) {
+      rejectedTopics.push(out.topic);
+      pool = pool.filter((i) => !chosen.includes(i));
+      await addLog(id, `↺ “${out.topic}” is too close to “${dup?.title ?? dupAi}” — researching another topic.`);
+      continue;
+    }
+
+    const next: Research = {
+      ...research,
+      pick: { topic: out.topic.slice(0, 200), angle: (out.angle ?? "").slice(0, 400), keyword: (out.keyword ?? "").slice(0, 100), tags: (out.tags ?? []).map(String).slice(0, 4) },
+      items: chosen,
+      feedErrors: errors,
+    };
+    await saveResearch(id, next, { topic: next.pick!.topic });
+    await addLog(id, `Picked a new topic: “${next.pick!.topic}” from ${chosen.map((c) => c.source).join(", ")} (checked against ${existing.length} existing posts).`);
+    return "write";
+  }
+  throw new Error("Couldn't find a topic the blog hasn't covered yet — will retry.");
+}
+
+/* ───────── stage 2: write ───────── */
+
+async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, publishAt: Date): Promise<Stage> {
+  const pick = need(research.pick, "Research missing — restart the run.");
+  const items = need(research.items, "Research missing — restart the run.");
+
+  // Read the original articles (fall back to the feed summary if a page can't be read).
+  const pages = await Promise.all(
+    items.map(async (it) => {
+      try {
+        const p = await fetchPublicText(it.url);
+        return { ...it, text: `${p.description}\n${p.body}`.slice(0, 9000) };
+      } catch {
+        return { ...it, text: it.summary };
+      }
+    }),
+  );
+  const readable = pages.filter((p) => p.text.length > 200).length;
+  await addLog(id, `Read ${readable}/${pages.length} source articles in full.`);
+
+  const { text } = await generateGemini({
+    apiKey: await geminiKey(),
+    contents: pages.map((p, n) => `SOURCE ${n + 1}: ${p.title}\nPublisher: ${p.source}\nPublished: ${p.date.slice(0, 10)}\nURL: ${p.url}\n\n${p.text}`).join("\n\n---\n\n"),
+    config: {
+      temperature: 0.6,
+      maxOutputTokens: 8192,
+      responseMimeType: "application/json",
+      systemInstruction: `You write blog posts for Sakebul Islam, a Jr. Frontend Developer (React & Next.js) in Dhaka, Bangladesh. Audience: developers, clients and recruiters.
+
+Write ONE SEO-friendly article about: ${pick.topic}
+Angle: ${pick.angle}
+Main keyword: ${pick.keyword}
+Tone: ${cfg.tone}. Length: ${WORDS[cfg.length]} words — this is required. If the sources are short (e.g. a changelog), reach the length with widely known, uncontroversial background (what the technology is, how it works, why it matters, how to adopt it step by step, common pitfalls) — never with new "facts" about the news itself.
+
+Accuracy rules (most important):
+- Use ONLY facts stated in the SOURCES. Never invent versions, numbers, dates, quotes, benchmarks, APIs, flags or code that the sources don't support. Attribute claims ("according to the Next.js team…").
+- First person as Sakebul is fine for opinions and recommendations, but NEVER invent personal experiences, clients, employers' details or results.
+- Code only if it is generic and certainly correct (e.g. an install command with the version from the sources). Fenced code blocks need a language tag.
+
+SEO & structure:
+- Title: max 65 characters, includes the main keyword, specific and compelling.
+- Excerpt: 140–160 characters, includes the keyword — used as the meta description.
+- Hook paragraph first (no clichés like "In today's fast-paced world"), then ## sections such as "What happened", "What's new", "Why it matters for frontend developers", "What I'd do now" (actionable checklist) and a short "Bottom line". Use the keyword naturally in the first paragraph and in at least one ## heading.
+- Do NOT add a title heading or a Sources section — they are added automatically.
+
+Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body)}`,
+    },
+    firstTokenMs: 12_000,
+    totalMs: 90_000,
+  });
+  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string }>(text);
+  const title = String(out.title ?? "").trim().slice(0, 120);
+  const body = String(out.content ?? "").trim();
+  const words = body.split(/\s+/).length;
+  const minWords = Math.round(Number(WORDS[cfg.length].split("–")[0]) * 0.75);
+  if (!title || words < minWords) throw new Error(`The article came back too short (${words} words, need ${minWords}+) — will retry.`);
+
+  // Last safety net: if the finished title still overlaps an existing post, drop it and research again.
+  const { posts: existing } = await existingCoverage();
+  const clash = similarTo(title, existing);
+  if (clash) {
+    research.rejected = [...(research.rejected ?? []), ...items.map((i) => normUrl(i.url))];
+    research.pick = undefined;
+    research.items = undefined;
+    await saveResearch(id, research);
+    await addLog(id, `↺ Draft title “${title}” overlaps “${clash.title}” — discarded, researching a new topic.`);
+    return "research";
+  }
+
+  const sources = pages.map((p) => `- [${p.title.replace(/[[\]]/g, "")}](${p.url}) — ${p.source}, ${fmtDay(p.date)}`).join("\n");
+  const content = `${body}\n\n## Sources\n\n${sources}`;
+
+  // Unique slug.
+  const base = slugify(title).slice(0, 90) || `post-${Date.now()}`;
+  let slug = base;
+  for (let n = 2; ; n++) {
+    const [hit] = await db!.select({ id: schema.posts.id }).from(schema.posts).where(eq(schema.posts.slug, slug)).limit(1);
+    if (!hit) break;
+    slug = `${base}-${n}`;
+  }
+  const tags = [...new Set([...(out.tags ?? []), ...(pick.tags ?? [])].map((t) => String(t).trim().slice(0, 40)).filter(Boolean))].slice(0, 4);
+  const [post] = await db!
+    .insert(schema.posts)
+    .values({ slug, title, excerpt: String(out.excerpt ?? "").trim().slice(0, 300), content, tags, published: false, publishedAt: publishAt })
+    .returning({ id: schema.posts.id });
+  await db!.update(schema.autoblogRuns).set({ postId: post.id }).where(eq(schema.autoblogRuns.id, id));
+  await addLog(id, `Wrote “${title}” (${body.split(/\s+/).length} words) — saved as a hidden draft until publish time.`);
+  return "cover";
+}
+
+const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+/* ───────── stage 3: cover ───────── */
+
+async function stageCover(id: string, cfg: AutoblogConfig, research: Research, postId: string | null): Promise<Stage> {
+  const pid = need(postId, "Post missing — restart the run.");
+  const [post] = await db!.select().from(schema.posts).where(eq(schema.posts.id, pid));
+  if (!post) throw new Error("The draft post was deleted.");
+
+  let url: string | null = null;
+  let credit: Cover | null = null;
+
+  if (cfg.coverMode === "ai") {
+    try {
+      url = await generateCover(post.title, post.excerpt, post.slug);
+      await addLog(id, "Generated a cover image with Gemini.");
+    } catch (err) {
+      await addLog(id, `AI image unavailable (${aiErrorMessage(err)}) — using the cover library.`);
+    }
+  }
+
+  if (!url) {
+    const covers = await getCovers();
+    if (!covers.length) {
+      await addLog(id, "No cover: the cover library is empty (add photos in Admin → Auto-blog).");
+      return "ready";
+    }
+    // Avoid covers used by the last 10 runs.
+    const recent = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(11);
+    const used = new Set(recent.map((r) => { try { return (JSON.parse(r.research || "{}") as Research).cover; } catch { return undefined; } }).filter(Boolean));
+    const options = covers.map((c, i) => ({ ...c, i })).filter((c) => !used.has(c.url));
+    const pool = options.length ? options : covers.map((c, i) => ({ ...c, i }));
+
+    let choice = pool[Math.floor(Math.random() * pool.length)];
+    try {
+      const { text } = await generateGemini({
+        apiKey: await geminiKey(),
+        contents: `ARTICLE: ${post.title}\n${post.excerpt}\n\nPHOTOS:\n${pool.map((c) => `${c.i}: ${c.desc}`).join("\n")}`,
+        config: { temperature: 0.2, maxOutputTokens: 50, responseMimeType: "application/json", systemInstruction: 'Pick the photo that best fits the article as a blog cover. Return ONLY JSON: {"index": number}' },
+        firstTokenMs: 8_000,
+        totalMs: 15_000,
+      });
+      const idx = parseJson<{ index?: number }>(text).index;
+      choice = pool.find((c) => c.i === idx) ?? choice;
+    } catch {
+      /* keep the random pick */
+    }
+    // Copy into the post's own asset, so deleting/replacing this post never removes a library photo.
+    url = await uploadRemote(choice.url, "blog", post.slug);
+    credit = choice;
+    research.cover = choice.url;
+    await saveResearch(id, research);
+    await addLog(id, `Cover: “${choice.desc}”.`);
+  }
+
+  const creditLine = credit?.credit ? `\n\n---\n\n*Cover photo by [${credit.credit}](${credit.creditUrl || credit.url}).*` : "";
+  await db!.update(schema.posts).set({ coverUrl: url, content: post.content + creditLine, updatedAt: new Date() }).where(eq(schema.posts.id, pid));
+  return "ready";
+}
+
+/** Gemini image generation — needs a billing-enabled key; otherwise the library is used. */
+async function generateCover(title: string, excerpt: string, slug: string) {
+  const ai = new GoogleGenAI({ apiKey: await geminiKey() });
+  const res = await ai.models.generateContent({
+    model: "gemini-2.5-flash-image",
+    contents: `Photorealistic editorial photograph for a tech blog article titled "${title}". ${excerpt}
+Real-world scene (people working, devices, offices, hardware), natural light, shallow depth of field, landscape 16:9.
+No text, no letters, no logos, no brand names, no recognisable faces.`,
+    config: { responseModalities: ["IMAGE"], abortSignal: AbortSignal.timeout(45_000) },
+  });
+  const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+  if (!part?.inlineData?.data) throw new Error("No image returned.");
+  return uploadRemote(`data:${part.inlineData.mimeType ?? "image/png"};base64,${part.inlineData.data}`, "blog", slug);
+}
+
+/* ───────── stage 4: publish or leave as draft ───────── */
+
+async function stageFinish(id: string, research: Research, postId: string | null, at: Date): Promise<Stage> {
+  const pid = need(postId, "Post missing — restart the run.");
+  const [post] = await db!.select().from(schema.posts).where(eq(schema.posts.id, pid));
+  if (!post) throw new Error("The draft post was deleted.");
+
+  if (research.mode === "draft") {
+    await addLog(id, "Saved as a draft — review and publish it in Admin → Blog posts.");
+    await notify("draft", { topic: post.title, postId: pid, slug: post.slug }).catch((e) => addLog(id, `Email failed: ${e.message}`));
+    return "draft";
+  }
+  await db!.update(schema.posts).set({ published: true, publishedAt: at, updatedAt: new Date() }).where(eq(schema.posts.id, pid));
+  // Show it on the blog right away (no stale list).
+  revalidateTag(TAGS.posts, { expire: 0 });
+  revalidateTag(`post:${post.slug}`, { expire: 0 });
+  await addLog(id, `Published at ${at.toISOString()}.`);
+  await notify("published", { topic: post.title, postId: pid, slug: post.slug }).catch((e) => addLog(id, `Email failed: ${e.message}`));
+  return "published";
+}
+
+/* ───────── email ───────── */
+
+async function notify(kind: "published" | "draft" | "failed", p: { topic: string; postId?: string; slug?: string; error?: string }) {
+  const cfg = await getConfig();
+  if (!cfg.notifyEmail) return;
+  const s = await getSettings(["email.gmailUser", "email.gmailAppPassword", "email.contactTo", "profile.email", "seo.siteUrl"]);
+  if (!s["email.gmailUser"] || !s["email.gmailAppPassword"]) return;
+  const site = (s["seo.siteUrl"] || "https://sakebul.com").replace(/\/$/, "");
+  const esc = (x: string) => x.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+  const subject =
+    kind === "published" ? `✅ New post live: ${p.topic}` : kind === "draft" ? `📝 Draft ready for review: ${p.topic}` : `⚠️ Auto-blog failed today`;
+  const links = [
+    p.slug && kind === "published" ? `<a href="${site}/blog/${p.slug}" style="color:#0a0a0b;background:#d4ff3f;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600">Read the post</a>` : "",
+    p.postId ? `<a href="${site}/admin/posts/${p.postId}" style="color:#0a0a0b;margin-left:8px">Edit in admin</a>` : "",
+  ].join("");
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:560px;margin:auto;padding:24px;color:#111">
+  <p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#666">sakebul.com · auto-blog</p>
+  <h2 style="margin:8px 0 12px">${esc(subject)}</h2>
+  ${p.error ? `<p style="color:#b42318">${esc(p.error)}</p><p>Open Admin → Auto-blog to see the log and run it again.</p>` : `<p>${kind === "published" ? "Today's post was published automatically." : "Today's post is written and waiting for your review."}</p>`}
+  <p style="margin-top:20px">${links}</p></div>`;
+  const t = nodemailer.createTransport({ service: "gmail", auth: { user: s["email.gmailUser"], pass: s["email.gmailAppPassword"] } });
+  await t.sendMail({ from: { name: "sakebul.com auto-blog", address: s["email.gmailUser"] }, to: s["email.contactTo"] || s["profile.email"], subject, html });
+}
+
+/* ───────── cron tick ───────── */
+
+/**
+ * Called by the scheduler every few minutes. Starts today's run inside the research window,
+ * advances any unfinished run by one stage, and publishes at the publish time.
+ */
+export async function tick(): Promise<AdvanceResult | { idle: string }> {
+  if (!db) return { idle: "Database not connected." };
+  await touchHeartbeat();
+  const cfg = await getConfig();
+
+  // 1) Keep any unfinished run moving (also manual ones started from the admin).
+  const [active] = await db
+    .select()
+    .from(schema.autoblogRuns)
+    .where(
+      and(
+        inArray(schema.autoblogRuns.stage, ACTIVE),
+        gt(schema.autoblogRuns.createdAt, new Date(Date.now() - 36 * 3_600_000)),
+        // a finished post waiting for its publish time isn't actionable yet
+        or(ne(schema.autoblogRuns.stage, "ready"), eq(schema.autoblogRuns.publishNow, true), lte(schema.autoblogRuns.publishAt, new Date())),
+      ),
+    )
+    .orderBy(schema.autoblogRuns.createdAt)
+    .limit(1);
+  if (active) return advanceRun(active.id);
+
+  if (!cfg.enabled) return { idle: "Auto-blog is turned off." };
+  const z = zonedNow(cfg.timezone);
+  if (!cfg.days.includes(z.weekday)) return { idle: "Not a posting day." };
+  const start = toMinutes(cfg.researchTime);
+  // Start inside a 3-hour window after the research time (so a late deploy doesn't post at night).
+  if (z.minutes < start || z.minutes > start + 180) return { idle: `Next research at ${cfg.researchTime} ${cfg.timezone}.` };
+
+  // Rule: ONE automated post per day. Posts written by hand never count.
+  const existing = await automatedPostToday(cfg, z.date);
+  if (existing) {
+    const [row] = await db
+      .insert(schema.autoblogRuns)
+      .values({ key: `cron:${z.date}`, trigger: "cron", stage: "skipped", publishAt: zonedInstant(z.date, cfg.publishTime, cfg.timezone), topic: existing.title })
+      .onConflictDoNothing()
+      .returning();
+    if (row) await addLog(row.id, `Skipped: today already has an automated post (“${existing.title}”). Posts you write yourself never block the daily auto-post.`);
+    return { idle: "Today's automated post is already done." };
+  }
+
+  const run = await ensureCronRun(cfg, z.date);
+  if (!run) return { idle: "Today's automated post is already done." };
+  return advanceRun(run.id);
+}
+
+/** An auto-blog post (scheduled or "Run now") already published or drafted today, in the schedule's time zone. */
+export async function automatedPostToday(cfg: AutoblogConfig, date = zonedNow(cfg.timezone).date) {
+  if (!db) return null;
+  const start = zonedInstant(date, "00:00", cfg.timezone);
+  const end = new Date(start.getTime() + 86_400_000);
+  const [hit] = await db
+    .select({ title: schema.posts.title, runKey: schema.autoblogRuns.key })
+    .from(schema.autoblogRuns)
+    .innerJoin(schema.posts, eq(schema.posts.id, schema.autoblogRuns.postId))
+    .where(
+      and(
+        inArray(schema.autoblogRuns.stage, ["published", "draft"]),
+        eq(schema.posts.published, true),
+        gte(schema.posts.publishedAt, start),
+        lt(schema.posts.publishedAt, end),
+      ),
+    )
+    .limit(1);
+  return hit ?? null;
+}
+
+/** For the admin status card: what today looks like. */
+export async function todayStatus(cfg: AutoblogConfig) {
+  if (!db) return null;
+  const z = zonedNow(cfg.timezone);
+  const start = zonedInstant(z.date, "00:00", cfg.timezone);
+  const end = new Date(start.getTime() + 86_400_000);
+  const todays = await db
+    .select({ id: schema.posts.id })
+    .from(schema.posts)
+    .where(and(eq(schema.posts.published, true), gte(schema.posts.publishedAt, start), lt(schema.posts.publishedAt, end)));
+  const autoRuns = await db
+    .select({ postId: schema.autoblogRuns.postId })
+    .from(schema.autoblogRuns)
+    .where(inArray(schema.autoblogRuns.stage, ["published", "draft"]));
+  const autoIds = new Set(autoRuns.map((r) => r.postId));
+  const automated = todays.filter((p) => autoIds.has(p.id)).length;
+  return { date: z.date, human: todays.length - automated, automated };
+}
+
+/** For the admin page. */
+export async function recentRuns(limit = 20) {
+  if (!db) return [];
+  return db.select().from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(limit);
+}

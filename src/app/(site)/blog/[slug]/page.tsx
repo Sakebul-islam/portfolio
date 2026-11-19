@@ -1,3 +1,5 @@
+import CtaBanner from "@/components/CtaBanner";
+import Breadcrumbs from "@/components/Breadcrumbs";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Image from "next/image";
@@ -10,7 +12,7 @@ import Markdown from "@/components/Markdown";
 import { getSeo, ldJson } from "@/lib/seo";
 import { fmtDate } from "@/components/PostCard";
 import ShareButtons from "@/components/ShareButtons";
-import { LogoMark } from "@/components/Logo";
+import AuthorAvatar from "@/components/AuthorAvatar";
 
 // Pre-render every published post. Cache Components needs at least one entry,
 // so a placeholder is returned (and 404s) when there are no posts yet.
@@ -67,28 +69,19 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
         wordCount: post.content.trim().split(/\s+/).length,
         timeRequired: `PT${post.readingMinutes}M`,
         image: post.coverUrl ?? `${url}/opengraph-image`,
-        author: { "@type": "Person", "@id": `${siteUrl}/#person`, name: "Sakebul Islam", url: siteUrl },
+        author: { "@type": "Person", "@id": `${siteUrl}/#person`, name: "Sakebul Islam", url: siteUrl, image: `${siteUrl}/author.jpg` },
         publisher: { "@type": "Person", "@id": `${siteUrl}/#person`, name: "Sakebul Islam" },
         isPartOf: { "@type": "Blog", "@id": `${siteUrl}/blog#blog`, name: "Sakebul Islam — Blog", url: `${siteUrl}/blog` },
-      },
-      {
-        "@type": "BreadcrumbList",
-        itemListElement: [
-          { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
-          { "@type": "ListItem", position: 2, name: "Blog", item: `${siteUrl}/blog` },
-          { "@type": "ListItem", position: 3, name: post.title, item: url },
-        ],
-      },
+      }
     ],
   };
 
   return (
-    <main className="px-5 pt-32 pb-28 sm:px-8">
+    <main className="page-glow px-5 pt-32 sm:px-8">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
-      <article className="mx-auto max-w-3xl">
-        <Link href="/blog" className="inline-flex items-center gap-2 text-sm text-dim transition hover:text-volt">
-          <ArrowLeft className="size-4" /> All articles
-        </Link>
+      {/* Header uses the same width as the cover image, so both line up edge to edge. */}
+      <article className="mx-auto max-w-5xl">
+        <Breadcrumbs items={[{ label: "Blog", href: "/blog" }, { label: post.title }]} />
 
         <div className="mt-10 flex flex-wrap gap-2">
           {post.tags.map((t) => (
@@ -97,12 +90,12 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
             </span>
           ))}
         </div>
-        <h1 className="mt-5 text-[clamp(2.2rem,5vw,4rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance">{post.title}</h1>
-        {post.excerpt && <p className="mt-5 text-xl leading-relaxed text-dim text-pretty">{post.excerpt}</p>}
+        <h1 className="mt-5 max-w-[22ch] text-[clamp(2.2rem,5.2vw,4.5rem)] leading-[1.02] font-medium tracking-[-0.035em] text-balance">{post.title}</h1>
+        {post.excerpt && <p className="mt-6 max-w-3xl text-xl leading-relaxed text-dim text-pretty">{post.excerpt}</p>}
 
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-y border-line py-4">
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-y border-line py-4">
           <div className="flex items-center gap-3">
-            <LogoMark className="size-9" />
+            <AuthorAvatar className="size-11" priority />
             <div className="leading-tight">
               <p className="text-sm font-medium">Sakebul Islam</p>
               <p className="font-mono text-xs text-dim">
@@ -115,7 +108,7 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
       </article>
 
       {post.coverUrl && (
-        <div className="relative mx-auto mt-10 aspect-[16/9] max-w-5xl overflow-hidden rounded-[1.75rem] border border-line">
+        <div className="relative mx-auto mt-10 aspect-[16/9] max-w-5xl overflow-hidden rounded-2xl border border-line">
           <Image src={post.coverUrl}
                 unoptimized={!canOptimize(post.coverUrl)} alt="" fill preload sizes="(min-width:1024px) 1024px, 100vw" className="object-cover" />
         </div>
@@ -124,25 +117,11 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
       <div className="mx-auto mt-12 max-w-3xl">
         <Markdown className="prose-lg">{post.content}</Markdown>
 
-        <div className="mt-16 rounded-2xl border border-line bg-ink-2 p-6 sm:p-8">
-          <p className="label">Enjoyed this?</p>
-          <p className="mt-3 text-2xl font-medium tracking-tight">
-            Let&apos;s <span className="serif text-volt">build something</span> together.
-          </p>
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/#contact" className="rounded-full bg-volt px-5 py-2.5 text-sm font-medium text-ink">
-              Get in touch
-            </Link>
-            <Link href="/#work" className="rounded-full border border-line px-5 py-2.5 text-sm transition hover:border-paper/40">
-              See my work
-            </Link>
-          </div>
-        </div>
 
         {(newer || older) && (
-          <nav className="mt-10 grid gap-4 sm:grid-cols-2" aria-label="More articles">
+          <nav className="mt-16 grid gap-4 sm:grid-cols-2" aria-label="More articles">
             {older ? (
-              <Link href={`/blog/${older.slug}`} className="group rounded-2xl border border-line p-5 transition hover:border-volt/40">
+              <Link href={`/blog/${older.slug}`} className="group rounded-xl border border-line bg-ink-2 p-5 transition hover:-translate-y-0.5 hover:border-volt/40">
                 <span className="flex items-center gap-1.5 text-xs text-dim">
                   <ArrowLeft className="size-3.5" /> Previous
                 </span>
@@ -162,13 +141,23 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
           </nav>
         )}
       </div>
+      <div className="mt-24 -mx-5 sm:-mx-8">
+        <CtaBanner
+          eyebrow="Enjoyed this?"
+          title={
+            <>
+              Enjoyed the read? <span className="serif text-volt">Let&apos;s work together.</span>
+            </>
+          }
+        />
+      </div>
     </main>
   );
 }
 
 function ArticleSkeleton() {
   return (
-    <main className="px-5 pt-32 pb-28 sm:px-8">
+    <main className="px-5 pt-32 sm:px-8">
       <div className="mx-auto max-w-3xl animate-pulse space-y-5">
         <div className="h-4 w-28 rounded bg-ink-3" />
         <div className="h-14 w-full rounded-lg bg-ink-3" />

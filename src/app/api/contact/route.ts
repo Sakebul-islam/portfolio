@@ -3,6 +3,7 @@ import { profile } from "@/lib/data";
 import { contactEmailHtml } from "@/lib/email-template";
 import { ipFromRequest, rateLimit, waitText } from "@/lib/security";
 import { getSettings } from "@/lib/settings";
+import { isQueryType, queryLabel } from "@/lib/query-types";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 
@@ -41,6 +42,8 @@ export async function POST(req: Request) {
   const name = oneLine(String(data.name ?? "")).slice(0, LIMITS.name);
   const email = oneLine(String(data.email ?? "")).slice(0, LIMITS.email);
   const message = String(data.message ?? "").trim().slice(0, LIMITS.message);
+  const type = isQueryType(data.type) ? data.type : "general";
+  const typeLabel = queryLabel(type);
 
   if (!name || !message) return json({ error: "Please add your name and a message." }, 400);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: "Please enter a valid email address." }, 400);
@@ -56,7 +59,7 @@ export async function POST(req: Request) {
     try {
       const [row] = await db
         .insert(schema.messages)
-        .values({ name, email, message, ip, userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300) })
+        .values({ name, email, type, message, ip, userAgent: (req.headers.get("user-agent") ?? "").slice(0, 300) })
         .returning({ id: schema.messages.id });
       savedId = row.id;
     } catch (err) {
@@ -75,9 +78,9 @@ export async function POST(req: Request) {
       from: { name: `Portfolio · ${name}`, address: m.user },
       to: m.to,
       replyTo: { name, address: email },
-      subject: `New message from ${name} — sakebul.com`,
-      text: `${message}\n\n— ${name} <${email}>\nSent from the portfolio contact form · ${when} (Dhaka)`,
-      html: contactEmailHtml({ name, email, message, when, site: "sakebul.com" }),
+      subject: `${typeLabel} · ${name} — sakebul.com`,
+      text: `[${typeLabel}]\n\n${message}\n\n— ${name} <${email}>\nSent from the portfolio contact form · ${when} (Dhaka)`,
+      html: contactEmailHtml({ name, email, message, when, site: "sakebul.com", type: typeLabel }),
     });
     if (db && savedId) await db.update(schema.messages).set({ emailed: true }).where(eq(schema.messages.id, savedId)).catch(() => {});
     return json({ ok: true });

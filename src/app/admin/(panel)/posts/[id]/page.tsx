@@ -47,6 +47,9 @@ export function generateStaticParams() {
   return [{ id: "new" }];
 }
 
+// Admin data is always live, so this route renders per request (no instant-navigation shell).
+export const instant = false;
+
 export default function Page(props: PageProps<"/admin/posts/[id]">) {
   return (
     <>
