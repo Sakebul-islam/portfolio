@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import toast from "react-hot-toast";
@@ -62,8 +63,14 @@ export function DeleteButton({ action, id, what }: { action: (f: FormData) => Pr
   return (
     <form
       action={action}
-      onSubmit={(e) => {
-        if (!confirm(`Delete this ${what}? This can't be undone.`)) e.preventDefault();
+      onSubmit={async (e) => {
+        const form = e.currentTarget;
+        if (form.dataset.confirmed === "1") return; // confirmed — let the action run
+        e.preventDefault();
+        const ok = await confirmDialog({ title: `Delete this ${what}?`, message: "This can't be undone.", tone: "danger" });
+        if (!ok) return;
+        form.dataset.confirmed = "1";
+        form.requestSubmit();
       }}
     >
       <input type="hidden" name="id" value={id} />

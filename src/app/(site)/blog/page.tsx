@@ -3,6 +3,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import type { Metadata } from "next";
 import { getPublishedPosts } from "@/lib/content";
 import BlogIndex from "@/components/BlogIndex";
+import SubscribeBox from "@/components/SubscribeBox";
 
 export const metadata: Metadata = {
   title: "Blog",
@@ -32,6 +33,7 @@ export default async function BlogPage() {
           </p>
         )}
       </div>
+      <SubscribeBox source="blog" className="mt-16" />
     </main>
     <CtaBanner />
     </>

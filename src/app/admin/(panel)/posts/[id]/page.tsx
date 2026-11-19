@@ -9,6 +9,8 @@ import { deletePost } from "@/app/admin/actions";
 import PostEditor, { type PostInput } from "@/components/admin/PostEditor";
 import { DeleteButton } from "@/components/admin/fields";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
+import PostAnalytics from "@/components/admin/PostAnalytics";
+import { getPostDetail } from "@/lib/features/analytics";
 
 const blank: PostInput = { title: "", slug: "", excerpt: "", content: "", coverUrl: null, tags: [], published: false };
 
@@ -31,6 +33,9 @@ async function EditPost({ params, searchParams }: PageProps<"/admin/posts/[id]">
     if (!row) notFound();
     post = row;
   }
+  const now = new Date();
+  const live = Boolean(post.published && post.publishedAt && post.publishedAt <= now);
+  const detail = post.id && post.slug ? await getPostDetail(post.slug, 30).catch(() => null) : null;
 
   return (
     <>
@@ -38,6 +43,7 @@ async function EditPost({ params, searchParams }: PageProps<"/admin/posts/[id]">
         {post.id && <DeleteButton action={deletePost} id={post.id} what="post" />}
       </PageHead>
       <PostEditor key={post.id ?? "new"} post={post} created={saved === "1"} allTags={allTags} />
+      {post.id && <PostAnalytics detail={detail} slug={post.slug} live={live} now={now.getTime()} />}
     </>
   );
 }

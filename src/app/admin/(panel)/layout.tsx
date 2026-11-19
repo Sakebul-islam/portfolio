@@ -9,6 +9,8 @@ import { db, schema } from "@/db";
 import { isAdmin, requireAdmin } from "@/lib/auth";
 import { logout } from "../actions";
 import RequestTime from "@/components/admin/RequestTime";
+import AutoExclude from "@/components/admin/analytics/AutoExclude";
+import { ConfirmHost } from "@/components/admin/confirm";
 
 /** Admin pages always wait for live data (auth + database), so they opt out of instant-navigation validation. */
 export const instant = false;
@@ -62,7 +64,11 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           <RequestTime />
         </Suspense>
         <Suspense fallback={<div className="h-40 animate-pulse rounded-xl bg-ink-2" />}>
-          <Gate>{children}</Gate>
+          <Gate>
+            <AutoExclude />
+            <ConfirmHost />
+            {children}
+          </Gate>
         </Suspense>
       </main>
     </div>

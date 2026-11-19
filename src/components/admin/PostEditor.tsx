@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -11,6 +12,7 @@ import { slugify } from "@/lib/slug";
 import { Field, ImageField, SaveButton, Toggle, inputCls, useResultToast } from "./fields";
 import TagInput from "./TagInput";
 import MarkdownEditor, { type EditorMode } from "./MarkdownEditor";
+import { RepurposeButton } from "./RepurposeModal";
 
 export type PostInput = {
   id?: string;
@@ -174,9 +176,19 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
   const [tab, setTab] = useState<EditorMode>("write");
   const [aiOpen, setAiOpen] = useState(!post.id && !post.content);
 
-  const applyDraft = (d?: { title: string; slug: string; excerpt: string; tags: string[]; content: string }) => {
+  const applyDraft = async (d?: { title: string; slug: string; excerpt: string; tags: string[]; content: string }) => {
     if (!d) return;
-    if (content.trim() && !confirm("Replace the current title, excerpt, tags and content with the AI draft?")) return;
+    if (
+      content.trim() &&
+      !(await confirmDialog({
+        title: "Replace your post with the AI draft?",
+        message: "The current title, excerpt, tags and content will be replaced.",
+        confirmLabel: "Use AI draft",
+        tone: "danger",
+        icon: "warning",
+      }))
+    )
+      return;
     setTitle(d.title);
     setSlug(d.slug);
     setSlugLocked(false);
@@ -277,6 +289,7 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
               </Link>
             )}
           </div>
+          <RepurposeButton title={title} excerpt={excerpt} content={content} slug={slug} published={Boolean(post.id && post.published)} />
         </div>
         <div className="space-y-4 rounded-xl border border-line bg-ink-2 p-5">
           <ImageField name="coverUrl" label="Cover image" defaultValue={post.coverUrl} folder="blog" onChange={setCoverUrl} />

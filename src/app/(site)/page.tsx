@@ -6,10 +6,12 @@ import Experience from "@/components/Experience";
 import Learning from "@/components/Learning";
 import LatestPosts from "@/components/LatestPosts";
 import Contact from "@/components/Contact";
+import Testimonials from "@/components/Testimonials";
 import { getJobs, getProjects, getPublishedPosts } from "@/lib/content";
+import { getApprovedTestimonials } from "@/lib/testimonials";
 
 export default async function Home() {
-  const [projects, jobs, posts] = await Promise.all([getProjects(), getJobs(), getPublishedPosts()]);
+  const [projects, jobs, posts, testimonials] = await Promise.all([getProjects(), getJobs(), getPublishedPosts(), getApprovedTestimonials()]);
   return (
     <main>
       <Hero />
@@ -19,6 +21,7 @@ export default async function Home() {
       <Experience jobs={jobs} />
       <Learning />
       <LatestPosts posts={posts.slice(0, 3)} />
+      <Testimonials items={testimonials} />
       <Contact />
     </main>
   );

@@ -5,6 +5,7 @@ import ChatWidget from "@/components/ChatWidget";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { SiteProvider } from "@/components/SiteProvider";
+import Tracker from "@/components/Tracker";
 import { getProfile } from "@/lib/settings";
 import { ldJson, siteJsonLd } from "@/lib/seo";
 
@@ -26,6 +27,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         <Footer />
       </div>
       {f.chat && <ChatWidget />}
+      <Tracker />
     </SiteProvider>
   );
 }

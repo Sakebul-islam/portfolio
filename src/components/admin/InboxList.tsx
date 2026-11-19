@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -88,8 +89,9 @@ export default function InboxList({ messages }: { messages: InboxMessage[] }) {
       toast.success("Marked as unread");
     });
 
-  const remove = (m: InboxMessage) => {
-    if (!confirm(`Delete the message from ${m.name}? This can't be undone.`)) return;
+  const remove = async (m: InboxMessage) => {
+    const ok = await confirmDialog({ title: `Delete the message from ${m.name}?`, message: "This can't be undone.", tone: "danger" });
+    if (!ok) return;
     start(async () => {
       setItems((all) => all.filter((x) => x.id !== m.id));
       close();

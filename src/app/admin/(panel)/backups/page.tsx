@@ -1,0 +1,38 @@
+import { connection } from "next/server";
+import { db } from "@/db";
+import { NoDb, PageHead } from "@/components/admin/PageHead";
+import BackupsPanel from "@/components/admin/backups/BackupsPanel";
+import RestorePanel from "@/components/admin/backups/RestorePanel";
+import { backupStatus, listCloudBackups, type CloudBackup } from "@/lib/features/backups";
+
+// Admin data is always live, so this route renders per request (no instant prefetch shell).
+export const instant = false;
+
+export default async function BackupsPage() {
+  await connection(); // live data
+  if (!db) return (<><PageHead title="Backups" /><NoDb /></>);
+
+  const status = await backupStatus();
+  let cloud: { items: CloudBackup[]; error?: string } = { items: [] };
+  if (status.cloudReady) {
+    try {
+      cloud = { items: await listCloudBackups() };
+    } catch (err) {
+      cloud = { items: [], error: (err as Error).message };
+    }
+  }
+
+  return (
+    <>
+      <PageHead title="Backups" />
+      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
+        A backup is one JSON file with your posts, projects, experience, testimonials, subscribers, inbox messages, auto-blog history and
+        settings (secret settings stay encrypted). Every 7 days a copy is saved privately to Cloudinary; the newest {status.keep} are kept.
+      </p>
+      <div className="space-y-6 pb-24">
+        <BackupsPanel status={status} cloud={cloud} />
+        <RestorePanel />
+      </div>
+    </>
+  );
+}

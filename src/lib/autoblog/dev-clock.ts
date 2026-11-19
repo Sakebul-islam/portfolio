@@ -17,7 +17,21 @@ export function startDevClock() {
 
   const key = createHmac("sha256", process.env.ADMIN_SECRET).update("autoblog-cron").digest("hex");
   const url = `http://localhost:${process.env.PORT || 3000}/api/cron/autoblog`;
+  const base = `http://localhost:${process.env.PORT || 3000}`;
+  const maintenanceKey = createHmac("sha256", process.env.ADMIN_SECRET).update("maintenance-cron").digest("hex");
   let busy = false;
+  let ticks = 0;
+
+  const ping = async (path: string) => {
+    const t = Date.now();
+    try {
+      const res = await fetch(base + path, { headers: { "user-agent": "sakebul-uptime-monitor" } });
+      await res.arrayBuffer();
+      return { target: path, ok: res.ok, status: res.status, ms: Date.now() - t };
+    } catch {
+      return { target: path, ok: false, status: 0, ms: Date.now() - t };
+    }
+  };
 
   const tick = async () => {
     if (busy) return;
@@ -28,6 +42,17 @@ export function startDevClock() {
         const out = (await res.json().catch(() => null)) as { more?: boolean; stage?: string } | null;
         if (out?.stage) console.log(`[autoblog dev clock] ${out.stage}`);
         if (!out?.more) break;
+      }
+      // Background jobs every 5 minutes (same as production).
+      // Uptime pings are NOT sent locally: the database is shared with the live site, and local
+      // checks would mix with production's in Admin → Monitor. Set AUTOBLOG_DEV_PINGS=on to include them.
+      if (ticks++ % 5 === 0) {
+        const pings = process.env.AUTOBLOG_DEV_PINGS === "on" ? [await ping("/"), await ping("/blog")] : [];
+        await fetch(`${base}/api/cron/maintenance`, {
+          method: "POST",
+          headers: { "x-cron-key": maintenanceKey, "content-type": "application/json" },
+          body: JSON.stringify({ pings }),
+        });
       }
     } catch {
       /* server still starting — try again next minute */

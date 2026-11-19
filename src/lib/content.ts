@@ -65,7 +65,9 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
     const [row] = await db
       .select()
       .from(schema.posts)
-      .where(and(eq(schema.posts.slug, slug), eq(schema.posts.published, true)))
+      // Scheduled posts (publish time in the future) stay hidden until their time —
+      // the scheduler refreshes `post:${slug}` the moment it arrives.
+      .where(and(eq(schema.posts.slug, slug), eq(schema.posts.published, true), lte(schema.posts.publishedAt, new Date())))
       .limit(1);
     return row ? toPost(row) : null;
   } catch (err) {

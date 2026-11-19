@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -460,8 +461,14 @@ function Covers({ covers, mode, onMode }: { covers: Cover[]; mode: AutoblogConfi
       router.refresh();
     });
   }
-  function remove(url: string) {
-    if (!confirm("Remove this photo from the cover library? Posts that already use it keep their own copy.")) return;
+  async function remove(url: string) {
+    const ok = await confirmDialog({
+      title: "Remove this photo from the cover library?",
+      message: "Posts that already use it keep their own copy.",
+      confirmLabel: "Remove",
+      tone: "danger",
+    });
+    if (!ok) return;
     start(async () => {
       const r = await removeCover(url);
       if (r.error) toast.error(r.error);
@@ -583,7 +590,17 @@ function RunNow({ onDone }: { onDone: () => void }) {
   const [running, setRunning] = useState(false);
 
   async function go(mode: "publish" | "draft") {
-    if (mode === "publish" && !confirm("Research, write and PUBLISH a new post right now?")) return;
+    if (
+      mode === "publish" &&
+      !(await confirmDialog({
+        title: "Publish a new post right now?",
+        message: "The auto-blog will research today's news, write a post and publish it on your blog immediately.",
+        confirmLabel: "Research & publish",
+        tone: "primary",
+        icon: "send",
+      }))
+    )
+      return;
     setRunning(true);
     try {
       const r = await startRun(mode);

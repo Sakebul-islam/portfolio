@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useState, useTransition } from "react";
 import toast from "react-hot-toast";
 import { ExternalLink, Globe, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -95,7 +96,10 @@ export default function WebSources({ sources }: { sources: WebSource[] }) {
                 <button
                   type="button"
                   disabled={pending}
-                  onClick={() => confirm(`Remove “${s.label}”?`) && start(async () => void (await removeWebSource(s.url), toast.success("Removed")))}
+                  onClick={async () => {
+                    const ok = await confirmDialog({ title: `Remove “${s.label}”?`, message: "Its summary is removed from the AI's knowledge.", confirmLabel: "Remove", tone: "danger" });
+                    if (ok) start(async () => void (await removeWebSource(s.url), toast.success("Removed")));
+                  }}
                   aria-label="Remove"
                   className="text-dim hover:text-red-400 disabled:opacity-50"
                 >

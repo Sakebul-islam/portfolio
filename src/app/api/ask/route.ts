@@ -1,7 +1,9 @@
+import { after } from "next/server";
 import { streamGemini } from "@/lib/gemini";
 import { buildSystemPrompt } from "@/lib/knowledge";
 import { ipFromRequest, rateLimit, waitText } from "@/lib/security";
 import { getSetting } from "@/lib/settings";
+import { logChat, replyAnswered } from "@/lib/features/ai-insights";
 
 // Runs on the server only — the API key never reaches the browser.
 // (POST handlers are always dynamic and run on Node.js by default.)
@@ -17,6 +19,7 @@ function json(body: unknown, status: number) {
 }
 
 export async function POST(req: Request) {
+  const started = Date.now();
   // Admin Settings → PORTFOLIO_GEMINI_API_KEY → GEMINI_API_KEY
   const key = await getSetting("ai.geminiKey");
   if (!key) return json({ error: "AI not configured", fallback: true }, 503);
@@ -50,9 +53,10 @@ export async function POST(req: Request) {
   const systemInstruction = await buildSystemPrompt(today);
 
   let chunks: AsyncGenerator<string>;
+  let model = "";
   try {
     // Fastest reliable model first; a model that hasn't started answering in 6 s is skipped.
-    ({ chunks } = await streamGemini({
+    ({ model, chunks } = await streamGemini({
       apiKey: key,
       contents,
       config: { systemInstruction, temperature: 0.6, maxOutputTokens: 400 },
@@ -60,18 +64,45 @@ export async function POST(req: Request) {
       totalMs: 30_000,
     }));
   } catch {
+    // Admin → AI insights: count it as a question the assistant couldn't answer.
+    const ms = Date.now() - started;
+    after(() => logChat({ question, reply: "", answered: false, model: "", ms }));
     return json({ error: "AI unavailable", fallback: true }, 502);
   }
+
+  // Collect the reply while streaming (chunks go out immediately) and log it once the stream is done.
+  // `after` keeps the serverless function alive until the log is written; logChat never throws.
+  let reply = "";
+  let ms = 0;
+  let done!: () => void;
+  const finished = new Promise<void>((resolve) => (done = resolve));
+  after(async () => {
+    await finished;
+    try {
+      await logChat({ question, reply, answered: await replyAnswered(reply), model, ms });
+    } catch (err) {
+      console.warn("[ask] chat log failed", (err as Error).message);
+    }
+  });
 
   const encoder = new TextEncoder();
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        for await (const text of chunks) controller.enqueue(encoder.encode(text));
+        for await (const text of chunks) {
+          controller.enqueue(encoder.encode(text));
+          reply += text;
+        }
       } catch (err) {
         console.error("[ask] stream error", err);
       } finally {
-        controller.close();
+        ms = Date.now() - started;
+        try {
+          controller.close();
+        } catch {
+          /* visitor closed the chat mid-answer */
+        }
+        done();
       }
     },
   });

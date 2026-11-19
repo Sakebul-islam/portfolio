@@ -13,6 +13,7 @@ import { getSeo, ldJson } from "@/lib/seo";
 import { fmtDate } from "@/components/PostCard";
 import ShareButtons from "@/components/ShareButtons";
 import AuthorAvatar from "@/components/AuthorAvatar";
+import SubscribeBox from "@/components/SubscribeBox";
 
 // Pre-render every published post. Cache Components needs at least one entry,
 // so a placeholder is returned (and 404s) when there are no posts yet.
@@ -116,6 +117,7 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
 
       <div className="mx-auto mt-12 max-w-3xl">
         <Markdown className="prose-lg">{post.content}</Markdown>
+        <SubscribeBox source={`post:${post.slug}`} className="mt-16" />
 
 
         {(newer || older) && (

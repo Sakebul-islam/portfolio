@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import toast from "react-hot-toast";
 import { Eye, EyeOff, PlugZap, RotateCcw } from "lucide-react";
@@ -97,8 +98,15 @@ export default function SettingsSection({
             type="button"
             disabled={pending}
             title="Remove the values saved here and use .env / defaults"
-            onClick={() => {
-              if (!confirm(`Reset “${title}” to .env / default values?`)) return;
+            onClick={async () => {
+              const ok = await confirmDialog({
+                title: `Reset “${title}”?`,
+                message: "The values saved here are removed and the .env / default values are used again.",
+                confirmLabel: "Reset",
+                tone: "danger",
+                icon: "warning",
+              });
+              if (!ok) return;
               start(async () => {
                 const r = await resetSettings(id);
                 if (r?.ok) toast.success(r.message ?? "Reset");

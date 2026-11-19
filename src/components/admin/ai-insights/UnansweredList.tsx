@@ -1,0 +1,110 @@
+"use client";
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { BrainCircuit, Check, LoaderCircle, MessageCircleQuestion, X } from "lucide-react";
+import { addQuestionToKnowledge, dismissChatLog } from "@/app/admin/ai-insights-actions";
+
+export type UnansweredItem = { id: string; question: string; reply: string; when: string; ago: string; inKnowledge: boolean };
+
+/** Questions the assistant deflected or failed on — turn them into knowledge TODOs, or dismiss them. */
+export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [added, setAdded] = useState<Set<string>>(new Set());
+  const [gone, setGone] = useState<Set<string>>(new Set());
+  const [, startTransition] = useTransition();
+  const visible = items.filter((i) => !gone.has(i.id));
+
+  function addToKnowledge(id: string) {
+    setBusy(id);
+    startTransition(async () => {
+      const r = await addQuestionToKnowledge(id);
+      setBusy(null);
+      if (r.error) return void toast.error(r.error);
+      setAdded((s) => new Set(s).add(id));
+      toast.success(
+        (t) => (
+          <span className="text-sm">
+            {r.already ? "Already in your AI knowledge. " : "Added as a TODO to your AI knowledge. "}
+            <Link href="/admin/knowledge" onClick={() => toast.dismiss(t.id)} className="font-medium underline underline-offset-2">
+              Write the answer →
+            </Link>
+          </span>
+        ),
+        { duration: 6000 },
+      );
+    });
+  }
+
+  function dismiss(id: string) {
+    setBusy(id);
+    startTransition(async () => {
+      const r = await dismissChatLog(id);
+      setBusy(null);
+      if (r.error) return void toast.error(r.error);
+      setGone((s) => new Set(s).add(id));
+      router.refresh();
+    });
+  }
+
+  if (!visible.length) {
+    return (
+      <p className="flex items-center gap-2 rounded-lg border border-dashed border-line px-4 py-6 text-sm text-dim">
+        <Check className="size-4 text-volt" /> Nothing here — the assistant answered every question in this period.
+      </p>
+    );
+  }
+
+  return (
+    <ul className="divide-y divide-line">
+      {visible.map((q) => {
+        const inKnowledge = q.inKnowledge || added.has(q.id);
+        return (
+          <li key={q.id} className="py-3">
+            <div className="flex items-start gap-3">
+              <MessageCircleQuestion className="mt-0.5 size-4 shrink-0 text-iris" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm break-words">{q.question}</p>
+                <p className="mt-1 text-xs text-dim" title={q.when}>
+                  {q.ago}
+                  {q.reply ? "" : " · AI was unavailable"}
+                </p>
+                {q.reply && <p className="mt-1.5 line-clamp-2 text-xs text-dim/80 italic">“{q.reply}”</p>}
+              </div>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2 pl-7">
+              {inKnowledge ? (
+                <Link
+                  href="/admin/knowledge"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-volt/30 bg-volt/10 px-3 text-xs text-volt hover:brightness-110"
+                >
+                  <Check className="size-3.5" /> In AI knowledge — write the answer
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy === q.id}
+                  onClick={() => addToKnowledge(q.id)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-paper transition hover:border-volt/50 hover:text-volt disabled:opacity-60"
+                >
+                  {busy === q.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <BrainCircuit className="size-3.5" />}
+                  Add to AI knowledge
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy === q.id}
+                onClick={() => dismiss(q.id)}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs text-dim transition hover:bg-ink-3 hover:text-paper disabled:opacity-60"
+              >
+                <X className="size-3.5" /> Dismiss
+              </button>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
