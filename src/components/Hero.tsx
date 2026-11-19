@@ -62,15 +62,11 @@ export default function Hero() {
             ))}
           </h1>
 
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.8, duration: 0.8 }}
-            className="mt-8 max-w-lg text-lg leading-relaxed text-dim text-pretty"
-          >
+          {/* Visible from the very first paint (no fade) — this paragraph is the page's LCP element. */}
+          <p className="mt-8 max-w-lg text-lg leading-relaxed text-dim text-pretty">
             React & Next.js developer in {profile.location}, growing into full-stack, AI-driven
             engineering. I care about the details users feel — speed, clarity and polish.
-          </motion.p>
+          </p>
 
           <motion.div
             initial={{ opacity: 0, y: 16 }}

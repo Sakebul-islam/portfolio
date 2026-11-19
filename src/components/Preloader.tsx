@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 
 const EASE = [0.76, 0, 0.24, 1] as const;
-const DURATION = 1500; // ms of "loading" before the curtain opens
+const DURATION = 900; // ms of "loading" before the curtain opens (kept short: content first)
 const WORDS = ["Designing", "Developing", "Shipping"];
 const NAME = "Sakebul Islam";
 
@@ -35,7 +35,7 @@ function DrawnMark() {
         strokeLinejoin="round"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1 }}
-        transition={{ duration: 0.9, delay: 0.25, ease: "easeInOut" }}
+        transition={{ duration: 0.55, delay: 0.1, ease: "easeInOut" }}
       />
       <motion.line
         x1="27.5"
@@ -47,7 +47,7 @@ function DrawnMark() {
         strokeLinecap="round"
         initial={{ pathLength: 0 }}
         animate={{ pathLength: 1, opacity: [1, 1, 0, 1, 0, 1] }}
-        transition={{ pathLength: { duration: 0.35, delay: 1 }, opacity: { duration: 1.2, delay: 1.35, times: [0, 0.2, 0.35, 0.5, 0.65, 0.8] } }}
+        transition={{ pathLength: { duration: 0.25, delay: 0.6 }, opacity: { duration: 0.6, delay: 0.85, times: [0, 0.2, 0.35, 0.5, 0.65, 0.8] } }}
       />
     </motion.svg>
   );
@@ -71,7 +71,10 @@ export default function Preloader() {
       } catch {}
     };
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (seen || reduce) {
+    // Skip the intro on Data Saver / slow connections — content first.
+    const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    const slow = Boolean(conn?.saveData) || /(^|-)2g|3g/.test(conn?.effectiveType ?? "");
+    if (seen || reduce || slow) {
       const t = setTimeout(() => setShow(false), 0);
       return () => clearTimeout(t);
     }
@@ -88,7 +91,7 @@ export default function Preloader() {
       markSeen();
       setShow(false);
       document.documentElement.style.overflow = "";
-    }, DURATION + 350);
+    }, DURATION + 150);
     return () => {
       clearInterval(id);
       clearTimeout(done);
@@ -99,10 +102,10 @@ export default function Preloader() {
   return (
     <AnimatePresence>
       {show && (
-        <motion.div key="pre" aria-hidden className="preloader pointer-events-auto fixed inset-0 z-[100]" exit={{ transition: { duration: 0.9 } }}>
+        <motion.div key="pre" aria-hidden className="preloader pointer-events-auto fixed inset-0 z-[100]" exit={{ transition: { duration: 0.65 } }}>
           {/* Split curtain: top half lifts, bottom half drops */}
-          <motion.div className="absolute inset-x-0 top-0 h-1/2 bg-ink" exit={{ y: "-100%" }} transition={{ duration: 0.85, ease: EASE, delay: 0.1 }} />
-          <motion.div className="absolute inset-x-0 bottom-0 h-1/2 bg-ink" exit={{ y: "100%" }} transition={{ duration: 0.85, ease: EASE, delay: 0.1 }} />
+          <motion.div className="absolute inset-x-0 top-0 h-1/2 bg-ink" exit={{ y: "-100%" }} transition={{ duration: 0.6, ease: EASE, delay: 0.05 }} />
+          <motion.div className="absolute inset-x-0 bottom-0 h-1/2 bg-ink" exit={{ y: "100%" }} transition={{ duration: 0.6, ease: EASE, delay: 0.05 }} />
 
           {/* Content (fades before the curtain opens) */}
           <motion.div className="absolute inset-0" exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.3 }}>

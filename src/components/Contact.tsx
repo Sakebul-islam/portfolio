@@ -216,7 +216,7 @@ export default function Contact({ variant = "section" }: { variant?: "section" |
                           style={{ background: "var(--fill)" }}
                         />
                         <span className="relative transition-transform duration-300 group-hover/s:scale-110">
-                          {Icon ? <Icon className="size-[1.15rem]" /> : <ArrowUpRight className="size-4" />}
+                          {Icon ? <Icon aria-hidden className="size-[1.15rem]" /> : <ArrowUpRight aria-hidden className="size-4" />}
                         </span>
                       </a>
                     </Tooltip>
@@ -260,7 +260,7 @@ export default function Contact({ variant = "section" }: { variant?: "section" |
             <form onSubmit={onSubmit} className="flex h-full flex-col rounded-xl border border-line bg-ink-2">
               <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-6 py-4 sm:px-7">
                 <div>
-                  <h3 className="font-medium">Send a message</h3>
+                  <h2 className="font-medium">Send a message</h2>
                   <p className="text-sm text-dim">Goes straight to my inbox.</p>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1 text-xs text-dim">

@@ -12,13 +12,13 @@ export default function ShareButtons({ title, path }: { title: string; path: str
     <div className="flex items-center gap-2">
       <span className="mr-1 text-xs text-dim">Share</span>
       <a className={btn} aria-label="Share on X" target="_blank" rel="noopener noreferrer" href={`https://x.com/intent/post?text=${encodeURIComponent(title)}&url=${encodeURIComponent(url)}`}>
-        <SiX className="size-3.5" />
+        <SiX aria-hidden className="size-3.5" />
       </a>
       <a className={btn} aria-label="Share on LinkedIn" target="_blank" rel="noopener noreferrer" href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`}>
         <span className="text-[0.7rem] font-bold">in</span>
       </a>
       <a className={btn} aria-label="Share on Facebook" target="_blank" rel="noopener noreferrer" href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`}>
-        <SiFacebook className="size-3.5" />
+        <SiFacebook aria-hidden className="size-3.5" />
       </a>
       <button
         className={btn}

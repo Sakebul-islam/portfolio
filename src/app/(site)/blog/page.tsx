@@ -25,7 +25,7 @@ export default async function BlogPage() {
       </p>
       <div className="mt-16">
         {posts.length ? (
-          <BlogIndex posts={posts} />
+          <BlogIndex posts={posts.map((p) => ({ ...p, content: "" /* cards don't need the full article text */ }))} />
         ) : (
           <p className="rounded-2xl border border-dashed border-line p-12 text-center text-dim">
             The first article is on its way — check back soon.

@@ -9,14 +9,18 @@ export function Reveal({
   delay = 0,
   className,
   y = 32,
+  as = "div",
 }: {
   children: ReactNode;
   delay?: number;
   className?: string;
   y?: number;
+  /** Render as a list item so it can sit directly inside <ul>/<ol> (valid list markup). */
+  as?: "div" | "li";
 }) {
+  const Comp = as === "li" ? motion.li : motion.div;
   return (
-    <motion.div
+    <Comp
       className={className}
       initial={{ opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -24,7 +28,7 @@ export function Reveal({
       transition={{ duration: 0.9, delay, ease }}
     >
       {children}
-    </motion.div>
+    </Comp>
   );
 }
 

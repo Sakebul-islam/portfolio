@@ -2,10 +2,15 @@
 import { useRef } from "react";
 import { motion, useScroll, useTransform, type MotionValue } from "motion/react";
 
+// Words go from a readable grey to full white (colour, not opacity — so every word always passes
+// WCAG contrast for large text, even before it "lights up").
+const FROM = "#77777f"; // 4.46:1 on --ink
+const TO = "#f4f3ee"; // --paper
+
 function Word({ w, p, range }: { w: string; p: MotionValue<number>; range: [number, number] }) {
-  const opacity = useTransform(p, range, [0.15, 1]);
+  const color = useTransform(p, range, [FROM, TO]);
   return (
-    <motion.span style={{ opacity }} className="mr-[0.25em] inline-block">
+    <motion.span style={{ color }} className="mr-[0.25em] inline-block">
       {w}
     </motion.span>
   );

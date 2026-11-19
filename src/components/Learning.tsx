@@ -37,8 +37,7 @@ export default function Learning() {
 
         <ul className="border-t border-line lg:col-span-8">
           {missions.map((m, i) => (
-            <Reveal key={m.n} delay={i * 0.04} y={16}>
-              <li className="group relative flex items-center gap-6 overflow-hidden border-b border-line px-2 py-6">
+            <Reveal as="li" key={m.n} delay={i * 0.04} y={16} className="group relative flex items-center gap-6 overflow-hidden border-b border-line px-2 py-6">
                 <span className="absolute inset-0 origin-left scale-x-0 bg-volt transition-transform duration-500 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-x-100" />
                 <span className="relative font-mono text-sm text-dim transition-colors group-hover:text-ink">
                   {m.n}
@@ -49,7 +48,6 @@ export default function Learning() {
                 <span className="relative hidden max-w-[16rem] text-right text-sm text-dim transition-colors group-hover:text-ink md:block">
                   {m.detail}
                 </span>
-              </li>
             </Reveal>
           ))}
         </ul>

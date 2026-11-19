@@ -31,7 +31,8 @@ function useNow() {
   return now;
 }
 
-function JobCard({ job }: { job: Job }) {
+/** `heading`: h2 on the standalone /experience page (no section heading above), h3 inside the homepage section. */
+function JobCard({ job, heading: Heading = "h3" }: { job: Job; heading?: "h2" | "h3" }) {
   const now = useNow();
   const current = job.end === null;
   return (
@@ -55,7 +56,7 @@ function JobCard({ job }: { job: Job }) {
             </div>
           </div>
 
-          <h3 className="mt-10 text-4xl leading-[1] font-medium tracking-tight sm:text-5xl">{job.title}</h3>
+          <Heading className="mt-10 text-4xl leading-[1] font-medium tracking-tight sm:text-5xl">{job.title}</Heading>
 
           {current && (
             <span className="mt-5 inline-flex items-center gap-2 rounded-full border border-volt/30 bg-volt/10 px-3 py-1 text-xs text-volt">
@@ -69,36 +70,36 @@ function JobCard({ job }: { job: Job }) {
 
           <dl className="mt-10 space-y-4 text-sm">
             <div className="flex items-start gap-3">
-              <CalendarDays className="mt-0.5 size-4 shrink-0 text-dim" />
-              <div>
-                <dt className="sr-only">Dates</dt>
-                <dd>
+              <dt className="shrink-0">
+                <CalendarDays aria-hidden className="mt-0.5 size-4 text-dim" />
+                <span className="sr-only">Dates</span>
+              </dt>
+              <dd>
                   {fmt(job.start)} — {job.end ? fmt(job.end) : "Present"}
                 </dd>
-              </div>
             </div>
             <div className="flex items-start gap-3">
-              <Briefcase className="mt-0.5 size-4 shrink-0 text-dim" />
-              <div>
-                <dt className="sr-only">Duration</dt>
-                <dd className="tabular-nums">{now ? tenure(job.start, job.end, now) : "—"}</dd>
-              </div>
+              <dt className="shrink-0">
+                <Briefcase aria-hidden className="mt-0.5 size-4 text-dim" />
+                <span className="sr-only">Duration</span>
+              </dt>
+              <dd className="tabular-nums">{now ? tenure(job.start, job.end, now) : "—"}</dd>
             </div>
             <div className="flex items-start gap-3">
-              <MapPin className="mt-0.5 size-4 shrink-0 text-dim" />
-              <div>
-                <dt className="sr-only">Location</dt>
-                <dd>{job.location}</dd>
-              </div>
+              <dt className="shrink-0">
+                <MapPin aria-hidden className="mt-0.5 size-4 text-dim" />
+                <span className="sr-only">Location</span>
+              </dt>
+              <dd>{job.location}</dd>
             </div>
             <div className="flex items-start gap-3">
-              <Building2 className="mt-0.5 size-4 shrink-0 text-dim" />
-              <div>
-                <dt className="sr-only">Employment</dt>
-                <dd>
+              <dt className="shrink-0">
+                <Building2 aria-hidden className="mt-0.5 size-4 text-dim" />
+                <span className="sr-only">Employment</span>
+              </dt>
+              <dd>
                   {job.type} · {job.mode}
                 </dd>
-              </div>
             </div>
           </dl>
         </div>
@@ -163,7 +164,7 @@ export default function Experience({ jobs, variant = "section" }: { jobs: Job[];
       <div className="space-y-6">
         {jobs.map((job) => (
           <Reveal key={job.company + job.start}>
-            <JobCard job={job} />
+            <JobCard job={job} heading={variant === "page" ? "h2" : "h3"} />
           </Reveal>
         ))}
 
@@ -171,7 +172,11 @@ export default function Experience({ jobs, variant = "section" }: { jobs: Job[];
           <div className="tile flex flex-col gap-4 p-7 sm:flex-row sm:items-center sm:justify-between sm:p-10">
             <div className="max-w-2xl">
               <p className="label">{independent.when}</p>
-              <h3 className="mt-2 text-2xl font-medium tracking-tight">{independent.title}</h3>
+              {variant === "page" ? (
+                <h2 className="mt-2 text-2xl font-medium tracking-tight">{independent.title}</h2>
+              ) : (
+                <h3 className="mt-2 text-2xl font-medium tracking-tight">{independent.title}</h3>
+              )}
               <p className="mt-2 leading-relaxed text-dim text-pretty">{independent.summary}</p>
             </div>
             <a

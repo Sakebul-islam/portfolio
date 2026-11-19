@@ -9,6 +9,9 @@ export default function BlogIndex({ posts }: { posts: Post[] }) {
   const [tag, setTag] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [showAll, setShowAll] = useState(false);
+  // Newest posts first; the rest load on demand (the list grows by one post a day).
+  const PAGE = 9;
+  const [limit, setLimit] = useState(PAGE);
 
   // Tags ranked by how many posts use them; only the most-used ones show by default.
   const ranked = useMemo(() => {
@@ -36,6 +39,8 @@ export default function BlogIndex({ posts }: { posts: Post[] }) {
   );
   const [first, ...rest] = filtered;
   const filtering = Boolean(tag || q.trim());
+  const list = filtering ? filtered : rest;
+  const shown = list.slice(0, limit);
 
   return (
     <>
@@ -109,10 +114,17 @@ export default function BlogIndex({ posts }: { posts: Post[] }) {
                 </div>
               )}
               <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {(filtering ? filtered : rest).map((p) => (
+                {shown.map((p) => (
                   <PostCard key={p.slug} post={p} />
                 ))}
               </div>
+              {list.length > shown.length && (
+                <div className="mt-10 flex justify-center">
+                  <button type="button" onClick={() => setLimit((l) => l + PAGE)} className="btn btn-ghost h-11 rounded-full px-6 text-sm">
+                    Show more articles <span className="font-mono text-xs text-dim">{list.length - shown.length} left</span>
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>

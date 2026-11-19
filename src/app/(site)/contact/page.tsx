@@ -47,8 +47,7 @@ export default async function ContactPage() {
         <p className="label mb-8">What happens next</p>
         <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map(({ icon: Icon, title, text }, i) => (
-            <Reveal key={title} delay={i * 0.06}>
-              <li className="h-full rounded-xl border border-line bg-ink-2 p-6">
+            <Reveal as="li" key={title} delay={i * 0.06} className="h-full rounded-xl border border-line bg-ink-2 p-6">
                 <div className="flex items-center justify-between">
                   <span className="grid size-10 place-items-center rounded-md bg-volt/10 text-volt">
                     <Icon className="size-5" />
@@ -57,8 +56,7 @@ export default async function ContactPage() {
                 </div>
                 <h3 className="mt-5 text-lg font-medium tracking-tight">{title}</h3>
                 <p className="mt-2 text-sm leading-relaxed text-dim">{text}</p>
-              </li>
-            </Reveal>
+              </Reveal>
           ))}
         </ol>
       </section>

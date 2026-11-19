@@ -133,6 +133,7 @@ function ProjectCard({ p, i, total }: { p: Project; i: number; total: number }) 
               href={p.live}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={`Live site of ${p.title} (opens in a new tab)`}
               className="btn btn-light h-10 rounded-full px-5 text-sm"
             >
               Live site <ArrowUpRight className="size-4" />
@@ -141,17 +142,19 @@ function ProjectCard({ p, i, total }: { p: Project; i: number; total: number }) 
               href={p.client}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={`${p.title} client code on GitHub (opens in a new tab)`}
               className="btn btn-ghost h-10 rounded-full px-4 text-sm"
             >
-              <SiGithub className="size-4" /> Client
+              <SiGithub aria-hidden className="size-4" /> Client
             </a>
             <a
               href={p.server}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={`${p.title} server code on GitHub (opens in a new tab)`}
               className="btn btn-ghost h-10 rounded-full px-4 text-sm"
             >
-              <SiGithub className="size-4" /> Server
+              <SiGithub aria-hidden className="size-4" /> Server
             </a>
           </div>
         </div>

@@ -23,6 +23,11 @@ const nextConfig: NextConfig = {
     ];
   },
   cacheComponents: true,
+  experimental: {
+    // Tailwind CSS is small (~25 KB): inlining it removes the render-blocking stylesheet requests
+    // (faster First Contentful Paint / LCP, especially on mobile).
+    inlineCss: true,
+  },
   images: {
     // Blog covers and project screenshots uploaded from the admin panel.
     remotePatterns: [{ protocol: "https", hostname: "res.cloudinary.com" }],

@@ -33,7 +33,7 @@ function CoverFallback({ title, tag }: { title: string; tag?: string }) {
   );
 }
 
-function Cover({ post, sizes, className = "" }: { post: Post; sizes: string; className?: string }) {
+function Cover({ post, sizes, className = "", priority = false }: { post: Post; sizes: string; className?: string; priority?: boolean }) {
   return (
     <div className={`relative overflow-hidden bg-ink-3 ${className}`}>
       {post.coverUrl ? (
@@ -43,6 +43,10 @@ function Cover({ post, sizes, className = "" }: { post: Post; sizes: string; cla
           alt=""
           fill
           sizes={sizes}
+          // The featured card's cover is the blog page's largest element (LCP) — load it first.
+          preload={priority}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
           className="object-cover transition-transform duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-[1.04]"
         />
       ) : (
@@ -93,7 +97,7 @@ export default function PostCard({ post, featured = false }: { post: Post; featu
   if (featured) {
     return (
       <Link href={`/blog/${post.slug}`} className={`${card} lg:grid lg:grid-cols-[1.2fr_1fr]`}>
-        <Cover post={post} sizes="(min-width:1024px) 55vw, 100vw" className="aspect-[16/10] lg:aspect-auto lg:min-h-[26rem]" />
+        <Cover post={post} priority sizes="(min-width:1024px) 55vw, 100vw" className="aspect-[16/10] lg:aspect-auto lg:min-h-[26rem]" />
         <div className="flex flex-col gap-5 p-7 sm:p-10 lg:justify-center">
           <span className="w-fit rounded-full bg-volt px-3 py-1 font-mono text-[0.65rem] font-semibold tracking-widest text-ink uppercase">Latest</span>
           <Meta post={post} />
