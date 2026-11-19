@@ -9,6 +9,7 @@ import type { BackupStatus, CloudBackup } from "@/lib/features/backups";
 import { LocalTime, card, h2, kb } from "./shared";
 import ScheduleCard from "./ScheduleCard";
 import { fmt12 } from "./time";
+import { useBackupWatch } from "./useBackupWatch";
 
 type Props = {
   status: BackupStatus;
@@ -22,6 +23,8 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
   const [busy, start] = useTransition();
   const r = status.lastResult;
   const failed = r && !r.ok;
+  // From the scheduled time until the new backup shows up, the page refreshes itself.
+  const watching = useBackupWatch({ next: status.next, active: status.cloudReady && status.schedule.enabled, last: r });
 
   function backupNow() {
     start(async () => {
@@ -58,15 +61,29 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
           </div>
           <div>
             <p className="label">Next automatic backup</p>
-            <p className="mt-2 text-2xl font-medium tracking-tight">
-              {!status.cloudReady ? "Paused" : !status.schedule.enabled ? "Off" : status.next ? <LocalTime iso={status.next} /> : "Within 5 minutes"}
+            <p className="mt-2 flex items-center gap-2.5 text-2xl font-medium tracking-tight" aria-live="polite">
+              {!status.cloudReady ? (
+                "Paused"
+              ) : !status.schedule.enabled ? (
+                "Off"
+              ) : watching ? (
+                <>
+                  <LoaderCircle aria-hidden className="size-5 animate-spin text-volt" /> Running now
+                </>
+              ) : status.next ? (
+                <LocalTime iso={status.next} />
+              ) : (
+                "Within 5 minutes"
+              )}
             </p>
             <p className="mt-2 text-sm text-dim">
               {!status.cloudReady
                 ? "Add your Cloudinary keys in Settings → Media."
-                : status.schedule.enabled
-                  ? `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}), run by the 5-minute scheduler on the live site.`
-                  : "Turn on the automatic backup below."}
+                : !status.schedule.enabled
+                  ? "Turn on the automatic backup below."
+                  : watching
+                    ? "The scheduler runs every 5 minutes — this page updates by itself as soon as the backup is saved."
+                    : `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}), within 5 minutes of that time. This page updates by itself.`}
             </p>
           </div>
         </div>
