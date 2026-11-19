@@ -63,7 +63,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 
   // Don't trim: spaces can be part of a password.
   const password = String(form.get("password") ?? "");
-  if (!passwordMatches(password)) {
+  if (!(await passwordMatches(password))) {
     await audit("login_fail", false);
     await pause(800); // slow down guessing; same delay for every failure
     const left = perIp.remaining;
@@ -81,7 +81,7 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
 export async function logout() {
   await audit("logout", true);
   await destroySession();
-  redirect("/admin/login");
+  redirect("/"); // never reveal the login address
 }
 
 /* ───────── posts ───────── */

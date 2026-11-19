@@ -9,8 +9,8 @@ import SettingsTabs from "@/components/admin/SettingsTabs";
 
 const ENV_ONLY = [
   ["DATABASE_URL", "The site needs it to reach the database where settings live."],
-  ["ADMIN_PASSWORD / ADMIN_PASSWORD_HASH", "Checked before you can open this page."],
-  ["ADMIN_SECRET", "Signs your login session. Change it to sign out everywhere."],
+  ["ADMIN_PASSWORD / ADMIN_PASSWORD_HASH", "First-time login only — once you change the password in the admin, that one is used instead."],
+  ["ADMIN_SECRET", "Signs login sessions (and the auto-blog scheduler). Changing it signs out everywhere."],
   ["SETTINGS_ENCRYPTION_KEY", "Encrypts the API keys saved below."],
 ];
 

@@ -1,27 +1,50 @@
 import "server-only";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
+import { db, schema } from "@/db";
+import { clearSettingsMemo, encrypt, getSetting } from "./settings";
 
 /**
  * Single-admin auth.
- *   ADMIN_PASSWORD_HASH — (recommended) scrypt hash from `npm run admin:hash`
- *   ADMIN_PASSWORD      — plain password (used only if no hash is set)
- *   ADMIN_SECRET        — long random string that signs the session cookie.
- *                         Changing it signs out every session immediately.
+ *
+ * Password (first match wins):
+ *   1. Set in Admin → Settings → Security  — stored as a bcrypt hash (cost 12), itself AES-256-GCM encrypted in the DB
+ *   2. ADMIN_PASSWORD_HASH env              — scrypt hash from `npm run admin:hash`
+ *   3. ADMIN_PASSWORD env                   — plain password (initial setup)
+ *
+ * Sessions: HMAC-signed cookie (ADMIN_SECRET) that carries a "session epoch". Changing the password bumps the
+ * epoch, which signs out every other device immediately. Changing ADMIN_SECRET also signs everyone out.
  */
 const COOKIE = "admin_session";
 const COOKIE_PATH = "/admin"; // never sent to the public site or APIs
 const MAX_AGE = 60 * 60 * 12; // 12 hours
+const BCRYPT_COST = 12;
+
+const HASH_KEY = "auth.passwordHash";
+const EPOCH_KEY = "auth.sessionEpoch";
+const CHANGED_KEY = "auth.passwordChangedAt";
 
 const secret = () => process.env.ADMIN_SECRET ?? "";
-export const authConfigured = () =>
-  Boolean((process.env.ADMIN_PASSWORD_HASH || process.env.ADMIN_PASSWORD) && secret().length >= 32);
+
+async function adminHash() {
+  return (await getSetting(HASH_KEY)) || "";
+}
+async function sessionEpoch() {
+  return (await getSetting(EPOCH_KEY)) || "0";
+}
+
+export async function authConfigured() {
+  if (secret().length < 32) return false;
+  return Boolean(process.env.ADMIN_PASSWORD_HASH || process.env.ADMIN_PASSWORD || (await adminHash()));
+}
 
 /** What's missing from the admin login setup (names only — never values). */
-export function authSetupProblems() {
+export async function authSetupProblems() {
   const problems: string[] = [];
-  if (!process.env.ADMIN_PASSWORD_HASH && !process.env.ADMIN_PASSWORD) problems.push("ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) is not set.");
+  if (!process.env.ADMIN_PASSWORD_HASH && !process.env.ADMIN_PASSWORD && !(await adminHash().catch(() => "")))
+    problems.push("ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) is not set.");
   if (!secret()) problems.push("ADMIN_SECRET is not set.");
   else if (secret().length < 32) problems.push(`ADMIN_SECRET is too short (${secret().length} characters — needs at least 32).`);
   return problems;
@@ -37,15 +60,25 @@ function safeEqual(a: string | Buffer, b: string | Buffer) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** Hash format: scrypt$<salt b64url>$<key b64url> */
+/** Legacy env hash format (npm run admin:hash): scrypt$<salt b64url>$<key b64url> */
 export function hashPassword(password: string) {
   const salt = randomBytes(16);
   const key = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 });
   return `scrypt$${salt.toString("base64url")}$${key.toString("base64url")}`;
 }
 
-export function passwordMatches(input: string) {
-  if (!input || input.length > 200) return false;
+/** bcrypt only uses the first 72 bytes — longer passwords are rejected rather than silently truncated. */
+export const MAX_PASSWORD_BYTES = 72;
+
+export async function passwordMatches(input: string) {
+  if (!input || Buffer.byteLength(input) > MAX_PASSWORD_BYTES * 3) return false;
+
+  const stored = await adminHash();
+  if (stored) {
+    if (Buffer.byteLength(input) > MAX_PASSWORD_BYTES) return false;
+    return bcrypt.compare(input, stored); // constant-time inside bcryptjs
+  }
+
   const hash = process.env.ADMIN_PASSWORD_HASH;
   if (hash) {
     const [algo, salt, key] = hash.split("$");
@@ -59,10 +92,41 @@ export function passwordMatches(input: string) {
   return safeEqual(sign(`pw:${input}`), sign(`pw:${expected}`));
 }
 
-/** Cookie value: v1.<session id>.<issued ms>.<expires ms>.<HMAC> */
+/** Where the active password comes from (for the Security tab). */
+export async function passwordInfo() {
+  const [stored, changedAt] = await Promise.all([adminHash(), getSetting(CHANGED_KEY)]);
+  return {
+    source: stored ? ("admin" as const) : process.env.ADMIN_PASSWORD_HASH ? ("env-hash" as const) : ("env" as const),
+    changedAt: changedAt || null,
+  };
+}
+
+async function putSetting(key: string, value: string, encrypted = false) {
+  if (!db) throw new Error("Database not connected.");
+  const v = encrypted ? encrypt(value) : value;
+  await db
+    .insert(schema.settings)
+    .values({ key, value: v, encrypted, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: schema.settings.key, set: { value: v, encrypted, updatedAt: new Date() } });
+}
+
+/**
+ * Saves a new admin password (bcrypt, cost 12 → encrypted at rest), signs out every other session,
+ * and keeps the current one signed in.
+ */
+export async function setAdminPassword(newPassword: string) {
+  const hash = await bcrypt.hash(newPassword, BCRYPT_COST);
+  await putSetting(HASH_KEY, hash, true);
+  await putSetting(EPOCH_KEY, randomBytes(9).toString("base64url"));
+  await putSetting(CHANGED_KEY, new Date().toISOString());
+  clearSettingsMemo();
+  await createSession(); // re-issue this browser's cookie with the new epoch
+}
+
+/** Cookie value: v2.<session id>.<issued ms>.<expires ms>.<epoch>.<HMAC> */
 export async function createSession() {
   const now = Date.now();
-  const payload = `v1.${randomBytes(12).toString("base64url")}.${now}.${now + MAX_AGE * 1000}`;
+  const payload = `v2.${randomBytes(12).toString("base64url")}.${now}.${now + MAX_AGE * 1000}.${await sessionEpoch()}`;
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -78,20 +142,27 @@ export async function destroySession() {
 }
 
 export async function isAdmin() {
-  if (!authConfigured()) return false;
+  if (!(await authConfigured())) return false;
   const raw = (await cookies()).get(COOKIE)?.value;
   if (!raw || raw.length > 300) return false;
   const i = raw.lastIndexOf(".");
   if (i < 0) return false;
   const payload = raw.slice(0, i);
   const sig = raw.slice(i + 1);
-  const [version, , issued, expires] = payload.split(".");
-  if (version !== "v1" || !safeEqual(sig, sign(payload))) return false;
+  if (!safeEqual(sig, sign(payload))) return false;
+  const [version, , issued, expires, epoch] = payload.split(".");
   const now = Date.now();
-  return Number(issued) <= now + 60_000 && Number(expires) > now;
+  if (!(Number(issued) <= now + 60_000 && Number(expires) > now)) return false;
+  const current = await sessionEpoch();
+  if (version === "v2") return epoch === current;
+  // Sessions from before this upgrade stay valid until the password is first changed.
+  return version === "v1" && current === "0";
 }
 
-/** Use at the top of every admin page and Server Action. */
+/**
+ * Use at the top of every admin page and Server Action.
+ * Strangers get a plain 404 (never a redirect to the login page) so the admin area stays invisible.
+ */
 export async function requireAdmin() {
-  if (!(await isAdmin())) redirect("/admin/login");
+  if (!(await isAdmin())) notFound();
 }

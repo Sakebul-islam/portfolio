@@ -12,7 +12,7 @@ import LoginForm from "./LoginForm";
 async function LoginGate() {
   await connection();
   if (await isAdmin()) redirect("/admin");
-  const problems = authSetupProblems();
+  const problems = await authSetupProblems();
   if (problems.length === 0) return <LoginForm />;
 
   const dev = process.env.NODE_ENV !== "production";

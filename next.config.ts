@@ -18,14 +18,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
-      // Admin: never cache, never index.
-      {
-        source: "/admin/:path*",
-        headers: [
-          { key: "Cache-Control", value: "no-store, max-age=0" },
-          { key: "X-Robots-Tag", value: "noindex, nofollow" },
-        ],
-      },
+      // Admin no-store / noindex headers are added by src/proxy.ts ONLY for signed-in admin responses,
+      // so strangers probing /admin get a response identical to any unknown URL.
     ];
   },
   cacheComponents: true,
