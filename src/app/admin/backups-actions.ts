@@ -10,6 +10,8 @@ import {
   deleteCloudBackups,
   isBackupId,
   restoreRows,
+  saveSchedule,
+  type BackupSchedule,
   type RestorableTable,
 } from "@/lib/features/backups";
 import { audit, clientInfo, rateLimit, waitText } from "@/lib/security";
@@ -29,6 +31,23 @@ export async function backupToCloudNow(): Promise<{ ok?: boolean; error?: string
     return { ok: true, name: r.publicId?.split("/").pop(), kb: Math.max(1, Math.round((r.bytes ?? 0) / 1024)) };
   } catch (err) {
     refresh();
+    return { error: (err as Error).message };
+  }
+}
+
+/** Automatic backup schedule: on/off, daily time, time zone, how many to keep. */
+export async function saveBackupSchedule(input: BackupSchedule): Promise<{ ok?: boolean; error?: string; schedule?: BackupSchedule }> {
+  await requireAdmin();
+  try {
+    const schedule = await saveSchedule(input);
+    await audit(
+      "backup_schedule",
+      true,
+      schedule.enabled ? `daily at ${schedule.time} (${schedule.timezone}), keep ${schedule.keep}` : `automatic backups off, keep ${schedule.keep}`,
+    );
+    refresh();
+    return { ok: true, schedule };
+  } catch (err) {
     return { error: (err as Error).message };
   }
 }

@@ -527,7 +527,9 @@ export default async function Dashboard() {
               {backup?.last ? (
                 <>
                   {ago(backup.last, now)}
-                  {backup.next && <span className="text-dim"> · next {fmtTime(backup.next, { day: "numeric", month: "short" })}</span>}
+                  {backup.next && (
+                    <span className="text-dim"> · next {fmtTime(backup.next, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true })}</span>
+                  )}
                 </>
               ) : (
                 <span className="text-amber-300">none yet</span>

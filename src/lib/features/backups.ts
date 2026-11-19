@@ -7,13 +7,16 @@ import { creds } from "@/lib/cloudinary";
 import { escapeHtml, notifyOwner } from "@/lib/mailer";
 import { audit } from "@/lib/security";
 import { clearSettingsMemo, getSetting } from "@/lib/settings";
+import { TIMEZONES, zonedInstant, zonedNow } from "@/lib/autoblog/config";
 
 /**
  * Backups (feature 5).
  *
  * - A backup is one JSON file with every content table exactly as stored (encrypted settings stay encrypted).
  * - Cloud copies go to Cloudinary as PRIVATE raw files in portfolio/backups/ (only signed requests can read them);
- *   the newest KEEP are kept. The scheduler makes one automatically every 7 days.
+ *   the newest `keep` are kept.
+ * - Automatic backups run once a day at a set time (default 12:00 am, Asia/Dhaka), made by the 5-minute scheduler.
+ *   The time, time zone, on/off and how many to keep are set in Admin → Backups.
  * - Restore only ever INSERTS rows that are missing (ON CONFLICT DO NOTHING) — it never deletes or overwrites.
  */
 
@@ -22,14 +25,48 @@ export const BACKUP_VERSION = 1;
 export const MAX_BACKUP_BYTES = 15 * 1024 * 1024;
 
 const FOLDER = "portfolio/backups";
-const KEEP = 8;
-const EVERY_MS = 7 * 24 * 3_600_000;
 const RETRY_MS = 3_600_000; // after a failed automatic backup, try again an hour later
 
-const LAST_KEY = "backup.last"; // ISO time of the last SUCCESSFUL backup
+const LAST_KEY = "backup.last"; // ISO time of the last SUCCESSFUL backup (any kind)
+const LAST_AUTO_KEY = "backup.lastAuto"; // ISO time of the last successful AUTOMATIC backup
 const RESULT_KEY = "backup.lastResult"; // JSON LastResult of the last attempt
 const ALERT_KEY = "backup.alerted"; // set once we've emailed about a failing automatic backup
 const LOCK_KEY = "backup.lock"; // ISO expiry — stops two backups running at once
+const SCHEDULE_KEY = "backup.schedule"; // JSON BackupSchedule
+
+/** Automatic backup schedule (Admin → Backups). `time` is "HH:MM" (24 h) in `timezone`. */
+export type BackupSchedule = { enabled: boolean; time: string; timezone: string; keep: number };
+export const DEFAULT_SCHEDULE: BackupSchedule = { enabled: true, time: "00:00", timezone: "Asia/Dhaka", keep: 14 };
+export const KEEP_OPTIONS = [7, 14, 30] as const;
+export const BACKUP_TIMEZONES = TIMEZONES;
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Cleans up a schedule from storage or the admin form (anything invalid falls back to the default). */
+export function normalizeSchedule(input: unknown): BackupSchedule {
+  const s = (input && typeof input === "object" ? input : {}) as Partial<Record<keyof BackupSchedule, unknown>>;
+  return {
+    enabled: typeof s.enabled === "boolean" ? s.enabled : DEFAULT_SCHEDULE.enabled,
+    time: typeof s.time === "string" && HHMM.test(s.time) ? s.time : DEFAULT_SCHEDULE.time,
+    timezone: typeof s.timezone === "string" && TIMEZONES.includes(s.timezone) ? s.timezone : DEFAULT_SCHEDULE.timezone,
+    keep: KEEP_OPTIONS.includes(Number(s.keep) as (typeof KEEP_OPTIONS)[number]) ? Number(s.keep) : DEFAULT_SCHEDULE.keep,
+  };
+}
+
+export async function getSchedule(): Promise<BackupSchedule> {
+  const raw = await getSetting(SCHEDULE_KEY);
+  if (!raw) return DEFAULT_SCHEDULE;
+  try {
+    return normalizeSchedule(JSON.parse(raw));
+  } catch {
+    return DEFAULT_SCHEDULE;
+  }
+}
+
+export async function saveSchedule(input: unknown): Promise<BackupSchedule> {
+  const s = normalizeSchedule(input);
+  await putSetting(SCHEDULE_KEY, JSON.stringify(s));
+  return s;
+}
 
 /** Every table that goes into a backup (logs and counters are left out on purpose). */
 const TABLES = {
@@ -234,10 +271,11 @@ export async function signedDownloadUrl(id: string, ttlSec = 600) {
   return `https://api.cloudinary.com/v1_1/${c.cloud}/raw/download?${qs}`;
 }
 
-/** Keeps the newest KEEP backups; deletes the rest. */
+/** Keeps the newest `keep` backups (Admin → Backups); deletes the rest. */
 async function prune() {
+  const { keep } = await getSchedule();
   const all = await listCloudBackups();
-  const old = all.slice(KEEP).map((b) => b.id);
+  const old = all.slice(keep).map((b) => b.id);
   return old.length ? deleteCloudBackups(old) : 0;
 }
 
@@ -263,6 +301,7 @@ export async function cloudBackup(trigger: "auto" | "manual"): Promise<LastResul
 
     const result: LastResult = { ok: true, at: at.toISOString(), trigger, publicId: out.public_id, bytes: out.bytes ?? Buffer.byteLength(json), counts: data.counts };
     await putSetting(LAST_KEY, at.toISOString());
+    if (trigger === "auto") await putSetting(LAST_AUTO_KEY, at.toISOString());
     await putSetting(RESULT_KEY, JSON.stringify(result));
     await putSetting(ALERT_KEY, "");
     await audit("backup_created", true, `${trigger} · ${out.public_id} · ${Math.round(Buffer.byteLength(json) / 1024)} KB${pruned ? ` · ${pruned} old removed` : ""}`);
@@ -288,35 +327,67 @@ function parseResult(raw: string): LastResult | null {
   }
 }
 
-/** When the scheduler will next try (null = on its next run). */
-function nextAttempt(last: string, result: LastResult | null) {
-  const due = last ? Date.parse(last) + EVERY_MS : 0;
-  const retry = result && !result.ok && result.trigger === "auto" ? Date.parse(result.at) + RETRY_MS : 0;
-  const t = Math.max(due, retry);
-  return t > Date.now() ? new Date(t) : null;
+/** The scheduled moment on the zone-local day of `at`. */
+const slotOn = (s: BackupSchedule, at: Date) => zonedInstant(zonedNow(s.timezone, at).date, s.time, s.timezone);
+
+/** The most recent scheduled moment at or before `now` (today's, or yesterday's if today's hasn't come yet). */
+export function latestSlot(s: BackupSchedule, now = new Date()) {
+  const today = slotOn(s, now);
+  return today <= now ? today : slotOn(s, new Date(now.getTime() - 86_400_000));
+}
+
+/** The first scheduled moment after `now`. */
+export function nextSlot(s: BackupSchedule, now = new Date()) {
+  const today = slotOn(s, now);
+  return today > now ? today : slotOn(s, new Date(now.getTime() + 86_400_000));
+}
+
+/**
+ * When the scheduler should next make the automatic backup. null = it's due now (on the next scheduler run).
+ * One automatic backup per scheduled day: due once the scheduled time has passed and today's hasn't been made yet
+ * (so a missed run catches up as soon as the scheduler runs again). Manual backups don't count.
+ * After a failed automatic attempt it waits an hour before trying again.
+ */
+export function nextAttempt(s: BackupSchedule, lastAuto: string, result: LastResult | null, now = new Date()): Date | null {
+  const slot = latestSlot(s, now);
+  if (lastAuto && Date.parse(lastAuto) >= slot.getTime()) return nextSlot(s, now);
+  if (result && !result.ok && result.trigger === "auto" && Date.parse(result.at) >= slot.getTime()) {
+    const retry = Date.parse(result.at) + RETRY_MS;
+    if (retry > now.getTime()) return new Date(retry);
+  }
+  return null;
+}
+
+/** Last automatic backup; before daily scheduling existed only "last backup" was stored, so fall back to it. */
+async function lastAutoBackup() {
+  const [auto, any] = await Promise.all([getSetting(LAST_AUTO_KEY), getSetting(LAST_KEY)]);
+  return auto || any;
 }
 
 export async function backupStatus() {
-  const [last, raw, c] = await Promise.all([getSetting(LAST_KEY), getSetting(RESULT_KEY), creds()]);
+  const [last, lastAuto, raw, c, schedule] = await Promise.all([getSetting(LAST_KEY), lastAutoBackup(), getSetting(RESULT_KEY), creds(), getSchedule()]);
   const lastResult = parseResult(raw);
   return {
     last: last || null,
     lastResult,
-    next: nextAttempt(last, lastResult)?.toISOString() ?? null,
+    next: schedule.enabled ? (nextAttempt(schedule, lastAuto, lastResult)?.toISOString() ?? null) : null,
     cloudReady: Boolean(c),
-    keep: KEEP,
+    keep: schedule.keep,
+    schedule,
   };
 }
 export type BackupStatus = Awaited<ReturnType<typeof backupStatus>>;
 
 /**
- * Called by the scheduler every ~5 minutes. Makes a cloud backup when the last good one is ≥ 7 days old.
+ * Called by the scheduler every ~5 minutes. Makes the daily cloud backup once its scheduled time has passed.
  * If an automatic backup fails, it retries hourly and emails the owner once (until a backup succeeds again).
  */
-export async function weeklyBackupIfDue(): Promise<string> {
+export async function scheduledBackupIfDue(): Promise<string> {
   if (!db) return "backups: no database";
-  const [last, raw] = await Promise.all([getSetting(LAST_KEY), getSetting(RESULT_KEY)]);
-  const next = nextAttempt(last, parseResult(raw));
+  const schedule = await getSchedule();
+  if (!schedule.enabled) return "backups: automatic backups are off";
+  const [lastAuto, raw] = await Promise.all([lastAutoBackup(), getSetting(RESULT_KEY)]);
+  const next = nextAttempt(schedule, lastAuto, parseResult(raw));
   if (next) return `backups: not due (next ${next.toISOString()})`;
   if (!(await creds())) return "backups: Cloudinary not configured";
 
@@ -330,7 +401,7 @@ export async function weeklyBackupIfDue(): Promise<string> {
       try {
         const sent = await notifyOwner(
           "Automatic backup failed",
-          `<p>The weekly backup of your site couldn't be saved to Cloudinary.</p>
+          `<p>The daily automatic backup of your site couldn't be saved to Cloudinary.</p>
 <p style="padding:12px;background:#fff4f4;border-radius:8px;font-family:monospace;font-size:13px">${escapeHtml(msg)}</p>
 <p>It will try again every hour. You can also download a backup by hand from <b>Admin → Backups</b>.</p>`,
         );

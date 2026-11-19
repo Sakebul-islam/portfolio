@@ -7,7 +7,7 @@ import { sendFollowUpReminders } from "./features/leads";
 import { releaseScheduledPosts } from "./features/scheduling";
 import { sendNewsletterBatch } from "./features/newsletter";
 import { pruneMonitor, recordUptime, type Ping } from "./features/monitor";
-import { weeklyBackupIfDue } from "./features/backups";
+import { scheduledBackupIfDue } from "./features/backups";
 import { pruneChatLogs } from "./features/ai-insights";
 
 const LAST_RUN_KEY = "maintenance.lastRun";
@@ -71,7 +71,7 @@ async function runTasks(now: Date, pings: Ping[], run: (name: string, fn: () => 
   await run("scheduling", () => releaseScheduledPosts(lastRun));
   await run("newsletter", sendNewsletterBatch);
   await run("leads", sendFollowUpReminders);
-  await run("backups", weeklyBackupIfDue);
+  await run("backups", scheduledBackupIfDue);
 
   // Once a day: drop old analytics / logs / pings.
   const lastPrune = Date.parse((await getSetting(LAST_PRUNE_KEY)) || "0");

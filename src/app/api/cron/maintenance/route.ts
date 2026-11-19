@@ -3,7 +3,7 @@ import { runMaintenance } from "@/lib/maintenance";
 import type { Ping } from "@/lib/features/monitor";
 
 /**
- * Background jobs (uptime log, scheduled posts, newsletter, follow-up reminders, weekly backup, cleanup).
+ * Background jobs (uptime log, scheduled posts, newsletter, follow-up reminders, daily backup, cleanup).
  * Called by netlify/functions/autoblog-cron.mts and the local dev clock.
  * Auth: header `x-cron-key` = HMAC-SHA256(ADMIN_SECRET, "maintenance-cron").
  */

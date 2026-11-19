@@ -3,7 +3,8 @@ import { db } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import BackupsPanel from "@/components/admin/backups/BackupsPanel";
 import RestorePanel from "@/components/admin/backups/RestorePanel";
-import { backupStatus, listCloudBackups, type CloudBackup } from "@/lib/features/backups";
+import { fmt12 } from "@/components/admin/backups/time";
+import { BACKUP_TIMEZONES, KEEP_OPTIONS, backupStatus, listCloudBackups, type CloudBackup } from "@/lib/features/backups";
 
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
@@ -27,10 +28,14 @@ export default async function BackupsPage() {
       <PageHead title="Backups" />
       <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
         A backup is one JSON file with your posts, projects, experience, testimonials, subscribers, inbox messages, auto-blog history and
-        settings (secret settings stay encrypted). Every 7 days a copy is saved privately to Cloudinary; the newest {status.keep} are kept.
+        settings (secret settings stay encrypted).{" "}
+        {status.schedule.enabled
+          ? `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}) a copy is saved privately to Cloudinary`
+          : "Automatic backups are off; copies you make are saved privately to Cloudinary"}
+        ; the newest {status.keep} are kept.
       </p>
       <div className="space-y-6 pb-24">
-        <BackupsPanel status={status} cloud={cloud} />
+        <BackupsPanel status={status} cloud={cloud} timezones={BACKUP_TIMEZONES} keepOptions={KEEP_OPTIONS} />
         <RestorePanel />
       </div>
     </>

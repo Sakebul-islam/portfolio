@@ -7,10 +7,17 @@ import { CircleAlert, CloudUpload, Download, HardDriveDownload, LoaderCircle, Sh
 import { backupToCloudNow, deleteCloudBackup } from "@/app/admin/backups-actions";
 import type { BackupStatus, CloudBackup } from "@/lib/features/backups";
 import { LocalTime, card, h2, kb } from "./shared";
+import ScheduleCard from "./ScheduleCard";
+import { fmt12 } from "./time";
 
-type Props = { status: BackupStatus; cloud: { items: CloudBackup[]; error?: string } };
+type Props = {
+  status: BackupStatus;
+  cloud: { items: CloudBackup[]; error?: string };
+  timezones: string[];
+  keepOptions: readonly number[];
+};
 
-export default function BackupsPanel({ status, cloud }: Props) {
+export default function BackupsPanel({ status, cloud, timezones, keepOptions }: Props) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const r = status.lastResult;
@@ -52,10 +59,14 @@ export default function BackupsPanel({ status, cloud }: Props) {
           <div>
             <p className="label">Next automatic backup</p>
             <p className="mt-2 text-2xl font-medium tracking-tight">
-              {!status.cloudReady ? "Paused" : status.next ? <LocalTime iso={status.next} /> : "On the next scheduler run"}
+              {!status.cloudReady ? "Paused" : !status.schedule.enabled ? "Off" : status.next ? <LocalTime iso={status.next} /> : "Within 5 minutes"}
             </p>
             <p className="mt-2 text-sm text-dim">
-              {status.cloudReady ? "Every 7 days, run by the 5-minute scheduler on the live site." : "Add your Cloudinary keys in Settings → Media."}
+              {!status.cloudReady
+                ? "Add your Cloudinary keys in Settings → Media."
+                : status.schedule.enabled
+                  ? `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}), run by the 5-minute scheduler on the live site.`
+                  : "Turn on the automatic backup below."}
             </p>
           </div>
         </div>
@@ -92,6 +103,15 @@ export default function BackupsPanel({ status, cloud }: Props) {
           Backup files contain private data (messages, subscriber emails, encrypted keys). Keep downloaded copies somewhere safe.
         </p>
       </section>
+
+      {/* ───────── Schedule ───────── */}
+      <ScheduleCard
+        key={JSON.stringify(status.schedule)}
+        schedule={status.schedule}
+        timezones={timezones}
+        keepOptions={keepOptions}
+        cloudReady={status.cloudReady}
+      />
 
       {/* ───────── Cloud list ───────── */}
       <section className={card}>
