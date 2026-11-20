@@ -5,7 +5,8 @@ import type { PgColumn, PgTable } from "drizzle-orm/pg-core";
 import { db, schema } from "@/db";
 import { creds } from "@/lib/cloudinary";
 import { escapeHtml, notifyOwner } from "@/lib/mailer";
-import { audit } from "@/lib/security";
+import { EMAIL_RE, audit } from "@/lib/security";
+import { SETTINGS_BY_KEY } from "@/lib/settings-registry";
 import { clearSettingsMemo, getSetting } from "@/lib/settings";
 import { TIMEZONES, zonedInstant, zonedNow } from "@/lib/autoblog/config";
 
@@ -88,7 +89,39 @@ export const RESTORABLE_TABLES = ["posts", "projects", "jobs", "testimonials", "
 export type RestorableTable = (typeof RESTORABLE_TABLES)[number];
 
 /** Runtime/state settings that must never be brought back from an old file. */
-const SKIP_SETTING = (key: string) => key.startsWith("backup.") || key.startsWith("maintenance.") || key === "auth.sessionEpoch";
+/** Feature configs (outside the settings registry) that a backup may bring back. */
+const RESTORABLE_CONFIG = new Set(["autoblog.config", "autoblog.covers", "newsletter.config"]);
+
+/**
+ * Which settings rows a backup may restore. A tampered backup file must not be able to plant a password
+ * hash, sign-in state or a mislabelled secret, so only:
+ *  - keys from the settings registry, encrypted exactly when the registry says the value is secret,
+ *    with the same checks as the Settings page (length, http(s) links, email format);
+ *  - a few feature configs (valid JSON, never encrypted).
+ * Never auth.* (password, sign-in state) or runtime state (backup.*, maintenance.*, locks, history…).
+ */
+function restorableSetting(c: Record<string, unknown>) {
+  const key = String(c.key);
+  const value = c.value;
+  const encrypted = c.encrypted === true;
+  if (typeof value !== "string" || value.length > 200_000) return false;
+  const def = SETTINGS_BY_KEY[key];
+  if (def) {
+    if (encrypted !== Boolean(def.secret)) return false;
+    if (def.secret) return true; // stays encrypted; unreadable with a different key → simply ignored
+    if (value.length > 2000) return false;
+    if (def.type === "url" && value && !/^https?:\/\/[^\s]+$/i.test(value)) return false;
+    if (def.type === "email" && value && !EMAIL_RE.test(value)) return false;
+    return true;
+  }
+  if (!RESTORABLE_CONFIG.has(key) || encrypted) return false;
+  try {
+    JSON.parse(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export type BackupFile = {
   format: typeof BACKUP_FORMAT;
@@ -480,7 +513,7 @@ export async function restoreRows(name: RestorableTable, rows: unknown[]): Promi
   for (const r of rows) {
     const c = cleanRow(table, r);
     if (!c || typeof c[pkProp] !== "string") invalid++;
-    else if (name === "settings" && SKIP_SETTING(c.key as string)) skippedState++;
+    else if (name === "settings" && !restorableSetting(c)) skippedState++;
     else clean.push(c);
   }
 

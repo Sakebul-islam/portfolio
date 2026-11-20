@@ -36,7 +36,8 @@ export const isBot = (ua: string) => !ua.trim() || BOT_UA.test(ua);
 export function normalizePath(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 2000) return null;
   let path = raw.trim().split(/[?#]/, 1)[0];
-  if (!path.startsWith("/") || path.startsWith("//") || /[\u0000-\u001f\u007f]/.test(path)) return null;
+  // Must be a plain site path: "/\evil.com" or "//evil.com" would open another site when shown as a link.
+  if (!path.startsWith("/") || path.startsWith("//") || /[\u0000-\u001f\u007f\\\s<>"'`]/.test(path)) return null;
   if (path.length > 1) path = path.replace(/\/+$/, "") || "/";
   if (path.length > 300) return null;
   const lower = path.toLowerCase();
@@ -119,7 +120,10 @@ export function classifySource(host: string, medium = ""): Source {
   return "referral";
 }
 
-/** Two-letter country code from the hosting platform's geo headers ("" when unknown). */
+/**
+ * Two-letter country code from Netlify's geo header ("" when unknown). Only Netlify's own header is used:
+ * headers like cf-ipcountry or x-country pass straight through from the visitor, so they could be faked.
+ */
 export function countryFrom(headers: Headers): string {
   const ok = (v: unknown) => {
     const c = typeof v === "string" ? v.trim().toUpperCase() : "";
@@ -133,10 +137,6 @@ export function countryFrom(headers: Headers): string {
         if (code) return code;
       } catch {}
     }
-  }
-  for (const h of ["x-country", "cf-ipcountry", "x-vercel-ip-country"]) {
-    const code = ok(headers.get(h));
-    if (code) return code;
   }
   return "";
 }
@@ -178,13 +178,11 @@ export async function recordEngagement(e: { id: string; visitor: string; ms: num
 
 /* ───────── maintenance ───────── */
 
-/** Daily: delete page views older than RETENTION_DAYS (and expired beacon rate-limit counters). */
+/** Daily: delete page views older than RETENTION_DAYS, and every rate-limit counter that expired over a day ago. */
 export async function pruneAnalytics(): Promise<string> {
   if (!db) return "analytics: no database";
   const res = await db.delete(pv).where(lt(pv.createdAt, new Date(Date.now() - RETENTION_DAYS * DAY_MS)));
-  const limits = await db
-    .delete(schema.rateLimits)
-    .where(and(like(schema.rateLimits.key, "track:%"), lt(schema.rateLimits.resetAt, new Date(Date.now() - DAY_MS))));
+  const limits = await db.delete(schema.rateLimits).where(lt(schema.rateLimits.resetAt, new Date(Date.now() - DAY_MS)));
   return `analytics: removed ${res.rowCount ?? 0} view(s) older than ${RETENTION_DAYS} days, ${limits.rowCount ?? 0} expired counter(s)`;
 }
 

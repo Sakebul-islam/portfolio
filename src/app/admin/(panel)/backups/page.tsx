@@ -6,10 +6,12 @@ import RestorePanel from "@/components/admin/backups/RestorePanel";
 import { fmt12 } from "@/components/admin/backups/time";
 import { BACKUP_TIMEZONES, KEEP_OPTIONS, backupStatus, listCloudBackups, type CloudBackup } from "@/lib/features/backups";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
 export default async function BackupsPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Backups" /><NoDb /></>);
 

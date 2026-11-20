@@ -66,7 +66,7 @@ export function contactEmailHtml({ name, email, message, when, site, type = "" }
         </td>
         <td style="padding-left:14px;vertical-align:middle;">
           <p style="margin:0;font:600 17px ${font};color:#0a0a0b;">${n}</p>
-          <a href="mailto:${e}" style="font:14px ${font};color:#4d5d00;text-decoration:none;">${e}</a>
+          <a href="mailto:${esc(encodeURIComponent(email).replace(/%40/g, "@"))}" style="font:14px ${font};color:#4d5d00;text-decoration:none;">${e}</a>
           ${type ? `<div style="margin-top:6px;"><span style="display:inline-block;background:#0a0a0b;color:#d4ff3f;font:600 11px ${mono};letter-spacing:1px;padding:4px 9px;border-radius:5px;">${esc(type.toUpperCase())}</span></div>` : ""}
         </td>
       </tr></table>

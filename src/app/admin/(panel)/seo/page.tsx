@@ -5,10 +5,12 @@ import SeoDoctor from "@/components/admin/seo/SeoDoctor";
 import { auditPosts, summarize } from "@/lib/seo-audit";
 import { getSetting } from "@/lib/settings";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
 export default async function SeoPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="SEO Doctor" /><NoDb /></>);
 

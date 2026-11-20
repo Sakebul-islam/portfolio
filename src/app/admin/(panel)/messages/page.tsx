@@ -7,10 +7,12 @@ import { NoDb, PageHead } from "@/components/admin/PageHead";
 import InboxList from "@/components/admin/InboxList";
 import { markAllRead } from "@/app/admin/inbox-actions";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
 
 export default async function MessagesPage({ searchParams }: PageProps<"/admin/messages">) {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Inbox" /><NoDb /></>);
   const { filter } = await searchParams;

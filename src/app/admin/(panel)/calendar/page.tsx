@@ -4,10 +4,12 @@ import { NoDb, PageHead } from "@/components/admin/PageHead";
 import CalendarBoard from "@/components/admin/calendar/CalendarBoard";
 import { loadCalendar } from "@/lib/features/scheduling";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Calendar" /><NoDb /></>);
   const { m } = await searchParams;

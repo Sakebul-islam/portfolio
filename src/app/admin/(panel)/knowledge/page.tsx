@@ -8,10 +8,12 @@ import { settingsForAdmin } from "@/lib/settings";
 import { getSettings } from "@/lib/settings";
 import type { WebSource } from "@/app/admin/knowledge-actions";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
 
 export default async function KnowledgePage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="AI knowledge" /><NoDb /></>);
 

@@ -38,6 +38,7 @@ import { recentRuns, upcomingRun } from "@/lib/autoblog/pipeline";
 import { auditPosts, summarize } from "@/lib/seo-audit";
 import { queryLabel } from "@/lib/query-types";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
 
@@ -98,6 +99,7 @@ function delta(cur: number, prev: number) {
 }
 
 export default async function Dashboard() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   const nowDate = new Date(); // request time (after connection())
   const now = nowDate.getTime();

@@ -7,6 +7,7 @@ import { GROUPS, SETTINGS } from "@/lib/settings-registry";
 import { settingsForAdmin } from "@/lib/settings";
 import SettingsTabs from "@/components/admin/SettingsTabs";
 
+import { requireAdmin } from "@/lib/auth";
 const ENV_ONLY = [
   ["DATABASE_URL", "The site needs it to reach the database where settings live."],
   ["ADMIN_PASSWORD / ADMIN_PASSWORD_HASH", "First-time login only — once you change the password in the admin, that one is used instead."],
@@ -18,6 +19,7 @@ const ENV_ONLY = [
 export const instant = false;
 
 export default async function SettingsPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Settings" /><NoDb /></>);
   const rows = await settingsForAdmin();

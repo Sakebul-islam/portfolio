@@ -5,6 +5,7 @@ import RequestTime from "@/components/admin/RequestTime";
 import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { isUuid } from "@/lib/ids";
+import { requireAdmin } from "@/lib/auth";
 import { deletePost } from "@/app/admin/actions";
 import PostEditor, { type PostInput } from "@/components/admin/PostEditor";
 import { DeleteButton } from "@/components/admin/fields";
@@ -15,6 +16,7 @@ import { getPostDetail } from "@/lib/features/analytics";
 const blank: PostInput = { title: "", slug: "", excerpt: "", content: "", coverUrl: null, tags: [], published: false };
 
 async function EditPost({ params, searchParams }: PageProps<"/admin/posts/[id]">) {
+  await requireAdmin(); // full session check — this data never loads for anyone else
   await connection(); // admin is always live data (request-time)
   const { id } = await params;
   const { saved } = await searchParams;

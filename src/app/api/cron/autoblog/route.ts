@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { cronKeyValid } from "@/lib/security";
 import { tick } from "@/lib/autoblog/pipeline";
 
 /**
@@ -7,10 +7,7 @@ import { tick } from "@/lib/autoblog/pipeline";
  * Each call advances the auto-blog by at most one stage, so it always finishes quickly.
  */
 export async function POST(req: Request) {
-  const secret = process.env.ADMIN_SECRET;
-  const given = req.headers.get("x-cron-key") ?? "";
-  const expected = secret ? createHmac("sha256", secret).update("autoblog-cron").digest("hex") : "";
-  if (!expected || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+  if (!cronKeyValid(req, "autoblog-cron")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {

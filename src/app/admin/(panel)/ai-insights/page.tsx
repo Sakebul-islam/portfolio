@@ -9,6 +9,7 @@ import RecentConversations from "@/components/admin/ai-insights/RecentConversati
 import { INSIGHT_RANGES, INSIGHTS_TZ, getInsights, todoLine, type InsightRange } from "@/lib/features/ai-insights";
 import { getSetting } from "@/lib/settings";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
@@ -26,6 +27,7 @@ function ago(d: Date, now: number) {
 const secs = (ms: number) => (ms ? `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s` : "");
 
 export default async function AiInsightsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="AI insights" /><NoDb /></>);
 

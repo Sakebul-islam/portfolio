@@ -4,6 +4,7 @@ import { asc, desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 
+import { requireAdmin } from "@/lib/auth";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const fmt = (iso: string | null) => {
   if (!iso) return "Present";
@@ -15,6 +16,7 @@ const fmt = (iso: string | null) => {
 export const instant = false;
 
 export default async function ExperienceAdmin() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Experience" /><NoDb /></>);
   const rows = await db.select().from(schema.jobs).orderBy(asc(schema.jobs.sortOrder), desc(schema.jobs.start));

@@ -1,7 +1,7 @@
 import { after } from "next/server";
 import { streamGemini } from "@/lib/gemini";
 import { buildSystemPrompt } from "@/lib/knowledge";
-import { ipFromRequest, rateLimit, waitText } from "@/lib/security";
+import { checkLimits, cleanText, ipFromRequest, readJsonBody, waitText } from "@/lib/security";
 import { getSetting } from "@/lib/settings";
 import { logChat, replyAnswered } from "@/lib/features/ai-insights";
 
@@ -10,40 +10,53 @@ import { logChat, replyAnswered } from "@/lib/features/ai-insights";
 
 const MAX_QUESTION = 400;
 const MAX_TURNS = 6;
+/** The history comes from the browser, so it's only ever context — kept short so it can't steer the
+ *  assistant much or turn this endpoint into a cheap general-purpose AI. */
+const MAX_HISTORY_CHARS = 3000;
 
 type Turn = { role: "user" | "assistant"; text: string };
 
-
 function json(body: unknown, status: number) {
-  return Response.json(body, { status });
+  return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function parseHistory(v: unknown): Turn[] {
+  if (!Array.isArray(v)) return [];
+  const turns = v.slice(-MAX_TURNS).flatMap((t): Turn[] => {
+    if (!t || typeof t !== "object") return [];
+    const { role, text } = t as { role?: unknown; text?: unknown };
+    const clean = cleanText(text, 800, { multiline: true });
+    return (role === "user" || role === "assistant") && clean ? [{ role, text: clean }] : [];
+  });
+  let total = 0;
+  return turns
+    .reverse()
+    .filter((t) => (total += t.text.length) <= MAX_HISTORY_CHARS)
+    .reverse();
 }
 
 export async function POST(req: Request) {
   const started = Date.now();
+
+  // Validate first (cheap), so bad requests never touch the rate-limit counters or the AI.
+  const input = await readJsonBody(req);
+  if (!input.ok) return json({ error: input.error }, input.status);
+  const question = cleanText(input.data.question, MAX_QUESTION, { multiline: true });
+  if (!question) return json({ error: "Empty question" }, 400);
+  const history = parseHistory(input.data.history);
+
+  // The admin switch really turns the assistant off (not just its button).
+  if ((await getSetting("feature.chat")) === "false") return json({ error: "The assistant is switched off.", fallback: true }, 503);
   // Admin Settings → PORTFOLIO_GEMINI_API_KEY → GEMINI_API_KEY
   const key = await getSetting("ai.geminiKey");
   if (!key) return json({ error: "AI not configured", fallback: true }, 503);
 
   const ip = ipFromRequest(req);
-  const [perIp, daily] = await Promise.all([rateLimit(`ask:${ip}`, 12, 60), rateLimit("ask:global:day", 400, 86_400)]);
-  if (!perIp.ok) return json({ error: `Too many questions — try again in ${waitText(perIp.retryAfterSec)}.`, fallback: true }, 429);
-  if (!daily.ok) return json({ error: "The assistant is resting for today.", fallback: true }, 429);
-
-  let question = "";
-  let history: Turn[] = [];
-  try {
-    const body = await req.json();
-    question = String(body?.question ?? "").trim().slice(0, MAX_QUESTION);
-    if (Array.isArray(body?.history)) {
-      history = body.history
-        .filter((t: Turn) => (t?.role === "user" || t?.role === "assistant") && typeof t?.text === "string")
-        .slice(-MAX_TURNS)
-        .map((t: Turn) => ({ role: t.role, text: t.text.slice(0, 800) }));
-    }
-  } catch {
-    return json({ error: "Bad request" }, 400);
+  const hit = await checkLimits([`ask:${ip}`, 12, 60], ["ask:global:day", 400, 86_400]);
+  if (hit) {
+    const error = hit.which === "own" ? `Too many questions — try again in ${waitText(hit.retryAfterSec)}.` : "The assistant is resting for today.";
+    return json({ error, fallback: true }, 429);
   }
-  if (!question) return json({ error: "Empty question" }, 400);
 
   const today = new Date().toLocaleDateString("en-US", { timeZone: "Asia/Dhaka", dateStyle: "long" });
   const contents = [

@@ -16,7 +16,11 @@ const STATUS_STYLE: Record<string, string> = {
   unsubscribed: "border-line text-dim",
 };
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric" });
-const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/** CSV cell. Values starting with = + - @ (or tab / CR) get a leading apostrophe, so a spreadsheet never runs them as a formula. */
+const csvCell = (raw: string) => {
+  const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+};
 
 /** Subscriber list: search, status filter, remove, and CSV export of active addresses. */
 export default function SubscriberTable({ subscribers }: { subscribers: Subscriber[] }) {

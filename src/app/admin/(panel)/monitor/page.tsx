@@ -6,6 +6,7 @@ import ResponseChart from "@/components/admin/monitor/ResponseChart";
 import SecurityEvents from "@/components/admin/monitor/SecurityEvents";
 import { MONITOR_TZ, duration, getSecurityOverview, getUptimeOverview } from "@/lib/features/monitor";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
@@ -24,6 +25,7 @@ const pctText = (p: number | null) => (p === null ? "—" : p >= 99.995 ? "100%"
 const msText = (ms: number | null) => (ms === null ? "—" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
 
 export default async function MonitorPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Monitor" /><NoDb /></>);
 

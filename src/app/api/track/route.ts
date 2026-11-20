@@ -14,7 +14,7 @@ import {
   utmSource,
   visitorId,
 } from "@/lib/features/analytics";
-import { ipFromRequest, rateLimit } from "@/lib/security";
+import { checkLimits, ipFromRequest, isCrossSite, rateLimit } from "@/lib/security";
 import { getSetting } from "@/lib/settings";
 
 /**
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   try {
     const ua = (req.headers.get("user-agent") ?? "").slice(0, 500);
     if (isBot(ua)) return done();
-    if (req.headers.get("sec-fetch-site") === "cross-site") return done(); // beacons only come from our own pages
+    if (isCrossSite(req)) return done(); // beacons only come from our own pages
 
     const text = await req.text();
     if (!text || text.length > 4096) return done();
@@ -76,7 +76,10 @@ export async function POST(req: Request) {
 
     after(async () => {
       try {
-        if (!(await rateLimit(trackLimitKey(ip), 120, 60)).ok) return;
+        // Per visitor: 30 views a minute; site-wide: 20k a day (stops floods that would bloat the database).
+        if (await checkLimits([trackLimitKey(ip), 30, 60], ["track:global:day", 20_000, 86_400])) return;
+        // The same visitor reloading the same page within 30 minutes counts once (no inflating a page's views).
+        if (!(await rateLimit(`trackview:${view.visitor}:${path}`, 1, 1800)).ok) return;
         let referrer = ref;
         if (referrer && hostsOf(...requestHosts, await getSetting("seo.siteUrl")).has(referrer)) referrer = ""; // internal
         if (fromUtm) referrer = fromUtm; // utm_source wins

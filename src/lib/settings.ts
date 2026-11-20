@@ -1,6 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { cacheLife, cacheTag } from "next/cache";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { SETTINGS, SETTINGS_BY_KEY } from "./settings-registry";
 
@@ -22,10 +23,14 @@ export function encrypt(plain: string) {
 }
 
 function decrypt(blob: string) {
-  const [v, iv, tag, data] = blob.split(":");
-  if (v !== "v1") throw new Error("Unknown cipher version");
-  const decipher = createDecipheriv("aes-256-gcm", encKey(), Buffer.from(iv, "base64url"));
-  decipher.setAuthTag(Buffer.from(tag, "base64url"));
+  const [v, ivB64, tagB64, data] = blob.split(":");
+  if (v !== "v1" || data === undefined) throw new Error("Unknown cipher version");
+  const iv = Buffer.from(ivB64, "base64url");
+  const tag = Buffer.from(tagB64, "base64url");
+  // Exact sizes only: a shortened auth tag would weaken the integrity check.
+  if (iv.length !== 12 || tag.length !== 16) throw new Error("Malformed ciphertext");
+  const decipher = createDecipheriv("aes-256-gcm", encKey(), iv, { authTagLength: 16 });
+  decipher.setAuthTag(tag);
   return Buffer.concat([decipher.update(Buffer.from(data, "base64url")), decipher.final()]).toString("utf8");
 }
 
@@ -34,7 +39,7 @@ function decrypt(blob: string) {
 type Row = { value: string; updatedAt: Date };
 let memo: { at: number; rows: Map<string, Row> } | null = null;
 
-/** Saved settings (decrypted). Memoized for 30 s per server instance; cleared on save. */
+/** Saved settings (decrypted). Memoized for 30 s per server instance; cleared on save. A failed read isn't memoized. */
 async function savedRows(): Promise<Map<string, Row>> {
   if (memo && Date.now() - memo.at < 30_000) return memo.rows;
   const rows = new Map<string, Row>();
@@ -49,6 +54,7 @@ async function savedRows(): Promise<Map<string, Row>> {
       }
     } catch (err) {
       console.warn("[settings] read failed", (err as Error).message);
+      return rows; // don't remember a failed read for 30 s
     }
   }
   memo = { at: Date.now(), rows };
@@ -57,6 +63,24 @@ async function savedRows(): Promise<Map<string, Row>> {
 
 export function clearSettingsMemo() {
   memo = null;
+}
+
+/**
+ * For security decisions: reads one setting straight from the database (no 30 s memo, so a sign-out or
+ * password change takes effect on every server instance at once) and says whether it could be read.
+ * `ok: false` = the database failed or the stored value couldn't be decrypted → callers must deny access
+ * rather than fall back to an older password.
+ */
+export async function getSettingStrict(key: string): Promise<{ ok: true; value: string } | { ok: false }> {
+  if (!db) return { ok: true, value: "" };
+  try {
+    const [r] = await db.select().from(schema.settings).where(eq(schema.settings.key, key)).limit(1);
+    if (!r) return { ok: true, value: "" };
+    return { ok: true, value: r.encrypted ? decrypt(r.value) : r.value };
+  } catch (err) {
+    console.warn(`[settings] "${key}" unreadable — denying access`, (err as Error).message);
+    return { ok: false };
+  }
 }
 
 /** Admin value → .env fallback → registry default. */

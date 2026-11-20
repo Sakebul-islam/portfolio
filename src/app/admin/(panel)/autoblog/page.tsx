@@ -7,10 +7,12 @@ import { TIMEZONES, getConfig, getCovers, getHeartbeat } from "@/lib/autoblog/co
 import { recentRuns, todayStatus, upcomingRun } from "@/lib/autoblog/pipeline";
 import { getSetting } from "@/lib/settings";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
 export default async function AutoblogPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Auto-blog" /><NoDb /></>);
 

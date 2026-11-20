@@ -7,6 +7,7 @@ import { NoDb, PageHead } from "@/components/admin/PageHead";
 import Sparkline from "@/components/admin/dashboard/Sparkline";
 import { fmtDuration, getPostStats, READ_DEPTH, type PostStat } from "@/lib/features/analytics";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
 
@@ -34,6 +35,7 @@ function ago(d: Date | null, now: number) {
 }
 
 export default async function PostsAdmin({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   const nowDate = new Date();
   const now = nowDate.getTime();

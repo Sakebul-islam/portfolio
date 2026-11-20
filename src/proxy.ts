@@ -1,5 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 
 /**
  * Next.js 16 Proxy — keeps the admin area invisible.
@@ -16,7 +18,11 @@ const HIDDEN = "/__not-found"; // any path with no route → the site's 404 page
 
 const secretLogin = () => (process.env.ADMIN_LOGIN_PATH ?? "").replace(/^\/+|\/+$/g, "");
 
-function signedSessionLooksValid(raw: string | undefined) {
+/**
+ * Signature, format, expiry AND the session epoch (one small database read): a cookie from before
+ * "Sign out" or a password change gets the same plain 404 as a stranger — not even the admin frame.
+ */
+async function sessionValid(raw: string | undefined) {
   const secret = process.env.ADMIN_SECRET ?? "";
   if (!raw || raw.length > 300 || secret.length < 32) return false;
   const i = raw.lastIndexOf(".");
@@ -25,24 +31,59 @@ function signedSessionLooksValid(raw: string | undefined) {
   const sig = Buffer.from(raw.slice(i + 1));
   const expected = Buffer.from(createHmac("sha256", secret).update(payload).digest("base64url"));
   if (sig.length !== expected.length || !timingSafeEqual(sig, expected)) return false;
-  const expires = Number(payload.split(".")[3]);
-  return Number.isFinite(expires) && expires > Date.now();
+  const [version, , , expiresRaw, epoch = ""] = payload.split(".");
+  const expires = Number(expiresRaw);
+  if (version !== "v2" || !Number.isFinite(expires) || expires <= Date.now()) return false;
+  if (!db) return false;
+  try {
+    const [row] = await db.select({ value: schema.settings.value }).from(schema.settings).where(eq(schema.settings.key, "auth.sessionEpoch")).limit(1);
+    const current = Buffer.from(row?.value || "0");
+    const given = Buffer.from(epoch);
+    return current.length === given.length && timingSafeEqual(current, given);
+  } catch {
+    return false; // can't verify → treat as signed out
+  }
 }
 
 // Exactly the same response as any unknown URL: fetch the site's real 404 and pass it through
 // (no rewrite headers or admin-only headers a scanner could fingerprint).
 const DROP = new Set(["content-encoding", "content-length", "transfer-encoding", "connection", "keep-alive", "link", "x-middleware-rewrite"]);
+/** Request headers that change how Next answers an unknown URL (page vs. in-app navigation data, bots…). */
+const FORWARD = ["accept", "accept-language", "user-agent", "rsc", "next-router-prefetch", "next-router-segment-prefetch", "next-router-state-tree", "next-url"];
 async function hide(req: NextRequest) {
-  const probe = `${HIDDEN}-${Math.random().toString(36).slice(2, 10)}`;
+  const probe = `${HIDDEN}-${randomBytes(6).toString("hex")}`;
   try {
-    const r = await fetch(new URL(probe, req.url), { cache: "no-store", headers: { accept: req.headers.get("accept") ?? "text/html" } });
     const headers = new Headers();
-    r.headers.forEach((v, k) => !DROP.has(k) && headers.set(k, v));
-    // Put the visitor's own URL back, so the page reads exactly like any other unknown address.
-    const body = (await r.text()).replaceAll(probe, req.nextUrl.pathname);
-    return new NextResponse(body, { status: 404, headers });
+    for (const h of FORWARD) {
+      const v = req.headers.get(h);
+      if (v) headers.set(h, v);
+    }
+    // Same query string too (e.g. ?_rsc=…), so even in-app navigation requests get the normal "unknown URL" answer.
+    const r = await fetch(new URL(`${probe}${req.nextUrl.search}`, req.url), { cache: "no-store", headers });
+    const out = new Headers();
+    r.headers.forEach((v, k) => !DROP.has(k) && out.set(k, v));
+    // Put the visitor's own path back, so the page reads exactly like any other unknown address.
+    // (A replacer function — a plain string would treat "$'" or "$&" in the path as patterns.)
+    const path = req.nextUrl.pathname;
+    const body = (await r.text()).replaceAll(probe, () => path);
+    return new NextResponse(body, { status: 404, headers: out });
   } catch {
     return new NextResponse("Not Found", { status: 404 });
+  }
+}
+
+/**
+ * The path as the router will see it. Next.js also serves the decoded form of an encoded path
+ * ("/%61dmin" → "/admin"), so every admin check must look at the decoded path too.
+ * null = malformed encoding.
+ */
+function decodedPath(pathname: string): string | null {
+  try {
+    let p = pathname;
+    for (let i = 0; i < 3 && p.includes("%"); i++) p = decodeURIComponent(p); // also catches double encoding
+    return p.replace(/\/{2,}/g, "/");
+  } catch {
+    return null;
   }
 }
 
@@ -55,25 +96,31 @@ function adminNext() {
 }
 
 export async function proxy(req: NextRequest) {
-  const { pathname } = req.nextUrl;
+  const raw = req.nextUrl.pathname;
   const door = secretLogin();
 
-  // Secret login address → serve the login page.
-  if (door && (pathname === `/${door}` || pathname === `/${door}/`)) {
+  // Secret login address → serve the login page (exact, un-encoded match only).
+  if (door && (raw === `/${door}` || raw === `/${door}/`)) {
     const res = NextResponse.rewrite(new URL(LOGIN, req.url));
     res.headers.set("Cache-Control", "no-store, max-age=0");
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
   }
 
-  if (pathname !== "/admin" && !pathname.startsWith("/admin/")) return NextResponse.next();
+  const decoded = decodedPath(raw);
+  if (decoded === null) return /admin/i.test(raw) ? hide(req) : NextResponse.next(); // malformed encoding
+  const pathname = decoded.toLowerCase().startsWith("/admin") ? decoded : raw;
+  const isAdminPath = (p: string) => p.toLowerCase() === "/admin" || p.toLowerCase().startsWith("/admin/");
+  if (!isAdminPath(pathname)) return NextResponse.next();
+  // Admin pages are only ever served from their plain address — an encoded one is just an unknown URL.
+  if (pathname !== raw) return hide(req);
 
   if (pathname === LOGIN || pathname.startsWith(`${LOGIN}/`)) {
     if (door) return hide(req); // only the secret address works
     return adminNext();
   }
 
-  if (!signedSessionLooksValid(req.cookies.get("admin_session")?.value)) return hide(req);
+  if (!(await sessionValid(req.cookies.get("admin_session")?.value))) return hide(req);
   return adminNext();
 }
 

@@ -1,8 +1,8 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { profile } from "@/lib/data";
 import { contactEmailHtml } from "@/lib/email-template";
-import { ipFromRequest, rateLimit, waitText } from "@/lib/security";
-import { getSettings } from "@/lib/settings";
+import { EMAIL_RE, checkLimits, cleanText, ipFromRequest, readJsonBody, waitText } from "@/lib/security";
+import { getSetting, getSettings } from "@/lib/settings";
 import { isQueryType, queryLabel } from "@/lib/query-types";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -14,8 +14,7 @@ import { db, schema } from "@/db";
 const LIMITS = { name: 80, email: 120, message: 4000 };
 
 
-const json = (body: unknown, status = 200) => Response.json(body, { status });
-const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim();
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 let cached: { id: string; t: Transporter } | null = null;
 async function mailer() {
@@ -29,29 +28,29 @@ async function mailer() {
 }
 
 export async function POST(req: Request) {
-  let data: Record<string, unknown>;
-  try {
-    data = await req.json();
-  } catch {
-    return json({ error: "Bad request" }, 400);
-  }
+  const input = await readJsonBody(req);
+  if (!input.ok) return json({ error: input.error }, input.status);
+  const data = input.data;
 
   // Honeypot: real people never fill the hidden "company" field.
   if (typeof data.company === "string" && data.company.trim()) return json({ ok: true });
 
-  const name = oneLine(String(data.name ?? "")).slice(0, LIMITS.name);
-  const email = oneLine(String(data.email ?? "")).slice(0, LIMITS.email);
-  const message = String(data.message ?? "").trim().slice(0, LIMITS.message);
+  const name = cleanText(data.name, LIMITS.name);
+  const email = cleanText(data.email, LIMITS.email).toLowerCase();
+  const message = cleanText(data.message, LIMITS.message, { multiline: true });
   const type = isQueryType(data.type) ? data.type : "general";
   const typeLabel = queryLabel(type);
 
   if (!name || !message) return json({ error: "Please add your name and a message." }, 400);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return json({ error: "Please enter a valid email address." }, 400);
+  if (!EMAIL_RE.test(email)) return json({ error: "Please enter a valid email address." }, 400);
+
+  // The admin switch really turns the form off (not just its button).
+  if ((await getSetting("feature.contactForm")) === "false") return json({ error: "The contact form is switched off — please email me directly.", fallback: true }, 503);
 
   const ip = ipFromRequest(req);
-  const [perIp, daily] = await Promise.all([rateLimit(`contact:${ip}`, 3, 600), rateLimit("contact:global:day", 50, 86_400)]);
-  if (!perIp.ok) return json({ error: `Too many messages — please try again in ${waitText(perIp.retryAfterSec)}.` }, 429);
-  if (!daily.ok) return json({ error: "The contact form is busy today — please email me directly.", fallback: true }, 429);
+  const hit = await checkLimits([`contact:${ip}`, 3, 600], ["contact:global:day", 50, 86_400]);
+  if (hit?.which === "own") return json({ error: `Too many messages — please try again in ${waitText(hit.retryAfterSec)}.` }, 429);
+  if (hit) return json({ error: "The contact form is busy today — please email me directly.", fallback: true }, 429);
 
   // 1) Always save to the admin Inbox first, so no message is ever lost.
   let savedId: string | null = null;

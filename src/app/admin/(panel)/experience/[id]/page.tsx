@@ -5,6 +5,7 @@ import RequestTime from "@/components/admin/RequestTime";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { isUuid } from "@/lib/ids";
+import { requireAdmin } from "@/lib/auth";
 import { deleteJob } from "@/app/admin/actions";
 import JobEditor, { type JobInput } from "@/components/admin/JobEditor";
 import { DeleteButton } from "@/components/admin/fields";
@@ -26,6 +27,7 @@ const blank: JobInput = {
 };
 
 async function EditJob({ params, searchParams }: PageProps<"/admin/experience/[id]">) {
+  await requireAdmin(); // full session check — this data never loads for anyone else
   await connection(); // admin is always live data (request-time)
   const { id } = await params;
   const { saved } = await searchParams;

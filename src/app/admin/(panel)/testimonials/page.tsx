@@ -6,10 +6,12 @@ import TestimonialsPanel from "@/components/admin/testimonials/TestimonialsPanel
 import { getSeo } from "@/lib/seo";
 import { getProfile } from "@/lib/settings";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
 export default async function TestimonialsPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Testimonials" /><NoDb /></>);
 

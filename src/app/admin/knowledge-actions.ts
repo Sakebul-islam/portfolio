@@ -112,6 +112,7 @@ async function guard() {
 }
 
 export async function addWebSource(url: string, label: string): Promise<{ ok?: boolean; error?: string; ai?: boolean }> {
+  await requireAdmin(); // outside the try: a stranger must get the normal 404, never a handled error
   try {
     await guard();
     const list = await readSources();
@@ -129,6 +130,7 @@ export async function addWebSource(url: string, label: string): Promise<{ ok?: b
 }
 
 export async function refreshWebSources(onlyUrl?: string): Promise<{ ok?: boolean; error?: string; updated?: number; failed?: string[] }> {
+  await requireAdmin(); // outside the try: a stranger must get the normal 404, never a handled error
   try {
     await guard();
     const list = await readSources();

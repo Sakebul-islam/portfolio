@@ -4,13 +4,22 @@ import type { Feed } from "./config";
 
 export type FeedItem = { id: string; source: string; title: string; url: string; date: string; summary: string };
 
+/* Feeds come from third parties, so parsing is linear (indexOf-based) and bounded: lazy regexes like
+   /<item[\s>][\s\S]*?<\/item>/ take minutes on a crafted 3 MB feed full of unclosed tags. */
+
+/** A character reference → its character, or "" when it isn't a valid code point (never throws). */
+const codePoint = (n: number) => (Number.isInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : "");
+
 const decode = (s: string) =>
   s
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
-    .replace(/<[^>]+>/g, " ")
+    .split("<![CDATA[")
+    .join("")
+    .split("]]>")
+    .join("")
+    .replace(/<[^<>]*>/g, " ")
     .replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d{1,7});/g, (_, n) => codePoint(Number(n)))
+    .replace(/&#x([0-9a-f]{1,6});/gi, (_, n) => codePoint(parseInt(n, 16)))
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
@@ -19,23 +28,99 @@ const decode = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const tag = (block: string, name: string) => block.match(new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`, "i"))?.[1] ?? "";
+const MAX_BLOCK = 65_536;
+const nameEnds = (c: string | undefined) => c === ">" || c === "/" || c === " " || c === "\t" || c === "\n" || c === "\r";
+
+/** The <item>…</item> (or <entry>) blocks of a feed, each capped at 64 KB. */
+function feedBlocks(xml: string, name: string, max = 60): string[] {
+  const lower = xml.toLowerCase();
+  const close = `</${name}>`;
+  const out: string[] = [];
+  let i = 0;
+  while (out.length < max) {
+    const start = lower.indexOf(`<${name}`, i);
+    if (start < 0) break;
+    if (!nameEnds(lower[start + name.length + 1])) {
+      i = start + name.length + 1; // e.g. <itemize> — not our tag
+      continue;
+    }
+    const end = lower.indexOf(close, start);
+    if (end < 0) break;
+    out.push(xml.slice(start, Math.min(end + close.length, start + MAX_BLOCK)));
+    i = end + close.length;
+  }
+  return out;
+}
+
+/** Text content of the first <name>…</name> in a block ("" if missing). Skips self-closing tags. */
+function tag(block: string, name: string): string {
+  const lower = block.toLowerCase();
+  const n = name.toLowerCase();
+  let i = 0;
+  for (;;) {
+    const s = lower.indexOf(`<${n}`, i);
+    if (s < 0) return "";
+    if (!nameEnds(lower[s + n.length + 1])) {
+      i = s + 1;
+      continue;
+    }
+    const gt = lower.indexOf(">", s);
+    if (gt < 0) return "";
+    if (lower[gt - 1] === "/") {
+      i = gt + 1; // <link href="…"/>
+      continue;
+    }
+    const end = lower.indexOf(`</${n}>`, gt);
+    return end < 0 ? "" : block.slice(gt + 1, end);
+  }
+}
+
+/** href of the first <link …> tag (preferring rel="alternate"), for Atom feeds. */
+function linkHref(block: string): string {
+  const lower = block.toLowerCase();
+  let first = "";
+  let i = 0;
+  for (let n = 0; n < 20; n++) {
+    const s = lower.indexOf("<link", i);
+    if (s < 0) break;
+    const gt = lower.indexOf(">", s);
+    if (gt < 0 || gt - s > 2000) break;
+    const attrs = block.slice(s, gt);
+    const href = attrs.match(/\shref=["']([^"']{1,2000})["']/i)?.[1] ?? "";
+    if (href && /\srel=["']alternate["']/i.test(attrs)) return href;
+    if (href && !first && !/\srel=["'](?!alternate)/i.test(attrs)) first = href;
+    i = gt + 1;
+  }
+  return first;
+}
+
+/**
+ * A normalised https URL that's safe to put inside Markdown "(…)": parsed by the URL parser (spaces etc.
+ * encoded), https only, no credentials, and parentheses percent-encoded. null if it isn't one.
+ */
+export function safeHttpsUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:" || u.username || u.password || u.href.length > 2000) return null;
+    return u.href.replace(/\(/g, "%28").replace(/\)/g, "%29");
+  } catch {
+    return null;
+  }
+}
 
 /** Parses RSS 2.0 and Atom without dependencies. */
 export function parseFeed(xml: string, source: string): Omit<FeedItem, "id">[] {
-  const blocks = xml.match(/<item[\s>][\s\S]*?<\/item>/gi) ?? xml.match(/<entry[\s>][\s\S]*?<\/entry>/gi) ?? [];
+  let blocks = feedBlocks(xml, "item");
+  if (!blocks.length) blocks = feedBlocks(xml, "entry");
   return blocks.slice(0, 40).flatMap((b) => {
     const title = decode(tag(b, "title"));
-    const link =
-      decode(tag(b, "link")) ||
-      b.match(/<link[^>]+rel=["']alternate["'][^>]*href=["']([^"']+)["']/i)?.[1] ||
-      b.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] ||
-      decode(tag(b, "guid"));
+    const link = decode(tag(b, "link")) || linkHref(b) || decode(tag(b, "guid"));
     const rawDate = decode(tag(b, "pubDate") || tag(b, "published") || tag(b, "updated") || tag(b, "dc:date"));
     const time = Date.parse(rawDate);
     const summary = decode(tag(b, "description") || tag(b, "summary") || tag(b, "content")).slice(0, 400);
-    if (!title || !/^https:\/\//.test(link) || Number.isNaN(time)) return [];
-    return [{ source, title: title.slice(0, 200), url: link.trim(), date: new Date(time).toISOString(), summary }];
+    const url = safeHttpsUrl(link);
+    if (!title || !url || Number.isNaN(time)) return [];
+    return [{ source, title: title.slice(0, 200), url, date: new Date(time).toISOString(), summary }];
   });
 }
 

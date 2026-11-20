@@ -141,7 +141,7 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
         <span className="font-medium">{t.name}</span>
         {who && <span className="text-dim">{who}</span>}
         {t.email && (
-          <a href={`mailto:${t.email}`} className="inline-flex items-center gap-1 text-xs text-dim hover:text-paper" title="Private — never shown on the site">
+          <a href={`mailto:${encodeURIComponent(t.email).replace(/%40/g, "@")}`} className="inline-flex items-center gap-1 text-xs text-dim hover:text-paper" title="Private — never shown on the site">
             <Mail className="size-3.5" /> {t.email}
           </a>
         )}

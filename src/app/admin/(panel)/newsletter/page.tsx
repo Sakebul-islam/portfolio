@@ -7,10 +7,12 @@ import SubscriberTable from "@/components/admin/newsletter/SubscriberTable";
 import { canSendMail, mailConfig } from "@/lib/mailer";
 import { autoWindowStart, getNewsletterConfig, getNewsletterHistory, getNewsletterProgress } from "@/lib/features/newsletter";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
 export default async function NewsletterPage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Newsletter" /><NoDb /></>);
 

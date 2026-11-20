@@ -3,12 +3,12 @@ import { eq } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
-import { createSession, destroySession, passwordMatches, requireAdmin } from "@/lib/auth";
+import { createSession, destroySession, endAllSessions, isAdmin, passwordMatches, requireAdmin } from "@/lib/auth";
 import { TAGS } from "@/lib/content";
 import { slugify } from "@/lib/slug";
 import { formId } from "@/lib/ids";
 import { destroyAsset, uploadSignature } from "@/lib/cloudinary";
-import { ValidationError, audit, clientInfo, maxLen, pause, rateLimit, resetLimit, safeUrl, waitText } from "@/lib/security";
+import { ValidationError, audit, checkLimits, clientInfo, maxLen, pause, rateLimit, resetLimit, safeUrl, waitText } from "@/lib/security";
 
 export type FormState = { error?: string; ok?: boolean; locked?: boolean } | undefined;
 
@@ -50,36 +50,42 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   const { ip } = await clientInfo();
   const ipKey = `login:ip:${ip}`;
 
-  const [perIp, global] = await Promise.all([
-    rateLimit(ipKey, LOGIN_PER_IP, LOGIN_WINDOW),
-    rateLimit("login:global", LOGIN_GLOBAL, LOGIN_WINDOW),
-  ]);
-  if (!perIp.ok || !global.ok) {
-    const wait = Math.max(perIp.ok ? 0 : perIp.retryAfterSec, global.ok ? 0 : global.retryAfterSec);
-    await audit("login_locked", false, perIp.ok ? "global limit" : "ip limit");
+  // The visitor's own limit first; only attempts that pass it count toward the site-wide limit — so one
+  // attacker hammering the form can't keep the real admin locked out.
+  const hit = await checkLimits([ipKey, LOGIN_PER_IP, LOGIN_WINDOW], ["login:global", LOGIN_GLOBAL, LOGIN_WINDOW]);
+  if (hit) {
+    // Log a lock once per visitor per window (not every refused try — that would flood the audit log).
+    if ((await rateLimit(`login:locked-logged:${ip}`, 1, LOGIN_WINDOW)).ok) await audit("login_locked", false, hit.which === "own" ? "ip limit" : "global limit");
     await pause(800);
-    return { locked: true, error: `Too many sign-in attempts. For your security, login is locked for ${waitText(wait)}.` };
+    return { locked: true, error: `Too many sign-in attempts. For your security, login is locked for ${waitText(hit.retryAfterSec)}.` };
   }
 
-  // Don't trim: spaces can be part of a password.
-  const password = String(form.get("password") ?? "");
+  // Don't trim: spaces can be part of a password. Non-strings (crafted requests) are just wrong passwords.
+  const raw = form.get("password");
+  const password = typeof raw === "string" ? raw : "";
   if (!(await passwordMatches(password))) {
     await audit("login_fail", false);
     await pause(800); // slow down guessing; same delay for every failure
-    const left = perIp.remaining;
-    return {
-      error: left > 0 ? `Wrong password. ${left} attempt${left === 1 ? "" : "s"} left before a 15-minute lock.` : "Wrong password.",
-    };
+    return { error: "Wrong password." };
   }
 
   await resetLimit(ipKey);
   await audit("login_ok", true);
-  await createSession();
+  try {
+    await createSession();
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
   redirect("/admin");
 }
 
 export async function logout() {
-  await audit("logout", true);
+  // Signing out ends the session everywhere (any copied cookie stops working). Only a real admin session
+  // can do that — strangers calling this action just get redirected, with nothing logged.
+  if (await isAdmin()) {
+    await endAllSessions();
+    await audit("logout", true);
+  }
   await destroySession();
   redirect("/"); // never reveal the login address
 }

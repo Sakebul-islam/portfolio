@@ -1,4 +1,5 @@
 import "server-only";
+import { safeHttpsUrl } from "./feeds";
 
 /**
  * Openly licensed photos for auto-blog posts, found with Openverse (WordPress's open search over
@@ -46,17 +47,24 @@ export async function findWebImages(query: string, limit = 12): Promise<WebImage
   const data = (await res.json()) as { results?: OpenverseResult[] };
   return (data.results ?? [])
     .filter((r) => r.url?.startsWith("https://") && !r.mature && (r.license ?? "") in LICENSE_RANK && (r.width ?? 0) >= 900 && (r.height ?? 0) >= 450)
-    .map((r) => ({
-      url: r.url!,
-      title: clean(r.title) || "Untitled",
-      creator: clean(r.creator) || "Unknown",
-      landing: r.foreign_landing_url?.startsWith("https://") ? r.foreign_landing_url : r.url!,
-      license: r.license!,
-      licenseVersion: r.license_version ?? "",
-      licenseUrl: r.license_url?.startsWith("https://") ? r.license_url : "https://creativecommons.org/licenses/",
-      width: r.width ?? 0,
-      height: r.height ?? 0,
-    }))
+    .flatMap((r) => {
+      const url = safeHttpsUrl(r.url!);
+      if (!url) return [];
+      return [
+        {
+          url,
+          title: clean(r.title) || "Untitled",
+          // A creator "name" like "https://evil.example" would become a clickable link in Markdown.
+          creator: clean(r.creator).replace(/\b(?:https?:\/\/|www\.)/gi, "") || "Unknown",
+          landing: safeHttpsUrl(r.foreign_landing_url ?? "") ?? url,
+          license: r.license!,
+          licenseVersion: (r.license_version ?? "").replace(/[^0-9.]/g, "").slice(0, 8),
+          licenseUrl: safeHttpsUrl(r.license_url ?? "") ?? "https://creativecommons.org/licenses/",
+          width: r.width ?? 0,
+          height: r.height ?? 0,
+        },
+      ];
+    })
     .sort((a, b) => LICENSE_RANK[a.license] - LICENSE_RANK[b.license] || b.width - a.width)
     .slice(0, limit);
 }

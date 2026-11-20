@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { cronKeyValid } from "@/lib/security";
 import { runMaintenance } from "@/lib/maintenance";
 import type { Ping } from "@/lib/features/monitor";
 
@@ -8,10 +8,7 @@ import type { Ping } from "@/lib/features/monitor";
  * Auth: header `x-cron-key` = HMAC-SHA256(ADMIN_SECRET, "maintenance-cron").
  */
 export async function POST(req: Request) {
-  const secret = process.env.ADMIN_SECRET;
-  const given = req.headers.get("x-cron-key") ?? "";
-  const expected = secret ? createHmac("sha256", secret).update("maintenance-cron").digest("hex") : "";
-  if (!expected || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+  if (!cronKeyValid(req, "maintenance-cron")) {
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   }
   let pings: Ping[] = [];

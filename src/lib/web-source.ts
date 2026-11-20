@@ -1,6 +1,6 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 
 /** Sites that block automated reading (or require login) — suggest pasting into Quick add instead. */
 export const BLOCKED_HOSTS: Record<string, string> = {
@@ -20,19 +20,86 @@ export function blockedSite(host: string) {
   return hit ? BLOCKED_HOSTS[hit] : null;
 }
 
-/** True for loopback, private, link-local, CGNAT and other non-public addresses (SSRF guard). */
+/** Every non-public range (RFC 6890 special-purpose + private/loopback/link-local/multicast/test nets). */
+const NON_PUBLIC = (() => {
+  const b = new BlockList();
+  const v4: [string, number][] = [
+    ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12],
+    ["192.0.0.0", 24], ["192.0.2.0", 24], ["192.88.99.0", 24], ["192.168.0.0", 16], ["198.18.0.0", 15],
+    ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 4], ["240.0.0.0", 4],
+  ];
+  const v6: [string, number][] = [
+    ["::", 96], // ::, ::1 and IPv4-compatible ::a.b.c.d
+    ["64:ff9b::", 96], ["64:ff9b:1::", 48], // NAT64 (could reach internal IPv4)
+    ["100::", 64], ["2001::", 23], ["2001:db8::", 32], ["2002::", 16], // discard, IETF/Teredo, docs, 6to4
+    ["fc00::", 7], ["fe80::", 10], ["fec0::", 10], ["ff00::", 8], // unique-local, link-local, site-local, multicast
+  ];
+  for (const [a, p] of v4) b.addSubnet(a, p, "ipv4");
+  for (const [a, p] of v6) b.addSubnet(a, p, "ipv6");
+  return b;
+})();
+
+/** "::ffff:7f00:1" / "::ffff:127.0.0.1" → "127.0.0.1"; anything else → null. */
+function mappedIpv4(ip: string): string | null {
+  const v = ip.toLowerCase();
+  const dotted = v.match(/^(?:0{0,4}:){0,5}:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (dotted) return dotted[1];
+  const hex = v.match(/^(?:0{0,4}:){0,5}:?ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (!hex) return null;
+  const hi = parseInt(hex[1], 16);
+  const lo = parseInt(hex[2], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
+/** True for loopback, private, link-local, CGNAT, NAT64/6to4 and every other non-public address (SSRF guard). */
 function privateIp(ip: string): boolean {
-  if (isIP(ip) === 6) {
-    const v = ip.toLowerCase();
-    if (v === "::1" || v === "::" || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("fe80")) return true;
-    const mapped = v.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    return mapped ? privateIp(mapped[1]) : false;
+  const kind = isIP(ip);
+  if (kind === 6) {
+    const v4 = mappedIpv4(ip);
+    if (v4) return privateIp(v4);
+    return NON_PUBLIC.check(ip, "ipv6");
   }
-  const [a, b] = ip.split(".").map(Number);
-  return (
-    a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 224
-  );
+  if (kind === 4) return NON_PUBLIC.check(ip, "ipv4");
+  return true; // not an IP at all → never connect
+}
+
+/** Only standard HTTPS — no probing other ports. */
+function checkUrl(url: URL) {
+  if (url.protocol !== "https:") throw new SourceError("Only https:// links are supported.");
+  if (url.username || url.password) throw new SourceError("Links with credentials aren't allowed.");
+  if (url.port && url.port !== "443") throw new SourceError("Only standard https links (port 443) are supported.");
+}
+
+/** Resolves the host and refuses non-public addresses. */
+async function assertPublicHost(url: URL) {
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
+  if (!addrs.length) throw new SourceError("Couldn't find that website.");
+  if (addrs.some((a) => privateIp(a.address))) throw new SourceError("That address isn't a public website.");
+}
+
+/** Reads a response body as text, at most `maxBytes`; the request's deadline (signal) also covers this. */
+async function readBody(res: Response, maxBytes: number) {
+  const reader = res.body?.getReader();
+  let out = "";
+  if (!reader) return out;
+  const dec = new TextDecoder();
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      out += dec.decode(value, { stream: true });
+      if (size > maxBytes) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+  } catch {
+    throw new SourceError("The site didn't respond in time.");
+  }
+  return out;
 }
 
 export class SourceError extends Error {}
@@ -42,61 +109,38 @@ export class SourceError extends Error {}
  * Used for RSS/Atom feeds by the auto-blog.
  */
 export async function fetchPublicRaw(raw: string, { accept = "*/*", maxBytes = 3_000_000, timeoutMs = 12_000 } = {}) {
-  const { res, url } = await safeFetch(raw, accept, timeoutMs);
+  const signal = AbortSignal.timeout(timeoutMs); // one deadline for connecting, redirects AND reading the body
+  const { res, url } = await safeFetch(raw, accept, signal, "Mozilla/5.0 (compatible; sakebul.com auto-blog)");
   if (!res.ok) throw new SourceError(`HTTP ${res.status}`);
-  return { url, type: res.headers.get("content-type") ?? "", text: await readCapped(res, maxBytes) };
+  return { url, type: res.headers.get("content-type") ?? "", text: await readBody(res, maxBytes) };
 }
 
-async function readCapped(res: Response, maxBytes: number) {
-  const reader = res.body?.getReader();
-  let out = "";
-  if (!reader) return out;
-  const dec = new TextDecoder();
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    out += dec.decode(value, { stream: true });
-    if (size > maxBytes) {
-      await reader.cancel();
-      break;
-    }
-  }
-  return out;
-}
-
-async function safeFetch(raw: string, accept: string, timeoutMs: number) {
+/** Follows redirects manually so every hop is re-checked (no bouncing to internal addresses or other ports). */
+async function safeFetch(raw: string, accept: string, signal: AbortSignal, userAgent: string, onHop?: (url: URL) => void) {
   let url: URL;
   try {
-    url = new URL(raw.trim());
+    url = new URL(String(raw).trim());
   } catch {
     throw new SourceError("That doesn't look like a valid link.");
   }
-  if (url.username || url.password) throw new SourceError("Links with credentials aren't allowed.");
   let res: Response | null = null;
   for (let hop = 0; hop < 5; hop++) {
-    if (url.protocol !== "https:") throw new SourceError("Only https:// links are supported.");
-    const host = url.hostname.replace(/^\[|\]$/g, "");
-    const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
-    if (!addrs.length) throw new SourceError("Couldn't find that website.");
-    if (addrs.some((a) => privateIp(a.address))) throw new SourceError("That address isn't a public website.");
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    checkUrl(url);
+    onHop?.(url);
+    await assertPublicHost(url);
     try {
-      res = await fetch(url, {
-        signal: ctrl.signal,
-        redirect: "manual",
-        cache: "no-store",
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; sakebul.com auto-blog)", Accept: accept },
-      });
+      res = await fetch(url, { signal, redirect: "manual", cache: "no-store", headers: { "User-Agent": userAgent, Accept: accept } });
     } catch {
       throw new SourceError("The site didn't respond in time.");
-    } finally {
-      clearTimeout(timer);
     }
-    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-      url = new URL(res.headers.get("location")!, url);
+    const location = res.headers.get("location");
+    if (res.status >= 300 && res.status < 400 && location) {
+      await res.body?.cancel().catch(() => {});
+      try {
+        url = new URL(location, url);
+      } catch {
+        throw new SourceError("The site redirected to an invalid link.");
+      }
       continue;
     }
     break;
@@ -105,88 +149,79 @@ async function safeFetch(raw: string, accept: string, timeoutMs: number) {
   return { res, url: url.toString() };
 }
 
-/** Fetches a PUBLIC https page and returns its readable text (title, description, body). */
-export async function fetchPublicText(raw: string) {
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new SourceError("That doesn't look like a valid link.");
-  }
-  if (url.protocol !== "https:") throw new SourceError("Only https:// links are supported.");
-  if (url.username || url.password) throw new SourceError("Links with credentials aren't allowed.");
-  const blocked = blockedSite(url.hostname);
-  if (blocked) throw new SourceError(`${blocked} blocks automated reading — copy your ${blocked} About section into “Quick add” instead.`);
+const NOISE_TAGS = new Set(["script", "style", "noscript", "svg", "template", "iframe"]);
 
-  // Follow redirects manually so every hop is re-checked (no bouncing to internal addresses).
-  let res: Response | null = null;
-  for (let hop = 0; hop < 5; hop++) {
-    if (url.protocol !== "https:") throw new SourceError("Only https:// links are supported.");
-    const blockedHop = blockedSite(url.hostname);
-    if (blockedHop) throw new SourceError(`That link leads to ${blockedHop}, which blocks automated reading.`);
-    const host = url.hostname.replace(/^\[|\]$/g, "");
-    const addrs = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
-    if (!addrs.length) throw new SourceError("Couldn't find that website.");
-    if (addrs.some((a) => privateIp(a.address))) throw new SourceError("That address isn't a public website.");
-
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 12_000);
-    try {
-      res = await fetch(url, {
-        signal: ctrl.signal,
-        redirect: "manual",
-        cache: "no-store",
-        headers: { "User-Agent": "Mozilla/5.0 (portfolio knowledge importer)", Accept: "text/html,text/plain,application/xhtml+xml" },
-      });
-    } catch {
-      throw new SourceError("The site didn't respond in time.");
-    } finally {
-      clearTimeout(timer);
+/**
+ * Removes comments and script/style/svg/… blocks in ONE linear pass (indexOf-based). Regexes like
+ * /<script[\s\S]*?<\/script>/ take minutes on crafted pages full of unclosed tags.
+ */
+function stripNoise(html: string) {
+  const lower = html.toLowerCase();
+  let out = "";
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt < 0) {
+      out += html.slice(i);
+      break;
     }
-    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
-      url = new URL(res.headers.get("location")!, url);
+    out += html.slice(i, lt);
+    if (lower.startsWith("<!--", lt)) {
+      const end = lower.indexOf("-->", lt + 4);
+      out += " ";
+      i = end < 0 ? html.length : end + 3;
       continue;
     }
-    break;
+    const name = /^<([a-z][a-z0-9]{0,15})/.exec(lower.slice(lt, lt + 18))?.[1];
+    if (name && NOISE_TAGS.has(name)) {
+      const close = lower.indexOf(`</${name}`, lt + 1);
+      const gt = close < 0 ? -1 : lower.indexOf(">", close);
+      out += " ";
+      i = gt < 0 ? html.length : gt + 1;
+      continue;
+    }
+    out += "<";
+    i = lt + 1;
   }
-  if (!res) throw new SourceError("Couldn't read that page.");
-  if (res.status >= 300 && res.status < 400) throw new SourceError("Too many redirects.");
+  return out;
+}
+
+/** Fetches a PUBLIC https page and returns its readable text (title, description, body). */
+export async function fetchPublicText(raw: string) {
+  const first = (() => {
+    try {
+      return new URL(String(raw).trim());
+    } catch {
+      throw new SourceError("That doesn't look like a valid link.");
+    }
+  })();
+  checkUrl(first);
+  const blocked = blockedSite(first.hostname);
+  if (blocked) throw new SourceError(`${blocked} blocks automated reading — copy your ${blocked} About section into “Quick add” instead.`);
+
+  const signal = AbortSignal.timeout(15_000); // one deadline for connecting, redirects AND reading the page
+  const { res, url: finalUrl } = await safeFetch(first.href, "text/html,text/plain,application/xhtml+xml", signal, "Mozilla/5.0 (portfolio knowledge importer)", (u) => {
+    const hop = blockedSite(u.hostname);
+    if (hop) throw new SourceError(`That link leads to ${hop}, which blocks automated reading.`);
+  });
   if (!res.ok) throw new SourceError(`The site returned HTTP ${res.status}.`);
-  const finalUrl = url.toString();
   const type = res.headers.get("content-type") ?? "";
   if (!/text\/html|text\/plain|xhtml/.test(type)) throw new SourceError("That link isn't a web page.");
 
-  // Read at most ~2 MB.
-  const reader = res.body?.getReader();
-  let html = "";
-  if (reader) {
-    const dec = new TextDecoder();
-    let size = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      html += dec.decode(value, { stream: true });
-      if (size > 2_000_000) {
-        await reader.cancel();
-        break;
-      }
-    }
-  }
+  const html = await readBody(res, 2_000_000); // at most ~2 MB
+  const head = html.slice(0, 200_000); // title / meta live near the top — never scan megabytes with these regexes
 
-  const pick = (re: RegExp) => html.match(re)?.[1]?.trim() ?? "";
+  const pick = (re: RegExp) => head.match(re)?.[1]?.trim() ?? "";
   const decode = (s: string) =>
     s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
-  const title = decode(pick(/<title[^>]*>([\s\S]*?)<\/title>/i));
+  const title = decode(pick(/<title[^>]*>([^<]*)<\/title>/i));
   const description = decode(
     pick(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) || pick(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i),
   );
   const body = decode(
-    html
-      .replace(/<(script|style|noscript|svg|template|iframe)[\s\S]*?<\/\1>/gi, " ")
-      .replace(/<!--[\s\S]*?-->/g, " ")
-      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)[^>]*>/gi, "\n")
-      .replace(/<[^>]+>/g, " "),
+    stripNoise(html)
+      .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)[^<>]*>/gi, "\n")
+      .replace(/<[^<>]*>/g, " "),
   )
     .replace(/[ \t]+/g, " ")
     .replace(/\n\s*\n+/g, "\n")

@@ -178,7 +178,8 @@ function Report({ data }: { data: AnalyticsReport }) {
               {data.pages.map((r) => (
                 <li key={r.path}>
                   <div className="flex items-center justify-between gap-4 text-sm">
-                    <Link href={r.path} target="_blank" className="min-w-0 hover:text-volt">
+                    {/* Only a plain site path is clickable — "/\\evil.com" or "//evil.com" would open another site. */}
+                    <Link href={/^\/(?![/\\])[^\s\\]*$/.test(r.path) ? r.path : "/"} target="_blank" className="min-w-0 hover:text-volt">
                       <span className="block truncate">{r.title ?? r.path}</span>
                       {r.title && <span className="block truncate font-mono text-[11px] text-dim">{r.path}</span>}
                     </Link>

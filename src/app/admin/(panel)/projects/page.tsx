@@ -4,10 +4,12 @@ import { asc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 
+import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
 
 export default async function ProjectsAdmin() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Projects" /><NoDb /></>);
   const rows = await db.select().from(schema.projects).orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));

@@ -5,6 +5,7 @@ import RequestTime from "@/components/admin/RequestTime";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { isUuid } from "@/lib/ids";
+import { requireAdmin } from "@/lib/auth";
 import { deleteProject } from "@/app/admin/actions";
 import ProjectEditor, { type ProjectInput } from "@/components/admin/ProjectEditor";
 import { DeleteButton } from "@/components/admin/fields";
@@ -28,6 +29,7 @@ const blank: ProjectInput = {
 };
 
 async function EditProject({ params, searchParams }: PageProps<"/admin/projects/[id]">) {
+  await requireAdmin(); // full session check — this data never loads for anyone else
   await connection(); // admin is always live data (request-time)
   const { id } = await params;
   const { saved } = await searchParams;

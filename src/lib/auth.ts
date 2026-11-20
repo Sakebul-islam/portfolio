@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { db, schema } from "@/db";
-import { clearSettingsMemo, encrypt, getSetting } from "./settings";
+import { clearSettingsMemo, encrypt, getSetting, getSettingStrict } from "./settings";
 
 /**
  * Single-admin auth.
@@ -31,8 +31,10 @@ const secret = () => process.env.ADMIN_SECRET ?? "";
 async function adminHash() {
   return (await getSetting(HASH_KEY)) || "";
 }
-async function sessionEpoch() {
-  return (await getSetting(EPOCH_KEY)) || "0";
+/** Current session epoch, read fresh from the database; null if it can't be read (→ nobody is signed in). */
+async function sessionEpoch(): Promise<string | null> {
+  const e = await getSettingStrict(EPOCH_KEY);
+  return e.ok ? e.value || "0" : null;
 }
 
 export async function authConfigured() {
@@ -73,7 +75,11 @@ export const MAX_PASSWORD_BYTES = 72;
 export async function passwordMatches(input: string) {
   if (!input || Buffer.byteLength(input) > MAX_PASSWORD_BYTES * 3) return false;
 
-  const stored = await adminHash();
+  // Fail closed: if the saved password exists but can't be read (database error, or the encryption key
+  // changed), refuse — never fall back to the older .env password.
+  const saved = await getSettingStrict(HASH_KEY);
+  if (!saved.ok) return false;
+  const stored = saved.value;
   if (stored) {
     if (Buffer.byteLength(input) > MAX_PASSWORD_BYTES) return false;
     return bcrypt.compare(input, stored); // constant-time inside bcryptjs
@@ -125,8 +131,10 @@ export async function setAdminPassword(newPassword: string) {
 
 /** Cookie value: v2.<session id>.<issued ms>.<expires ms>.<epoch>.<HMAC> */
 export async function createSession() {
+  const epoch = await sessionEpoch();
+  if (epoch === null) throw new Error("Sign-in is unavailable right now — please try again in a minute.");
   const now = Date.now();
-  const payload = `v2.${randomBytes(12).toString("base64url")}.${now}.${now + MAX_AGE * 1000}.${await sessionEpoch()}`;
+  const payload = `v2.${randomBytes(12).toString("base64url")}.${now}.${now + MAX_AGE * 1000}.${epoch}`;
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -141,6 +149,15 @@ export async function destroySession() {
   (await cookies()).set(COOKIE, "", { path: COOKIE_PATH, maxAge: 0, httpOnly: true, sameSite: "strict" });
 }
 
+/**
+ * Sign out everywhere: a new session epoch makes every existing admin cookie invalid at once, so a copied
+ * or stolen cookie stops working the moment the admin signs out (not 12 hours later).
+ */
+export async function endAllSessions() {
+  await putSetting(EPOCH_KEY, randomBytes(9).toString("base64url"));
+  clearSettingsMemo();
+}
+
 export async function isAdmin() {
   if (!(await authConfigured())) return false;
   const raw = (await cookies()).get(COOKIE)?.value;
@@ -151,12 +168,11 @@ export async function isAdmin() {
   const sig = raw.slice(i + 1);
   if (!safeEqual(sig, sign(payload))) return false;
   const [version, , issued, expires, epoch] = payload.split(".");
+  if (version !== "v2") return false; // older cookie formats are no longer accepted
   const now = Date.now();
-  if (!(Number(issued) <= now + 60_000 && Number(expires) > now)) return false;
+  if (!(Number(issued) <= now + 60_000 && Number(expires) > now && Number(expires) - Number(issued) <= MAX_AGE * 1000 + 60_000)) return false;
   const current = await sessionEpoch();
-  if (version === "v2") return epoch === current;
-  // Sessions from before this upgrade stay valid until the password is first changed.
-  return version === "v1" && current === "0";
+  return current !== null && safeEqual(epoch ?? "", current); // signed out everywhere / password changed → invalid
 }
 
 /**

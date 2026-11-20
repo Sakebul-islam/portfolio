@@ -48,7 +48,9 @@ button:focus-visible,a:focus-visible{outline:2px solid #d4ff3f;outline-offset:3p
 export async function GET(req: Request) {
   const url = new URL(req.url);
   const token = url.searchParams.get("token");
-  const row = await findByToken(token).catch(() => null);
+  // Same per-visitor limit as the POST — no guessing tokens at speed.
+  const limited = !(await rateLimit(`newsletter-unsub-view:${ipFromRequest(req)}`, 60, 600)).ok;
+  const row = limited ? null : await findByToken(token).catch(() => null);
   if (!row) {
     return page(
       "Link not valid",

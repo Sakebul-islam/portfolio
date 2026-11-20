@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { db } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import SecurityPanel from "@/components/admin/SecurityPanel";
-import { passwordInfo } from "@/lib/auth";
+import { passwordInfo, requireAdmin } from "@/lib/auth";
 
 /**
  * Password change. Deliberately NOT linked from anywhere (nav, settings, sitemap) —
@@ -15,6 +15,7 @@ export const metadata: Metadata = { title: "Security", robots: { index: false, f
 export const instant = false;
 
 export default async function AdminSecurePage() {
+  await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection();
   if (!db) return (<><PageHead title="Security" /><NoDb /></>);
   const info = await passwordInfo();
