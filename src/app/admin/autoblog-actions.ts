@@ -4,7 +4,21 @@ import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { audit, clientInfo, rateLimit, waitText } from "@/lib/security";
-import { DEFAULT_CONFIG, TIMEZONES, getConfig, getCovers, saveConfig, saveCovers, toMinutes, type AutoblogConfig, type Cover } from "@/lib/autoblog/config";
+import {
+  DEFAULT_CONFIG,
+  FEEDS_VERSION,
+  TIMEZONES,
+  getConfig,
+  getCovers,
+  saveConfig,
+  saveCovers,
+  toMinutes,
+  type AutoblogConfig,
+  type Cover,
+} from "@/lib/autoblog/config";
+
+/** Sources are fetched in parallel with a short timeout each, so a few hundred stay fast. */
+const MAX_FEEDS = 300;
 import { testFeed } from "@/lib/autoblog/feeds";
 import { advanceRun, createManualRun } from "@/lib/autoblog/pipeline";
 
@@ -30,12 +44,18 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
   if (!TIMEZONES.includes(c.timezone)) return { error: "Unknown time zone." };
   const days = [...new Set(c.days.map(Number))].filter((d) => d >= 0 && d <= 6).sort();
   if (!days.length) return { error: "Pick at least one posting day." };
+  const seen = new Set<string>();
   const feeds = c.feeds
-    .map((f) => ({ label: String(f.label ?? "").trim().slice(0, 60), url: String(f.url ?? "").trim(), enabled: Boolean(f.enabled) }))
-    .filter((f) => f.url);
+    .map((f) => ({
+      label: String(f.label ?? "").trim().slice(0, 60),
+      url: String(f.url ?? "").trim(),
+      enabled: Boolean(f.enabled),
+      ...(f.group ? { group: String(f.group).trim().slice(0, 40) } : {}),
+    }))
+    .filter((f) => f.url && !seen.has(f.url) && seen.add(f.url));
   if (feeds.some((f) => !https(f.url))) return { error: "Every source must be an https:// feed URL." };
   if (!feeds.some((f) => f.enabled)) return { error: "Enable at least one source." };
-  if (feeds.length > 40) return { error: "Up to 40 sources." };
+  if (feeds.length > MAX_FEEDS) return { error: `Up to ${MAX_FEEDS} sources.` };
 
   const cfg: AutoblogConfig = {
     enabled: Boolean(c.enabled),
@@ -49,9 +69,10 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
     tone: (["friendly", "professional", "technical"] as const).includes(c.tone) ? c.tone : "friendly",
     length: (["short", "medium", "long"] as const).includes(c.length) ? c.length : "medium",
     freshHours: Math.min(168, Math.max(6, Math.round(Number(c.freshHours) || 48))),
-    coverMode: c.coverMode === "ai" ? "ai" : "library",
+    coverMode: c.coverMode === "ai" || c.coverMode === "library" ? c.coverMode : "web",
     notifyEmail: Boolean(c.notifyEmail),
     feeds: feeds.map((f) => ({ ...f, label: f.label || new URL(f.url).hostname.replace(/^www\./, "") })),
+    feedsVersion: FEEDS_VERSION,
   };
   // Remember when the schedule itself changed: if today's run already failed, a new time gives today another try.
   const prev = await getConfig();

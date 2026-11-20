@@ -368,14 +368,52 @@ function Check2({ ok, label, detail, soft }: { ok: boolean; label: string; detai
   );
 }
 
+const SOURCES_PER_PAGE = 12;
+const OWN_GROUP = "Your sources";
+const groupOf = (f: Feed) => f.group || OWN_GROUP;
+
+/** Page buttons: 1 … 4 5 6 … 11 */
+function pageList(cur: number, total: number): (number | "…")[] {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const set = new Set([1, total, cur - 1, cur, cur + 1].filter((p) => p >= 1 && p <= total));
+  const out: (number | "…")[] = [];
+  [...set].sort((a, b) => a - b).forEach((p, i, arr) => {
+    if (i && p - arr[i - 1] > 1) out.push("…");
+    out.push(p);
+  });
+  return out;
+}
+
 function Sources({ feeds, onChange }: { feeds: Feed[]; onChange: (f: Feed[]) => void }) {
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState("");
   const [busy, start] = useTransition();
-  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState("all");
+  const [page, setPage] = useState(1);
   const enabled = feeds.filter((f) => f.enabled).length;
 
-  const update = (i: number, patch: Partial<Feed>) => onChange(feeds.map((f, n) => (n === i ? { ...f, ...patch } : f)));
+
+  const groups = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const f of feeds) counts.set(groupOf(f), (counts.get(groupOf(f)) ?? 0) + 1);
+    return [...counts.entries()];
+  }, [feeds]);
+  const shown = useMemo(() => {
+    const s = query.trim().toLowerCase();
+    return feeds.filter((f) => (group === "all" || groupOf(f) === group) && (!s || f.label.toLowerCase().includes(s) || f.url.toLowerCase().includes(s)));
+  }, [feeds, query, group]);
+  const pages = Math.max(1, Math.ceil(shown.length / SOURCES_PER_PAGE));
+  const cur = Math.min(page, pages);
+  const visible = shown.slice((cur - 1) * SOURCES_PER_PAGE, cur * SOURCES_PER_PAGE);
+  const shownOn = shown.filter((f) => f.enabled).length;
+
+  const update = (u: string, patch: Partial<Feed>) => onChange(feeds.map((f) => (f.url === u ? { ...f, ...patch } : f)));
+  /** Turns every source in the current search / group on or off. */
+  const setShown = (on: boolean) => {
+    const inView = new Set(shown.map((f) => f.url));
+    onChange(feeds.map((f) => (inView.has(f.url) ? { ...f, enabled: on } : f)));
+  };
 
   function add() {
     const u = url.trim();
@@ -384,9 +422,12 @@ function Sources({ feeds, onChange }: { feeds: Feed[]; onChange: (f: Feed[]) => 
     start(async () => {
       const r = await testSource(u);
       if (r.error) return void toast.error(r.error);
-      onChange([...feeds, { url: u, label: label.trim() || new URL(u).hostname.replace(/^www\./, ""), enabled: true }]);
+      onChange([...feeds, { url: u, label: label.trim() || new URL(u).hostname.replace(/^www\./, ""), enabled: true, group: OWN_GROUP }]);
       setUrl("");
       setLabel("");
+      setQuery("");
+      setGroup(OWN_GROUP);
+      setPage(Number.MAX_SAFE_INTEGER); // jump to the last page, where the new source is
       toast.success(`Added — ${r.count} articles found. Remember to save.`);
     });
   }
@@ -409,43 +450,126 @@ function Sources({ feeds, onChange }: { feeds: Feed[]; onChange: (f: Feed[]) => 
           {enabled}/{feeds.length} on
         </span>
       </div>
-      <p className="mt-1 text-sm text-dim">RSS / Atom feeds the site reads each morning. Official blogs give the most reliable facts.</p>
+      <p className="mt-1 text-sm text-dim">
+        RSS / Atom feeds read on every run — official blogs, browsers, tools, AI labs, newsletters and community. Each run shortlists the most relevant fresh
+        stories, at most 3 per source, so a busy feed can&apos;t crowd out the rest.
+      </p>
 
-      <ul className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line">
-        {(open ? feeds : feeds.slice(0, 6)).map((f, i) => (
-          <li key={f.url} className="flex items-center gap-3 bg-ink/40 px-3 py-2.5">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={f.enabled}
-              aria-label={`Use ${f.label}`}
-              onClick={() => update(i, { enabled: !f.enabled })}
-              className={`relative h-5 w-9 shrink-0 rounded-full border transition ${f.enabled ? "border-volt bg-volt" : "border-line bg-ink-3"}`}
-            >
-              <span className={`absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform ${f.enabled ? "translate-x-4 bg-ink" : "bg-paper"}`} />
-            </button>
-            <div className="min-w-0 flex-1">
-              <input
-                value={f.label}
-                onChange={(e) => update(i, { label: e.target.value })}
-                className={`w-full bg-transparent text-sm outline-none ${f.enabled ? "" : "text-dim"}`}
-                aria-label="Source name"
-              />
-              <p className="truncate font-mono text-[11px] text-dim">{f.url}</p>
-            </div>
-            <button type="button" onClick={() => test(f.url)} disabled={busy} className="rounded-md px-2 py-1 text-xs text-dim hover:bg-ink-3 hover:text-paper">
-              Test
-            </button>
-            <button type="button" aria-label={`Remove ${f.label}`} onClick={() => onChange(feeds.filter((_, n) => n !== i))} className="rounded-md p-1.5 text-dim hover:bg-ink-3 hover:text-red-300">
-              <Trash2 className="size-3.5" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {feeds.length > 6 && (
-        <button type="button" onClick={() => setOpen((v) => !v)} className="mt-2 inline-flex items-center gap-1 text-xs text-dim hover:text-paper">
-          {open ? "Show fewer" : `Show all ${feeds.length}`} <ChevronDown className={`size-3.5 transition ${open ? "rotate-180" : ""}`} />
+      {/* Search + group filter + bulk on/off for what's shown */}
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <label className="relative min-w-48 flex-1">
+          <span className="sr-only">Search sources</span>
+          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-dim" />
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search by name or URL"
+            className={`${inputCls} h-9 pl-8`}
+          />
+        </label>
+        <label className="sr-only" htmlFor="source-group">
+          Group
+        </label>
+        <select
+          id="source-group"
+          value={group}
+          onChange={(e) => {
+            setGroup(e.target.value);
+            setPage(1);
+          }}
+          className={`${inputCls} h-9 w-auto py-0`}
+        >
+          <option value="all">All groups ({feeds.length})</option>
+          {groups.map(([g, n]) => (
+            <option key={g} value={g}>
+              {g} ({n})
+            </option>
+          ))}
+        </select>
+        <button type="button" onClick={() => setShown(true)} disabled={!shown.length || shownOn === shown.length} className="h-9 rounded-lg border border-line px-3 text-xs text-dim hover:text-paper disabled:opacity-40">
+          All on
         </button>
+        <button type="button" onClick={() => setShown(false)} disabled={!shownOn} className="h-9 rounded-lg border border-line px-3 text-xs text-dim hover:text-paper disabled:opacity-40">
+          All off
+        </button>
+      </div>
+
+      {visible.length ? (
+        <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line">
+          {visible.map((f) => (
+            <li key={f.url} className="flex items-center gap-3 bg-ink/40 px-3 py-2.5">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={f.enabled}
+                aria-label={`Use ${f.label}`}
+                onClick={() => update(f.url, { enabled: !f.enabled })}
+                className={`relative h-5 w-9 shrink-0 rounded-full border transition ${f.enabled ? "border-volt bg-volt" : "border-line bg-ink-3"}`}
+              >
+                <span className={`absolute top-0.5 left-0.5 size-3.5 rounded-full transition-transform ${f.enabled ? "translate-x-4 bg-ink" : "bg-paper"}`} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <input
+                  value={f.label}
+                  onChange={(e) => update(f.url, { label: e.target.value })}
+                  className={`w-full bg-transparent text-sm outline-none ${f.enabled ? "" : "text-dim"}`}
+                  aria-label="Source name"
+                />
+                <p className="truncate font-mono text-[11px] text-dim">
+                  <span className="text-dim/80">{groupOf(f)}</span> · {f.url}
+                </p>
+              </div>
+              <button type="button" onClick={() => test(f.url)} disabled={busy} className="rounded-md px-2 py-1 text-xs text-dim hover:bg-ink-3 hover:text-paper">
+                Test
+              </button>
+              <button type="button" aria-label={`Remove ${f.label}`} onClick={() => onChange(feeds.filter((x) => x.url !== f.url))} className="rounded-md p-1.5 text-dim hover:bg-ink-3 hover:text-red-300">
+                <Trash2 className="size-3.5" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 rounded-xl border border-dashed border-line p-6 text-center text-sm text-dim">No sources match.</p>
+      )}
+
+      {/* Pagination */}
+      {shown.length > 0 && (
+        <nav aria-label="Sources pages" className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-dim">
+          <span>
+            {(cur - 1) * SOURCES_PER_PAGE + 1}–{Math.min(cur * SOURCES_PER_PAGE, shown.length)} of {shown.length}
+            {shown.length !== feeds.length && ` (filtered from ${feeds.length})`} · {shownOn} on
+          </span>
+          {pages > 1 && (
+            <span className="flex items-center gap-1">
+              <button type="button" onClick={() => setPage(cur - 1)} disabled={cur === 1} aria-label="Previous page" className="grid size-8 place-items-center rounded-md border border-line hover:text-paper disabled:opacity-40">
+                <ChevronDown className="size-3.5 rotate-90" />
+              </button>
+              {pageList(cur, pages).map((p, i) =>
+                p === "…" ? (
+                  <span key={`gap-${i}`} className="px-1">
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPage(p)}
+                    aria-current={p === cur ? "page" : undefined}
+                    className={`h-8 min-w-8 rounded-md border px-2 font-mono ${p === cur ? "border-volt/60 bg-volt/10 text-volt" : "border-line hover:text-paper"}`}
+                  >
+                    {p}
+                  </button>
+                ),
+              )}
+              <button type="button" onClick={() => setPage(cur + 1)} disabled={cur === pages} aria-label="Next page" className="grid size-8 place-items-center rounded-md border border-line hover:text-paper disabled:opacity-40">
+                <ChevronDown className="size-3.5 -rotate-90" />
+              </button>
+            </span>
+          )}
+        </nav>
       )}
 
       <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_180px_auto]">
@@ -496,19 +620,21 @@ function Covers({ covers, mode, onMode }: { covers: Cover[]; mode: AutoblogConfi
     <section className={card}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className={h2}>
-          <ImagePlus className="size-4 text-volt" /> Cover photos
+          <ImagePlus className="size-4 text-volt" /> Post images
         </h2>
         <span className="font-mono text-xs text-dim">{covers.length} in library</span>
       </div>
       <p className="mt-1 text-sm text-dim">
-        Real photos the AI chooses from (by their description). Each post gets its own copy, and recently used photos are skipped.
+        How each post gets its images. Every image is copied into your Cloudinary — posts never link to other sites&apos; images — and recently used photos are
+        skipped.
       </p>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+      <div className="mt-4 grid gap-2 sm:grid-cols-3">
         {(
           [
-            ["library", "Photo library", "Real photos below (works with the free Gemini key)."],
-            ["ai", "Generate with Gemini", "Needs billing on your Gemini key; falls back to the library."],
+            ["web", "Public photo for each post", "An openly licensed photo found for the post (CC / public domain, via Openverse) as the cover, plus one inside the article — credited. Falls back to the library."],
+            ["ai", "Generate with Gemini", "Needs billing on your Gemini key; falls back to a public photo, then the library."],
+            ["library", "Photo library", "One of your photos below (works with the free Gemini key)."],
           ] as const
         ).map(([id, title, desc]) => (
           <button
@@ -625,7 +751,7 @@ function RunNow({ onDone }: { onDone: () => void }) {
       let cur = r.run;
       // One stage per call; a failed stage is retried automatically (max 3 attempts, then "failed").
       // If Gemini is busy, the run waits and retries by itself in the background — stop here and say when.
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 24; i++) {
         const s = await stepRun(cur.id);
         if (s.error) throw new Error(s.error);
         if (s.run) setRun((cur = s.run));

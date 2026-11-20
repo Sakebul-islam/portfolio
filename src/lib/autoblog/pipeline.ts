@@ -12,7 +12,8 @@ import { getSetting, getSettings } from "@/lib/settings";
 import { slugify } from "@/lib/slug";
 import { fetchPublicText } from "@/lib/web-source";
 import { getConfig, getCovers, nextSchedule, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
-import { collectItems, type FeedItem } from "./feeds";
+import { finalizeItems, pickPool, readFeeds, type FeedItem, type RawItem } from "./feeds";
+import { creditLine, findWebImages, licenseLabel, type WebImage } from "./images";
 
 /**
  * Daily auto-blog, driven by a cron "tick" every few minutes:
@@ -47,8 +48,16 @@ type Research = {
   items?: FeedItem[];
   feedErrors?: string[];
   cover?: string;
-  /** Source URLs rejected because the written post turned out to duplicate an existing one. */
+  /** Source URLs rejected because the written post turned out to duplicate an existing one, or couldn't be read. */
   rejected?: string[];
+  /** How many times this run switched stories because no source article could be read. */
+  unreadableSwaps?: number;
+  /** Photo search phrase Gemini suggested for this post (used to find its images). */
+  imageQuery?: string;
+  /** Original URLs of extra photos used inside the post (so later posts don't repeat them). */
+  photos?: string[];
+  /** Stories read so far while the research stage works through the sources in batches. */
+  gather?: { next: number; items: RawItem[]; errors: string[] };
   /** Waiting out a busy AI: how many waits so far for the current stage, and when to try again. */
   aiWaits?: number;
   retryAt?: string;
@@ -284,13 +293,15 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
 
     const attempts = run.attempts + 1;
     const failed = attempts >= MAX_ATTEMPTS;
-    await addLog(id, `✗ ${stage} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${msg}`);
+    // Out of attempts: drop the "will retry" from the message (it's also what the email says).
+    const shown = failed ? msg.replace(/ — will retry\.?$/, ".") : msg;
+    await addLog(id, `✗ ${stage} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${shown}`);
     await db
       .update(schema.autoblogRuns)
-      .set({ attempts, error: msg, stage: failed ? "failed" : stage, lockedUntil: null, updatedAt: new Date() })
+      .set({ attempts, error: shown, stage: failed ? "failed" : stage, lockedUntil: null, updatedAt: new Date() })
       .where(eq(schema.autoblogRuns.id, id));
-    if (failed) await notify("failed", { topic: run.topic, error: msg }).catch(() => {});
-    return { id, stage: failed ? "failed" : stage, more: false, message: msg };
+    if (failed) await notify("failed", { topic: run.topic, error: shown }).catch(() => {});
+    return { id, stage: failed ? "failed" : stage, more: false, message: shown };
   }
 }
 
@@ -366,10 +377,32 @@ async function geminiDuplicateCheck(topic: string, existing: Existing[]) {
 
 /* ───────── stage 1: research ───────── */
 
+/** Sources read per call. With 100+ sources the research stage repeats (same stage) until all are read,
+ *  so every request stays short. */
+const FEEDS_PER_STEP = 24;
+
 async function stageResearch(id: string, cfg: AutoblogConfig, research: Research): Promise<Stage> {
-  const { items, errors } = await collectItems(cfg.feeds);
-  await addLog(id, `Read ${cfg.feeds.filter((f) => f.enabled).length} sources → ${items.length} articles${errors.length ? ` (${errors.length} sources failed)` : ""}.`);
-  if (!items.length) throw new Error("No articles could be read from the sources.");
+  const feeds = cfg.feeds.filter((f) => f.enabled);
+  const g = research.gather ?? { next: 0, items: [], errors: [] };
+  if (g.next < feeds.length) {
+    const batch = feeds.slice(g.next, g.next + FEEDS_PER_STEP);
+    const { items: read, errors: failed } = await readFeeds(batch);
+    const weekAgo = Date.now() - 7 * 86_400_000; // older stories are never used
+    g.items.push(...read.filter((i) => Date.parse(i.date) > weekAgo).map((i) => ({ ...i, summary: i.summary.slice(0, 240) })));
+    g.errors.push(...failed);
+    g.next += batch.length;
+    research.gather = g;
+    await saveResearch(id, research);
+    if (g.next < feeds.length) return "research"; // more sources to read — the next call continues
+  }
+  const items = finalizeItems(g.items);
+  const errors = g.errors;
+  await addLog(id, `Read ${feeds.length} sources → ${items.length} articles from the last 7 days${errors.length ? ` (${errors.length} sources failed)` : ""}.`);
+  if (!items.length) {
+    delete research.gather; // read them again on the retry
+    await saveResearch(id, research);
+    throw new Error("No articles could be read from the sources.");
+  }
 
   // Never reuse a source article or repeat a subject the blog already covers.
   const { posts: existing, urls: citedUrls } = await existingCoverage();
@@ -379,7 +412,9 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
     ...(research.rejected ?? []),
     ...recentRuns.flatMap((r) => {
       try {
-        return (JSON.parse(r.research || "{}") as Research).items?.map((i) => normUrl(i.url)) ?? [];
+        // Sources used by recent runs, plus ones they rejected (duplicates, or pages that couldn't be read).
+        const old = JSON.parse(r.research || "{}") as Research;
+        return [...(old.items?.map((i) => normUrl(i.url)) ?? []), ...(old.rejected ?? [])];
       } catch {
         return [];
       }
@@ -390,8 +425,13 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
   let pool = fresh(cfg.freshHours);
   if (pool.length < 3) pool = fresh(24 * 7);
   if (!pool.length) throw new Error("Nothing new in the last 7 days that the blog hasn't covered already.");
-  pool = pool.slice(0, 70);
-  await addLog(id, `${pool.length} fresh articles left after removing anything already covered (checked ${existing.length} existing posts).`);
+  const freshCount = pool.length;
+  // Shortlist: most relevant to the blog focus first, max 3 stories per source.
+  pool = pickPool(pool, cfg.focus);
+  await addLog(
+    id,
+    `${freshCount} fresh articles after removing anything already covered (checked ${existing.length} existing posts) — shortlisted the ${pool.length} most relevant from ${new Set(pool.map((p) => p.source)).size} sources.`,
+  );
 
   const rejectedTopics: string[] = [];
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -441,11 +481,13 @@ If nothing new fits the focus, return {"skip": true, "reason": "…"}.`,
       continue;
     }
 
+    const { gather: _read, ...rest } = research; // the gathered stories aren't needed any more (keeps the row small)
+    void _read;
     const next: Research = {
-      ...research,
+      ...rest,
       pick: { topic: out.topic.slice(0, 200), angle: (out.angle ?? "").slice(0, 400), keyword: (out.keyword ?? "").slice(0, 100), tags: (out.tags ?? []).map(String).slice(0, 4) },
       items: chosen,
-      feedErrors: errors,
+      feedErrors: errors.slice(0, 40),
     };
     await saveResearch(id, next, { topic: next.pick!.topic });
     await addLog(id, `Picked a new topic: “${next.pick!.topic}” from ${chosen.map((c) => c.source).join(", ")} (checked against ${existing.length} existing posts).`);
@@ -474,6 +516,18 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
   const readable = pages.filter((p) => p.text.length > 200).length;
   await addLog(id, `Read ${readable}/${pages.length} source articles in full.`);
 
+  // None of the articles could be read (the site blocks automated readers) — a one-line feed summary
+  // isn't enough for a full, fact-only article, so pick another story instead (up to 3 times a run).
+  if (!readable && (research.unreadableSwaps ?? 0) < 3) {
+    research.rejected = [...(research.rejected ?? []), ...items.map((i) => normUrl(i.url))];
+    research.unreadableSwaps = (research.unreadableSwaps ?? 0) + 1;
+    research.pick = undefined;
+    research.items = undefined;
+    await saveResearch(id, research);
+    await addLog(id, `↺ Couldn't read “${items[0].title}” (${items[0].source} blocks automated reading) — picking another story.`);
+    return "research";
+  }
+
   const { text } = await generateGemini({
     apiKey: await geminiKey(),
     contents: pages.map((p, n) => `SOURCE ${n + 1}: ${p.title}\nPublisher: ${p.source}\nPublished: ${p.date.slice(0, 10)}\nURL: ${p.url}\n\n${p.text}`).join("\n\n---\n\n"),
@@ -499,12 +553,12 @@ SEO & structure:
 - Hook paragraph first (no clichés like "In today's fast-paced world"), then ## sections such as "What happened", "What's new", "Why it matters for frontend developers", "What I'd do now" (actionable checklist) and a short "Bottom line". Use the keyword naturally in the first paragraph and in at least one ## heading.
 - Do NOT add a title heading or a Sources section — they are added automatically.
 
-Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body)}`,
+Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body), "imageQuery": string (2-4 plain words for a free stock-photo search that fits the article: real objects or scenes such as "developer laptop code" or "server room" — no brand or product names)}`,
     },
     firstTokenMs: 12_000,
     totalMs: 90_000,
   });
-  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string }>(text);
+  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string; imageQuery?: string }>(text);
   const title = String(out.title ?? "").trim().slice(0, 120);
   const body = String(out.content ?? "").trim();
   const words = body.split(/\s+/).length;
@@ -540,6 +594,8 @@ Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "
     .values({ slug, title, excerpt: String(out.excerpt ?? "").trim().slice(0, 300), content, tags, published: false, publishedAt: publishAt })
     .returning({ id: schema.posts.id });
   await db!.update(schema.autoblogRuns).set({ postId: post.id }).where(eq(schema.autoblogRuns.id, id));
+  research.imageQuery = String(out.imageQuery ?? "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
+  await saveResearch(id, research);
   await addLog(id, `Wrote “${title}” (${body.split(/\s+/).length} words) — saved as a hidden draft until publish time.`);
   return "cover";
 }
@@ -553,70 +609,151 @@ async function stageCover(id: string, cfg: AutoblogConfig, research: Research, p
   const [post] = await db!.select().from(schema.posts).where(eq(schema.posts.id, pid));
   if (!post) throw new Error("The draft post was deleted.");
 
-  let url: string | null = null;
-  let credit: Cover | null = null;
+  // Cover / photo URLs used by recent runs — not reused.
+  const recent = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(30);
+  const used = new Set(
+    recent.flatMap((r) => {
+      try {
+        const old = JSON.parse(r.research || "{}") as Research;
+        return [old.cover, ...(old.photos ?? [])].filter(Boolean) as string[];
+      } catch {
+        return [];
+      }
+    }),
+  );
 
-  if (cfg.coverMode === "ai") {
+  // Try in order (every image ends up in Cloudinary; the post only uses the Cloudinary copy).
+  const order: ("ai" | "web" | "library")[] = cfg.coverMode === "ai" ? ["ai", "web", "library"] : cfg.coverMode === "web" ? ["web", "library"] : ["library"];
+  let cover: { url: string; credit: string; inline?: string } | null = null;
+  for (const how of order) {
     try {
-      url = await generateCover(post.title, post.excerpt, post.slug);
-      await addLog(id, "Generated a cover image with Gemini.");
+      if (how === "ai") {
+        cover = { url: await generateCover(post.title, post.excerpt, post.slug), credit: "" };
+        await addLog(id, "Generated a cover image with Gemini — saved to Cloudinary.");
+      } else if (how === "web") cover = await webPhotos(id, post, research, used);
+      else cover = await libraryCover(id, post, research, used);
+      if (cover) break;
     } catch (err) {
-      await addLog(id, `AI image unavailable (${aiErrorMessage(err)}) — using the cover library.`);
+      const why = how === "ai" ? aiErrorMessage(err) : (err as Error).message;
+      await addLog(id, `${how === "ai" ? "Gemini image" : how === "web" ? "Public photo" : "Library photo"} unavailable (${why}) — trying the next option.`);
     }
   }
-
-  if (!url) {
-    const covers = await getCovers();
-    if (!covers.length) {
-      await addLog(id, "No cover: the cover library is empty (add photos in Admin → Auto-blog).");
-      return "ready";
-    }
-    // Avoid covers used by the last 10 runs.
-    const recent = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(11);
-    const used = new Set(recent.map((r) => { try { return (JSON.parse(r.research || "{}") as Research).cover; } catch { return undefined; } }).filter(Boolean));
-    const options = covers.map((c, i) => ({ ...c, i })).filter((c) => !used.has(c.url));
-    const pool = options.length ? options : covers.map((c, i) => ({ ...c, i }));
-
-    let choice = pool[Math.floor(Math.random() * pool.length)];
-    try {
-      const { text } = await generateGemini({
-        apiKey: await geminiKey(),
-        contents: `ARTICLE: ${post.title}\n${post.excerpt}\n\nPHOTOS:\n${pool.map((c) => `${c.i}: ${c.desc}`).join("\n")}`,
-        config: { temperature: 0.2, maxOutputTokens: 50, responseMimeType: "application/json", systemInstruction: 'Pick the photo that best fits the article as a blog cover. Return ONLY JSON: {"index": number}' },
-        firstTokenMs: 8_000,
-        totalMs: 15_000,
-      });
-      const idx = parseJson<{ index?: number }>(text).index;
-      choice = pool.find((c) => c.i === idx) ?? choice;
-    } catch {
-      /* keep the random pick */
-    }
-    // Copy into the post's own asset, so deleting/replacing this post never removes a library photo.
-    url = await uploadRemote(choice.url, "blog", post.slug);
-    credit = choice;
-    research.cover = choice.url;
-    await saveResearch(id, research);
-    await addLog(id, `Cover: “${choice.desc}”.`);
+  if (!cover) {
+    await addLog(id, "No image could be added — publishing without a cover.");
+    return "ready";
   }
 
-  const creditLine = credit?.credit ? `\n\n---\n\n*Cover photo by [${credit.credit}](${credit.creditUrl || credit.url}).*` : "";
-  await db!.update(schema.posts).set({ coverUrl: url, content: post.content + creditLine, updatedAt: new Date() }).where(eq(schema.posts.id, pid));
+  let content = post.content;
+  if (cover.inline) {
+    // A photo inside the article, before the second section (after the intro and first section).
+    const headings = [...content.matchAll(/^## /gm)].map((m) => m.index ?? 0);
+    const at = headings[1] ?? headings[0] ?? -1;
+    content = at > 0 ? `${content.slice(0, at)}${cover.inline}\n\n${content.slice(at)}` : `${content}\n\n${cover.inline}`;
+  }
+  if (cover.credit) content += `\n\n---\n\n${cover.credit}`;
+  await db!.update(schema.posts).set({ coverUrl: cover.url, content, updatedAt: new Date() }).where(eq(schema.posts.id, pid));
   return "ready";
 }
 
-/** Gemini image generation — needs a billing-enabled key; otherwise the library is used. */
+type PostRow = typeof schema.posts.$inferSelect;
+
+/** Asks Gemini which of the listed photos fit the article best (indexes); null if it can't say. */
+async function choosePhotos(post: PostRow, list: string[], want: number): Promise<number[] | null> {
+  try {
+    const { text } = await generateGemini({
+      apiKey: await geminiKey(),
+      contents: `ARTICLE: ${post.title}\n${post.excerpt}\n\nPHOTOS:\n${list.map((d, i) => `${i}: ${d}`).join("\n")}`,
+      config: {
+        temperature: 0.2,
+        maxOutputTokens: 60,
+        responseMimeType: "application/json",
+        systemInstruction: `Pick the ${want === 1 ? "photo" : `${want} different photos`} that best fit this developer-blog article (first = cover). Prefer real, relevant scenes; skip anything unrelated, low-quality, or showing a person's face up close. Return ONLY JSON: {"indexes": number[]}`,
+      },
+      firstTokenMs: 8_000,
+      totalMs: 15_000,
+    });
+    const idx = (parseJson<{ indexes?: number[] }>(text).indexes ?? []).filter((n) => Number.isInteger(n) && n >= 0 && n < list.length);
+    return idx.length ? [...new Set(idx)].slice(0, want) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Openly licensed photos for this post (Openverse): a cover plus one photo inside the article,
+ * both copied into Cloudinary, with credits for the creators and licenses.
+ */
+async function webPhotos(id: string, post: PostRow, research: Research, used: Set<string>) {
+  const queries = [...new Set([research.imageQuery, research.pick?.keyword, post.tags.slice(0, 2).join(" "), "web developer laptop code"].map((q) => q?.trim()).filter(Boolean) as string[])];
+  let found: WebImage[] = [];
+  for (const q of queries) {
+    found = (await findWebImages(q)).filter((img) => !used.has(img.url));
+    if (found.length >= 2) break;
+  }
+  if (!found.length) return null;
+
+  const picks = (await choosePhotos(post, found.map((f) => `${f.title} (by ${f.creator})`), 2)) ?? [0, 1];
+  const [coverImg, inlineImg] = picks.map((i) => found[i]).filter(Boolean);
+  const url = await uploadRemote(coverImg.url, "blog", post.slug);
+  let inline: string | undefined;
+  if (inlineImg && inlineImg.url !== coverImg.url) {
+    try {
+      const inlineUrl = await uploadRemote(inlineImg.url, "blog", `${post.slug}-photo`);
+      inline = `![${inlineImg.title}](${inlineUrl})\n\n${creditLine("Photo", inlineImg)}`;
+    } catch (err) {
+      await addLog(id, `Inline photo skipped (${(err as Error).message}).`);
+    }
+  }
+  research.cover = coverImg.url;
+  research.photos = inlineImg ? [inlineImg.url] : [];
+  await saveResearch(id, research);
+  await addLog(id, `Cover: “${coverImg.title}” by ${coverImg.creator} (${licenseLabel(coverImg)}, via Openverse)${inline ? ` + a photo in the article: “${inlineImg.title}”` : ""} — saved to Cloudinary.`);
+  return { url, credit: creditLine("Cover photo", coverImg), inline };
+}
+
+/** A photo from the admin's cover library (copied so the post owns its image). */
+async function libraryCover(id: string, post: PostRow, research: Research, used: Set<string>) {
+  const covers = await getCovers();
+  if (!covers.length) {
+    await addLog(id, "The cover library is empty (add photos in Admin → Auto-blog).");
+    return null;
+  }
+  const options = covers.filter((c) => !used.has(c.url));
+  const pool = options.length ? options : covers;
+  const pick = (await choosePhotos(post, pool.map((c) => c.desc), 1))?.[0];
+  const choice: Cover = pool[pick ?? Math.floor(Math.random() * pool.length)];
+  const url = await uploadRemote(choice.url, "blog", post.slug);
+  research.cover = choice.url;
+  await saveResearch(id, research);
+  await addLog(id, `Cover: “${choice.desc}” (library).`);
+  return { url, credit: choice.credit ? `*Cover photo by [${choice.credit}](${choice.creditUrl || choice.url}).*` : "" };
+}
+
+/** Image models to try for "Generate with Gemini" (newest first). Needs billing on the key. */
+const IMAGE_MODELS = ["gemini-3.1-flash-image", "gemini-3.1-flash-lite-image", "gemini-2.5-flash-image"];
+
+/** Gemini image generation, saved straight to Cloudinary. */
 async function generateCover(title: string, excerpt: string, slug: string) {
   const ai = new GoogleGenAI({ apiKey: await geminiKey() });
-  const res = await ai.models.generateContent({
-    model: "gemini-2.5-flash-image",
-    contents: `Photorealistic editorial photograph for a tech blog article titled "${title}". ${excerpt}
+  let last: unknown = null;
+  for (const model of IMAGE_MODELS) {
+    try {
+      const res = await ai.models.generateContent({
+        model,
+        contents: `Photorealistic editorial photograph for a tech blog article titled "${title}". ${excerpt}
 Real-world scene (people working, devices, offices, hardware), natural light, shallow depth of field, landscape 16:9.
 No text, no letters, no logos, no brand names, no recognisable faces.`,
-    config: { responseModalities: ["IMAGE"], abortSignal: AbortSignal.timeout(45_000) },
-  });
-  const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
-  if (!part?.inlineData?.data) throw new Error("No image returned.");
-  return uploadRemote(`data:${part.inlineData.mimeType ?? "image/png"};base64,${part.inlineData.data}`, "blog", slug);
+        config: { responseModalities: ["IMAGE"], abortSignal: AbortSignal.timeout(45_000) },
+      });
+      const part = res.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (!part?.inlineData?.data) throw new Error("No image returned.");
+      return await uploadRemote(`data:${part.inlineData.mimeType ?? "image/png"};base64,${part.inlineData.data}`, "blog", slug);
+    } catch (err) {
+      last = err;
+      if ((err as { status?: number }).status === 429) break; // quota / billing — other image models share it
+    }
+  }
+  throw last ?? new Error("No image model available.");
 }
 
 /* ───────── stage 4: publish or leave as draft ───────── */

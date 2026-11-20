@@ -1,0 +1,76 @@
+import "server-only";
+
+/**
+ * Openly licensed photos for auto-blog posts, found with Openverse (WordPress's open search over
+ * 800M+ CC / public-domain images — no account or key). The pipeline copies the chosen photo into
+ * Cloudinary and the post only ever uses that copy, with a credit line for the creator and license.
+ */
+export type WebImage = {
+  url: string;
+  title: string;
+  creator: string;
+  landing: string;
+  license: string;
+  licenseVersion: string;
+  licenseUrl: string;
+  width: number;
+  height: number;
+};
+
+/** Most permissive first. Only licenses that allow commercial use without a "no derivatives" clause. */
+const LICENSE_RANK: Record<string, number> = { cc0: 0, pdm: 0, by: 1, "by-sa": 2 };
+
+type OpenverseResult = {
+  url?: string;
+  title?: string;
+  creator?: string;
+  foreign_landing_url?: string;
+  license?: string;
+  license_version?: string;
+  license_url?: string;
+  width?: number;
+  height?: number;
+  mature?: boolean;
+};
+
+/** Wide, large, commercially usable photos for a search phrase (best licenses first). */
+export async function findWebImages(query: string, limit = 12): Promise<WebImage[]> {
+  const u = new URL("https://api.openverse.org/v1/images/");
+  u.searchParams.set("q", query.slice(0, 100));
+  u.searchParams.set("license_type", "commercial,modification");
+  u.searchParams.set("aspect_ratio", "wide");
+  u.searchParams.set("mature", "false");
+  u.searchParams.set("page_size", "20"); // the most Openverse allows without an account
+  const res = await fetch(u, { headers: { accept: "application/json", "user-agent": "portfolio-autoblog/1.0" }, signal: AbortSignal.timeout(12_000) });
+  if (!res.ok) throw new Error(`Openverse HTTP ${res.status}`);
+  const data = (await res.json()) as { results?: OpenverseResult[] };
+  return (data.results ?? [])
+    .filter((r) => r.url?.startsWith("https://") && !r.mature && (r.license ?? "") in LICENSE_RANK && (r.width ?? 0) >= 900 && (r.height ?? 0) >= 450)
+    .map((r) => ({
+      url: r.url!,
+      title: clean(r.title) || "Untitled",
+      creator: clean(r.creator) || "Unknown",
+      landing: r.foreign_landing_url?.startsWith("https://") ? r.foreign_landing_url : r.url!,
+      license: r.license!,
+      licenseVersion: r.license_version ?? "",
+      licenseUrl: r.license_url?.startsWith("https://") ? r.license_url : "https://creativecommons.org/licenses/",
+      width: r.width ?? 0,
+      height: r.height ?? 0,
+    }))
+    .sort((a, b) => LICENSE_RANK[a.license] - LICENSE_RANK[b.license] || b.width - a.width)
+    .slice(0, limit);
+}
+
+/** Text that's safe inside a Markdown link label / alt text. */
+const clean = (s?: string) => (s ?? "").replace(/[[\]()*_`<>|\\]/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+
+export function licenseLabel(img: Pick<WebImage, "license" | "licenseVersion">) {
+  if (img.license === "cc0") return "CC0";
+  if (img.license === "pdm") return "Public Domain Mark";
+  return `CC ${img.license.toUpperCase()} ${img.licenseVersion}`.trim();
+}
+
+/** "*Cover photo: “Title” by Creator · CC BY 2.0, via Openverse.*" (with links). */
+export function creditLine(what: string, img: WebImage) {
+  return `*${what}: [“${img.title}”](${img.landing}) by ${img.creator} · [${licenseLabel(img)}](${img.licenseUrl}), via Openverse.*`;
+}
