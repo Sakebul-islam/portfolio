@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Menu, X } from "lucide-react";
@@ -7,10 +7,28 @@ import { nav } from "@/lib/data";
 import { useProfile } from "./SiteProvider";
 import Logo, { LogoMark } from "./Logo";
 
+/**
+ * usePathname() is URL data. On routes with dynamic params (blog posts) Next.js builds one shared page
+ * shell without the URL, so reading it outside <Suspense> breaks that shell — on a cold cache (a fresh
+ * Netlify deploy) every post page then failed with a 500. The fallback is the same header, just without
+ * the active-link highlight, which appears as soon as the URL is known.
+ */
 export default function Header() {
+  return (
+    <Suspense fallback={<HeaderView pathname={null} />}>
+      <HeaderWithPath />
+    </Suspense>
+  );
+}
+
+function HeaderWithPath() {
+  return <HeaderView pathname={usePathname()} />;
+}
+
+/** `pathname` is null while the URL isn't known yet (links then use their full "/#section" form). */
+function HeaderView({ pathname }: { pathname: string | null }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  const pathname = usePathname();
   const profile = useProfile();
   // On the homepage use plain "#section" links so smooth scrolling handles them.
   const link = (href: string) => (pathname === "/" && href.startsWith("/#") ? href.slice(1) : href);
@@ -38,7 +56,7 @@ export default function Header() {
     };
   }, [pathname]);
   const isActive = (href: string) =>
-    href.startsWith("/#") ? pathname === "/" && section === href.slice(2) : pathname === href || pathname.startsWith(`${href}/`);
+    href.startsWith("/#") ? pathname === "/" && section === href.slice(2) : pathname !== null && (pathname === href || pathname.startsWith(`${href}/`));
 
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 40);
