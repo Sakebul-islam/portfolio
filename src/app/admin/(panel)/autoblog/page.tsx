@@ -3,8 +3,8 @@ import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import AutoblogPanel from "@/components/admin/AutoblogPanel";
-import { TIMEZONES, getConfig, getCovers, getHeartbeat, nextSchedule } from "@/lib/autoblog/config";
-import { recentRuns, todayStatus } from "@/lib/autoblog/pipeline";
+import { TIMEZONES, getConfig, getCovers, getHeartbeat } from "@/lib/autoblog/config";
+import { recentRuns, todayStatus, upcomingRun } from "@/lib/autoblog/pipeline";
 import { getSetting } from "@/lib/settings";
 
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
@@ -28,7 +28,7 @@ export default async function AutoblogPage() {
   const posts = postIds.length
     ? await db.select({ id: schema.posts.id, title: schema.posts.title, slug: schema.posts.slug, published: schema.posts.published }).from(schema.posts).where(inArray(schema.posts.id, postIds))
     : [];
-  const next = nextSchedule(cfg);
+  const next = await upcomingRun(cfg);
 
   return (
     <>
@@ -43,7 +43,17 @@ export default async function AutoblogPage() {
         timezones={TIMEZONES}
         heartbeat={heartbeat}
         today={today}
-        next={next ? { research: next.research.toISOString(), publish: next.publish.toISOString() } : null}
+        next={
+          next
+            ? {
+                research: next.research.toISOString(),
+                publish: next.publish.toISOString(),
+                inProgress: next.inProgress,
+                startsNow: next.startsNow,
+                retry: next.retry,
+              }
+            : null
+        }
         checks={{ gemini: Boolean(geminiKey), gmail: Boolean(gmail), cloudinary: Boolean(cloud) }}
         runs={runs.map((r) => ({
           id: r.id,

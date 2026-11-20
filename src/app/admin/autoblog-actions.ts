@@ -53,6 +53,11 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
     notifyEmail: Boolean(c.notifyEmail),
     feeds: feeds.map((f) => ({ ...f, label: f.label || new URL(f.url).hostname.replace(/^www\./, "") })),
   };
+  // Remember when the schedule itself changed: if today's run already failed, a new time gives today another try.
+  const prev = await getConfig();
+  const scheduleChanged =
+    prev.researchTime !== cfg.researchTime || prev.publishTime !== cfg.publishTime || prev.timezone !== cfg.timezone || prev.days.join() !== cfg.days.join();
+  cfg.scheduleChangedAt = scheduleChanged ? new Date().toISOString() : prev.scheduleChangedAt;
   try {
     await saveConfig(cfg);
   } catch (err) {

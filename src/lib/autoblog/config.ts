@@ -26,6 +26,9 @@ export type AutoblogConfig = {
   coverMode: "library" | "ai";
   notifyEmail: boolean;
   feeds: Feed[];
+  /** When the schedule (times, days or time zone) was last changed — a change after today's run
+   *  failed gives today another try at the new time. */
+  scheduleChangedAt?: string;
 };
 
 export const DEFAULT_FEEDS: Feed[] = [

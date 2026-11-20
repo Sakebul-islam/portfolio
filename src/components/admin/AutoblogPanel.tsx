@@ -58,7 +58,8 @@ type Props = {
   timezones: string[];
   heartbeat: string | null;
   today: { date: string; human: number; automated: number } | null;
-  next: { research: string; publish: string } | null;
+  /** inProgress = today's run is going now; startsNow = it starts on the next check; retry = new try after today's failed run. */
+  next: { research: string; publish: string; inProgress?: boolean; startsNow?: boolean; retry?: boolean } | null;
   checks: { gemini: boolean; gmail: boolean; cloudinary: boolean };
   runs: RunView[];
   posts: Record<string, { id: string; title: string; slug: string; published: boolean }>;
@@ -135,8 +136,23 @@ export default function AutoblogPanel({ config, covers, timezones, heartbeat, to
               <p className="mt-2 text-2xl font-medium tracking-tight">{config.enabled ? "Running on schedule" : "Turned off"}</p>
               {config.enabled && next ? (
                 <p className="mt-2 text-sm text-dim">
-                  Next: research <span className="text-paper">{fmt(next.research)}</span> → publish{" "}
-                  <span className="text-paper">{fmt(next.publish, false)}</span> <span className="text-dim/70">({config.timezone})</span>
+                  {next.inProgress ? (
+                    <>
+                      Today&apos;s post is being made now → publish{" "}
+                      <span className="text-paper">{Date.parse(next.publish) > (now ?? 0) ? fmt(next.publish, false) : "as soon as it's ready"}</span>
+                    </>
+                  ) : next.startsNow ? (
+                    <>
+                      {next.retry ? "New try for today" : "Today's run"} starts within <span className="text-paper">5 minutes</span> → publish{" "}
+                      <span className="text-paper">{Date.parse(next.publish) > (now ?? 0) ? fmt(next.publish, false) : "as soon as it's ready"}</span>
+                    </>
+                  ) : (
+                    <>
+                      {next.retry ? "New try for today: research" : "Next: research"} <span className="text-paper">{fmt(next.research)}</span> → publish{" "}
+                      <span className="text-paper">{fmt(next.publish, false)}</span>
+                    </>
+                  )}{" "}
+                  <span className="text-dim/70">({config.timezone})</span>
                 </p>
               ) : (
                 <p className="mt-2 text-sm text-dim">Turn it on to post automatically every {config.days.length === 7 ? "day" : "posting day"}.</p>

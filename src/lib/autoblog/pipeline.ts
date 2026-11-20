@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import nodemailer from "nodemailer";
 import { GoogleGenAI } from "@google/genai";
@@ -11,7 +11,7 @@ import { aiErrorMessage, generateGemini, isTransientAiError } from "@/lib/gemini
 import { getSetting, getSettings } from "@/lib/settings";
 import { slugify } from "@/lib/slug";
 import { fetchPublicText } from "@/lib/web-source";
-import { getConfig, getCovers, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
+import { getConfig, getCovers, nextSchedule, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
 import { collectItems, type FeedItem } from "./feeds";
 
 /**
@@ -100,19 +100,54 @@ async function addLog(id: string, line: string) {
 
 /* ───────── creating runs ───────── */
 
-/** Creates today's scheduled run (no-op if it already exists). */
+/**
+ * Today's scheduled runs and whether a new one may start.
+ * Keys: "cron:2026-11-20" for the first run of a day, "cron:2026-11-20#2", "#3"… for later tries.
+ * A day normally gets one scheduled run. If that run failed (or was cancelled) and the schedule was
+ * changed AFTER it ended, the day reopens: a new run starts at the new time.
+ */
+export async function cronGate(cfg: AutoblogConfig, date: string) {
+  const base = `cron:${date}`;
+  const todays = await db!
+    .select({ id: schema.autoblogRuns.id, stage: schema.autoblogRuns.stage, updatedAt: schema.autoblogRuns.updatedAt })
+    .from(schema.autoblogRuns)
+    .where(or(eq(schema.autoblogRuns.key, base), like(schema.autoblogRuns.key, `${base}#%`)))
+    .orderBy(desc(schema.autoblogRuns.createdAt));
+  const last = todays[0];
+  const ended = !!last && (last.stage === "failed" || last.stage === "skipped");
+  const changedAt = cfg.scheduleChangedAt ? Date.parse(cfg.scheduleChangedAt) : 0;
+  const rescheduled = ended && changedAt > last.updatedAt.getTime();
+  return {
+    key: todays.length ? `${base}#${todays.length + 1}` : base,
+    last: last ?? null,
+    /** A new run may start today (none yet, or the last one failed and the schedule changed since). */
+    canStart: !last || rescheduled,
+    rescheduled,
+  };
+}
+
+/** Creates today's scheduled run (no-op if today already has one that isn't reopened by a reschedule). */
 async function ensureCronRun(cfg: AutoblogConfig, date: string) {
+  const gate = await cronGate(cfg, date);
+  if (!gate.canStart) return null;
   const [row] = await db!
     .insert(schema.autoblogRuns)
     .values({
-      key: `cron:${date}`,
+      key: gate.key,
       trigger: "cron",
       publishAt: zonedInstant(date, cfg.publishTime, cfg.timezone),
       research: JSON.stringify({ mode: cfg.mode } satisfies Research),
     })
-    .onConflictDoNothing()
+    .onConflictDoNothing() // another scheduler started it a moment ago
     .returning();
-  if (row) await addLog(row.id, `Scheduled run started (publish at ${cfg.publishTime} ${cfg.timezone}, mode: ${cfg.mode}).`);
+  if (row) {
+    await addLog(
+      row.id,
+      gate.rescheduled
+        ? `New try for today after the earlier run ${gate.last?.stage} — the schedule was changed (publish at ${cfg.publishTime} ${cfg.timezone}, mode: ${cfg.mode}).`
+        : `Scheduled run started (publish at ${cfg.publishTime} ${cfg.timezone}, mode: ${cfg.mode}).`,
+    );
+  }
   return row ?? null;
 }
 
@@ -676,9 +711,33 @@ export async function tick(): Promise<AdvanceResult | { idle: string }> {
   }
 
   const run = await ensureCronRun(cfg, z.date);
-  if (!run) return { idle: "Today's automated post is already done." };
+  if (!run) return { idle: "Today's scheduled run already happened — change the schedule to give today another try." };
   return advanceRun(run.id);
 }
+
+/**
+ * For the admin status card: the next research → publish, including a reopened today
+ * (after a failed run + a schedule change) and a run that's in progress right now.
+ */
+export async function upcomingRun(cfg: AutoblogConfig, now = new Date()) {
+  if (!db) return null;
+  const z = zonedNow(cfg.timezone, now);
+  if (cfg.days.includes(z.weekday)) {
+    const research = zonedInstant(z.date, cfg.researchTime, cfg.timezone);
+    const publish = zonedInstant(z.date, cfg.publishTime, cfg.timezone);
+    const gate = await cronGate(cfg, z.date);
+    if (gate.last && ACTIVE.includes(gate.last.stage as Stage)) return { research, publish, inProgress: true, startsNow: false, retry: false };
+    const windowOpen = now.getTime() <= research.getTime() + 180 * 60_000; // the scheduler starts a run up to 3 h after research time
+    if (windowOpen && gate.canStart && !(await automatedPostToday(cfg, z.date))) {
+      return { research, publish, inProgress: false, startsNow: now >= research, retry: gate.rescheduled };
+    }
+  }
+  // Otherwise the first posting day after today.
+  const tomorrow = new Date(zonedInstant(z.date, "00:00", cfg.timezone).getTime() + 86_400_000);
+  const n = nextSchedule(cfg, tomorrow);
+  return n ? { research: n.research, publish: n.publish, inProgress: false, startsNow: false, retry: false } : null;
+}
+export type UpcomingRun = NonNullable<Awaited<ReturnType<typeof upcomingRun>>>;
 
 /** An auto-blog post (scheduled or "Run now") already published or drafted today, in the schedule's time zone. */
 export async function automatedPostToday(cfg: AutoblogConfig, date = zonedNow(cfg.timezone).date) {

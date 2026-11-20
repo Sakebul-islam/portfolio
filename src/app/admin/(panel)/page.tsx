@@ -33,8 +33,8 @@ import { getInsights } from "@/lib/features/ai-insights";
 import { getSecurityOverview, getUptimeOverview } from "@/lib/features/monitor";
 import { backupStatus } from "@/lib/features/backups";
 import { getNewsletterHistory } from "@/lib/features/newsletter";
-import { getConfig, nextSchedule } from "@/lib/autoblog/config";
-import { recentRuns } from "@/lib/autoblog/pipeline";
+import { getConfig } from "@/lib/autoblog/config";
+import { recentRuns, upcomingRun } from "@/lib/autoblog/pipeline";
 import { auditPosts, summarize } from "@/lib/seo-audit";
 import { queryLabel } from "@/lib/query-types";
 
@@ -204,7 +204,7 @@ export default async function Dashboard() {
     ]);
 
   const seo = seoRows.length ? summarize(auditPosts(seoRows, { siteUrl: cfg["seo.siteUrl"] })) : null;
-  const next = autoCfg?.enabled ? nextSchedule(autoCfg) : null;
+  const next = autoCfg?.enabled ? await safe(upcomingRun(autoCfg), null) : null;
   const lastRun = runs[0];
   const lastNewsletter = newsletterHistory[0];
 
@@ -394,7 +394,10 @@ export default async function Dashboard() {
               {autoCfg?.enabled ? (
                 next ? (
                   <>
-                    next post <b className="font-medium text-paper">{fmtTime(next.publish, { weekday: "short", hour: "numeric", minute: "2-digit" })}</b>
+                    {next.inProgress ? "today's post is being made" : next.startsNow ? (next.retry ? "new try for today starting" : "today's post starting") : "next post"}{" "}
+                    {!next.inProgress && !next.startsNow && (
+                      <b className="font-medium text-paper">{fmtTime(next.publish, { weekday: "short", hour: "numeric", minute: "2-digit" })}</b>
+                    )}
                   </>
                 ) : (
                   "on"
