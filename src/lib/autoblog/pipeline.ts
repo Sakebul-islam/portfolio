@@ -7,7 +7,7 @@ import { GoogleGenAI } from "@google/genai";
 import { db, schema } from "@/db";
 import { TAGS } from "@/lib/content";
 import { uploadRemote } from "@/lib/cloudinary";
-import { aiErrorMessage, generateGemini } from "@/lib/gemini";
+import { aiErrorMessage, generateGemini, isTransientAiError } from "@/lib/gemini";
 import { getSetting, getSettings } from "@/lib/settings";
 import { slugify } from "@/lib/slug";
 import { fetchPublicText } from "@/lib/web-source";
@@ -22,14 +22,24 @@ import { collectItems, type FeedItem } from "./feeds";
  *   cover     – pick a real photo from the cover library (or generate one if billing is on)
  *   ready     – waits for the publish time, then publishes (or leaves a draft) and emails you
  *
- * Each call does ONE stage, so every request stays short (serverless-friendly), and a failed
- * stage is retried on the next tick (max 3 attempts).
+ * Each call does ONE stage, so every request stays short (serverless-friendly).
+ *
+ * Retries:
+ *  - Gemini busy / rate-limited / timed out (transient — common on the free tier): the run waits and
+ *    retries by itself — after 5, 10, 15, 20, 25, then every 30 minutes — for up to 8 hours after the
+ *    publish time, and publishes as soon as it gets through. These waits don't use up attempts.
+ *  - Anything else (bad JSON, article too short, …): retried on the next tick, max 3 attempts.
+ *  Only when a run finally gives up is it marked "failed" and the "failed" email sent.
  */
 
 export type Stage = "research" | "write" | "cover" | "ready" | "published" | "draft" | "failed" | "skipped";
 export const ACTIVE: Stage[] = ["research", "write", "cover", "ready"];
 const MAX_ATTEMPTS = 3;
 const LOCK_MS = 120_000;
+/** Keep retrying a busy AI until this long after the publish time (manual runs: after they started). */
+const AI_GIVE_UP_MS = 8 * 3_600_000;
+/** Wait before retry n (1-based): 5, 10, 15, 20, 25, then 30 minutes. */
+export const aiRetryDelayMs = (n: number) => Math.min(5 * n, 30) * 60_000;
 
 type Research = {
   mode: "publish" | "draft";
@@ -39,6 +49,9 @@ type Research = {
   cover?: string;
   /** Source URLs rejected because the written post turned out to duplicate an existing one. */
   rejected?: string[];
+  /** Waiting out a busy AI: how many waits so far for the current stage, and when to try again. */
+  aiWaits?: number;
+  retryAt?: string;
 };
 
 const WORDS = { short: "550–750", medium: "850–1100", long: "1300–1700" } as const;
@@ -122,7 +135,37 @@ export async function createManualRun(mode: "publish" | "draft") {
 
 /* ───────── advancing one stage ───────── */
 
-export type AdvanceResult = { id: string; stage: Stage; more: boolean; message?: string };
+export type AdvanceResult = {
+  id: string;
+  stage: Stage;
+  more: boolean;
+  message?: string;
+  /** Set while the run waits out a busy AI: when it will try again (ISO). */
+  waitingUntil?: string;
+};
+
+/** "1:10 am" in the schedule's time zone (for log lines). */
+function clock(d: Date, timeZone: string) {
+  return d.toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit", hour12: true }).toLowerCase();
+}
+
+async function readResearch(id: string): Promise<Research> {
+  const [row] = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).where(eq(schema.autoblogRuns.id, id));
+  try {
+    return row?.research ? (JSON.parse(row.research) as Research) : { mode: "publish" };
+  } catch {
+    return { mode: "publish" };
+  }
+}
+
+/** A stage got through: forget any busy-AI wait so the next stage starts fresh. */
+async function clearAiWait(id: string) {
+  const r = await readResearch(id);
+  if (r.aiWaits === undefined && r.retryAt === undefined) return;
+  delete r.aiWaits;
+  delete r.retryAt;
+  await saveResearch(id, r);
+}
 
 /** Runs the next stage of a run. Safe to call concurrently (row lock). */
 export async function advanceRun(id: string): Promise<AdvanceResult> {
@@ -145,6 +188,13 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
   }
 
   const research: Research = run.research ? JSON.parse(run.research) : { mode: "publish" };
+
+  // Waiting out a busy AI — don't call it again before the retry time.
+  if (research.retryAt && Date.parse(research.retryAt) > now.getTime()) {
+    await unlock(id);
+    return { id, stage, more: false, waitingUntil: research.retryAt, message: run.error || "Waiting to retry." };
+  }
+
   try {
     const cfg = await getConfig();
     let next: Stage = stage;
@@ -158,6 +208,10 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
       }
       next = await stageFinish(run.id, research, run.postId, run.trigger === "cron" ? run.publishAt : new Date());
     }
+    if (research.aiWaits !== undefined || research.retryAt !== undefined) {
+      await clearAiWait(id);
+      await addLog(id, `✓ Gemini answered — continuing.`);
+    }
     await db
       .update(schema.autoblogRuns)
       .set({ stage: next, attempts: 0, error: "", lockedUntil: null, updatedAt: new Date() })
@@ -167,6 +221,32 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
   } catch (err) {
     const isAi = typeof (err as { status?: unknown })?.status === "number" || ["AbortError", "TimeoutError"].includes((err as Error)?.name);
     const msg = isAi ? aiErrorMessage(err) : (err as Error).message;
+
+    // Busy / rate-limited AI: wait and retry later instead of burning the 3 attempts in a few minutes.
+    if (isTransientAiError(err)) {
+      const short = msg.replace(/ — please try again in a minute\.?$/, ".");
+      const cur = await readResearch(id);
+      const waits = (cur.aiWaits ?? 0) + 1;
+      const retryAt = new Date(Date.now() + aiRetryDelayMs(waits));
+      const deadline = (run.trigger === "cron" ? run.publishAt : run.createdAt).getTime() + AI_GIVE_UP_MS;
+      if (retryAt.getTime() <= deadline) {
+        const tz = (await getConfig().catch(() => null))?.timezone ?? "UTC";
+        const note = `${short} Retrying automatically at ${clock(retryAt, tz)}.`;
+        await saveResearch(id, { ...cur, aiWaits: waits, retryAt: retryAt.toISOString() }, { error: note, lockedUntil: null });
+        await addLog(id, `⏳ ${stage}: ${short} Waiting ${Math.round(aiRetryDelayMs(waits) / 60_000)} min, retrying at ${clock(retryAt, tz)} (wait ${waits}).`);
+        return { id, stage, more: false, message: note, waitingUntil: retryAt.toISOString() };
+      }
+      // Busy for too long — give up for today.
+      const final = `${short} Gemini stayed busy for ${Math.round(AI_GIVE_UP_MS / 3_600_000)} hours (${waits - 1} automatic retries), so today's run stopped. You can start it again with "Run now".`;
+      await addLog(id, `✗ ${stage} failed: ${final}`);
+      await db
+        .update(schema.autoblogRuns)
+        .set({ error: final, stage: "failed", lockedUntil: null, updatedAt: new Date() })
+        .where(eq(schema.autoblogRuns.id, id));
+      await notify("failed", { topic: run.topic, error: final }).catch(() => {});
+      return { id, stage: "failed", more: false, message: final };
+    }
+
     const attempts = run.attempts + 1;
     const failed = attempts >= MAX_ATTEMPTS;
     await addLog(id, `✗ ${stage} failed (attempt ${attempts}/${MAX_ATTEMPTS}): ${msg}`);

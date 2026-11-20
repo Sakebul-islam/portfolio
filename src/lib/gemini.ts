@@ -36,6 +36,17 @@ async function modelOrder() {
 
 export class AiError extends Error {}
 
+/**
+ * Errors that usually clear up by themselves — overloaded (5xx), rate-limited / out of quota (429),
+ * timed out or a dropped connection. Worth retrying later instead of counting as a real failure.
+ */
+export function isTransientAiError(err: unknown) {
+  const s = statusOf(err);
+  if (s === 429 || (typeof s === "number" && s >= 500)) return true;
+  if (isTimeout(err)) return true;
+  return s === undefined && err instanceof TypeError && /fetch failed|network|socket|ECONN|ETIMEDOUT/i.test(err.message);
+}
+
 /** Friendly message for the admin UI. */
 export function aiErrorMessage(err: unknown) {
   if (err instanceof AiError) return err.message;

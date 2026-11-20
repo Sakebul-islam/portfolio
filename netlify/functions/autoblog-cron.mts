@@ -8,7 +8,7 @@ import nodemailer from "nodemailer";
  *    write or publish. Each poke does one short stage; we keep poking while there's more to do.
  * 2. Uptime: times a request to the homepage and /blog.
  * 3. Maintenance: /api/cron/maintenance records the pings and runs background jobs (scheduled posts,
- *    newsletter, follow-up reminders, weekly backup, cleanup).
+ *    newsletter, follow-up reminders, daily backup, cleanup).
  * If the site itself is down (so it can't email you), this function emails you directly — at most hourly.
  */
 const key = (secret: string, purpose: string) => createHmac("sha256", secret).update(purpose).digest("hex");

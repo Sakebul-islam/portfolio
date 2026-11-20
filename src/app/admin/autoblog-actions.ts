@@ -126,13 +126,13 @@ export async function startRun(mode: "publish" | "draft"): Promise<Result & { ru
   }
 }
 
-export async function stepRun(id: string): Promise<Result & { run?: RunView; more?: boolean }> {
+export async function stepRun(id: string): Promise<Result & { run?: RunView; more?: boolean; waitingUntil?: string }> {
   await requireAdmin();
   if (!db) return { error: "Database not connected." };
   const r = await advanceRun(id);
   const [row] = await db.select().from(schema.autoblogRuns).where(eq(schema.autoblogRuns.id, id));
   if (r.stage === "published" || r.stage === "draft") revalidatePath("/admin/posts");
-  return { ok: true, more: r.more, message: r.message, run: row ? view(row) : undefined };
+  return { ok: true, more: r.more, message: r.message, waitingUntil: r.waitingUntil, run: row ? view(row) : undefined };
 }
 
 /** Marks a stuck/failed run as skipped so the scheduler moves on. */

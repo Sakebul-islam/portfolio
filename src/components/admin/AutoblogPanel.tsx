@@ -608,10 +608,16 @@ function RunNow({ onDone }: { onDone: () => void }) {
       setRun(r.run);
       let cur = r.run;
       // One stage per call; a failed stage is retried automatically (max 3 attempts, then "failed").
+      // If Gemini is busy, the run waits and retries by itself in the background — stop here and say when.
       for (let i = 0; i < 12; i++) {
         const s = await stepRun(cur.id);
         if (s.error) throw new Error(s.error);
         if (s.run) setRun((cur = s.run));
+        if (s.waitingUntil) {
+          const at = new Date(s.waitingUntil).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase();
+          toast(`Gemini is busy right now. The run will retry by itself at ${at} — you'll get an email when the post is done.`, { icon: "⏳", duration: 8000 });
+          break;
+        }
         if (!["research", "write", "cover", "ready"].includes(cur.stage)) break;
       }
       if (cur.stage === "published") toast.success("Published! 🎉");
@@ -690,7 +696,8 @@ function History({ runs, posts, fmt }: { runs: RunView[]; posts: Props["posts"];
                 {open === r.id && (
                   <div className="space-y-3 border-t border-line p-3">
                     {r.error && (
-                      <p className="flex gap-1.5 text-xs text-red-300">
+                      // Still active = waiting to retry (amber); finished with an error = failed (red).
+                      <p className={`flex gap-1.5 text-xs ${active ? "text-amber-200" : "text-red-300"}`}>
                         <CircleAlert className="mt-px size-3.5 shrink-0" /> {r.error}
                       </p>
                     )}
