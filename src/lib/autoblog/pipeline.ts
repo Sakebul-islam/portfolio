@@ -58,6 +58,8 @@ type Research = {
   photos?: string[];
   /** Stories read so far while the research stage works through the sources in batches. */
   gather?: { next: number; items: RawItem[]; errors: string[] };
+  /** A draft that came back short, waiting for its expansion step. */
+  draft?: { title: string; excerpt: string; tags: string[]; content: string; imageQuery?: string; words: number };
   /** Waiting out a busy AI: how many waits so far for the current stage, and when to try again. */
   aiWaits?: number;
   retryAt?: string;
@@ -258,7 +260,9 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
     }
     await db
       .update(schema.autoblogRuns)
-      .set({ stage: next, attempts: 0, error: "", lockedUntil: null, updatedAt: new Date() })
+      // Moving to a new stage resets attempts; staying in the same stage (batched reading, draft → expand) keeps them,
+      // so a stage that keeps coming back short still stops after MAX_ATTEMPTS.
+      .set({ stage: next, attempts: next === stage ? run.attempts : 0, error: "", lockedUntil: null, updatedAt: new Date() })
       .where(eq(schema.autoblogRuns.id, id));
     const more = ACTIVE.includes(next) && (next !== "ready" || run.publishNow || run.publishAt <= new Date());
     return { id, stage: next, more };
@@ -528,42 +532,31 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
     return "research";
   }
 
-  const { text } = await generateGemini({
-    apiKey: await geminiKey(),
-    contents: pages.map((p, n) => `SOURCE ${n + 1}: ${p.title}\nPublisher: ${p.source}\nPublished: ${p.date.slice(0, 10)}\nURL: ${p.url}\n\n${p.text}`).join("\n\n---\n\n"),
-    config: {
-      temperature: 0.6,
-      maxOutputTokens: 8192,
-      responseMimeType: "application/json",
-      systemInstruction: `You write blog posts for Sakebul Islam, a Jr. Frontend Developer (React & Next.js) in Dhaka, Bangladesh. Audience: developers, clients and recruiters.
-
-Write ONE SEO-friendly article about: ${pick.topic}
-Angle: ${pick.angle}
-Main keyword: ${pick.keyword}
-Tone: ${cfg.tone}. Length: ${WORDS[cfg.length]} words — this is required. If the sources are short (e.g. a changelog), reach the length with widely known, uncontroversial background (what the technology is, how it works, why it matters, how to adopt it step by step, common pitfalls) — never with new "facts" about the news itself.
-
-Accuracy rules (most important):
-- Use ONLY facts stated in the SOURCES. Never invent versions, numbers, dates, quotes, benchmarks, APIs, flags or code that the sources don't support. Attribute claims ("according to the Next.js team…").
-- First person as Sakebul is fine for opinions and recommendations, but NEVER invent personal experiences, clients, employers' details or results.
-- Code only if it is generic and certainly correct (e.g. an install command with the version from the sources). Fenced code blocks need a language tag.
-
-SEO & structure:
-- Title: max 65 characters, includes the main keyword, specific and compelling.
-- Excerpt: 140–160 characters, includes the keyword — used as the meta description.
-- Hook paragraph first (no clichés like "In today's fast-paced world"), then ## sections such as "What happened", "What's new", "Why it matters for frontend developers", "What I'd do now" (actionable checklist) and a short "Bottom line". Use the keyword naturally in the first paragraph and in at least one ## heading.
-- Do NOT add a title heading or a Sources section — they are added automatically.
-
-Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body), "imageQuery": string (2-4 plain words for a free stock-photo search that fits the article: real objects or scenes such as "developer laptop code" or "server room" — no brand or product names)}`,
-    },
-    firstTokenMs: 12_000,
-    totalMs: 90_000,
-  });
-  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string; imageQuery?: string }>(text);
-  const title = String(out.title ?? "").trim().slice(0, 120);
-  const body = String(out.content ?? "").trim();
-  const words = body.split(/\s+/).length;
+  const sourcesText = pages.map((p, n) => `SOURCE ${n + 1}: ${p.title}\nPublisher: ${p.source}\nPublished: ${p.date.slice(0, 10)}\nURL: ${p.url}\n\n${p.text}`).join("\n\n---\n\n");
   const minWords = Math.round(Number(WORDS[cfg.length].split("–")[0]) * 0.75);
-  if (!title || words < minWords) throw new Error(`The article came back too short (${words} words, need ${minWords}+) — will retry.`);
+  const countWords = (s: string) => s.split(/\s+/).filter(Boolean).length;
+
+  let draft: Draft;
+  if (research.draft) {
+    // Second step for a short draft: expand it (its own request, so each request stays short).
+    const d = research.draft;
+    const expanded = await expandDraft(cfg, pick, sourcesText, d.content, d.words);
+    const n = countWords(expanded);
+    research.draft = undefined; // expand once; if it's still short, the next attempt writes afresh
+    await saveResearch(id, research);
+    await addLog(id, `Expanded the draft from ${d.words} to ${n} words.`);
+    draft = n > d.words ? { ...d, content: expanded, words: n } : d;
+  } else {
+    draft = await writeDraft(cfg, pick, sourcesText, countWords);
+    if (draft.title && draft.words < minWords && draft.words >= minWords / 2) {
+      research.draft = draft;
+      await saveResearch(id, research);
+      await addLog(id, `Draft came back at ${draft.words} words (need ${minWords}+) — expanding it on the next step.`);
+      return "write";
+    }
+  }
+  if (!draft.title || draft.words < minWords) throw new Error(`The article came back too short (${draft.words} words, need ${minWords}+) — will retry.`);
+  const { title, content: body } = draft;
 
   // Last safety net: if the finished title still overlaps an existing post, drop it and research again.
   const { posts: existing } = await existingCoverage();
@@ -588,16 +581,90 @@ Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "
     if (!hit) break;
     slug = `${base}-${n}`;
   }
-  const tags = [...new Set([...(out.tags ?? []), ...(pick.tags ?? [])].map((t) => String(t).trim().slice(0, 40)).filter(Boolean))].slice(0, 4);
+  const tags = [...new Set([...draft.tags, ...(pick.tags ?? [])].map((t) => String(t).trim().slice(0, 40)).filter(Boolean))].slice(0, 4);
   const [post] = await db!
     .insert(schema.posts)
-    .values({ slug, title, excerpt: String(out.excerpt ?? "").trim().slice(0, 300), content, tags, published: false, publishedAt: publishAt })
+    .values({ slug, title, excerpt: draft.excerpt.slice(0, 300), content, tags, published: false, publishedAt: publishAt })
     .returning({ id: schema.posts.id });
   await db!.update(schema.autoblogRuns).set({ postId: post.id }).where(eq(schema.autoblogRuns.id, id));
-  research.imageQuery = String(out.imageQuery ?? "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined;
+  research.imageQuery = draft.imageQuery;
   await saveResearch(id, research);
-  await addLog(id, `Wrote “${title}” (${body.split(/\s+/).length} words) — saved as a hidden draft until publish time.`);
+  await addLog(id, `Wrote “${title}” (${draft.words} words) — saved as a hidden draft until publish time.`);
   return "cover";
+}
+
+type Draft = { title: string; excerpt: string; tags: string[]; content: string; imageQuery?: string; words: number };
+
+/** A section plan per length — models follow "N sections of ~M words" far better than a total word count. */
+const PLAN = {
+  short: "a 60–90-word hook, then 4–5 ## sections of 100–140 words each, and a 50–70-word Bottom line",
+  medium: "an 80–120-word hook, then 6–7 ## sections of 120–170 words each (a checklist section may use bullets), and a 60–90-word Bottom line",
+  long: "a 100–140-word hook, then 8–9 ## sections of 140–190 words each (a checklist section may use bullets), and a 80–110-word Bottom line",
+} as const;
+
+async function writeDraft(cfg: AutoblogConfig, pick: NonNullable<Research["pick"]>, sourcesText: string, countWords: (s: string) => number): Promise<Draft> {
+  const { text } = await generateGemini({
+    apiKey: await geminiKey(),
+    contents: sourcesText,
+    config: {
+      temperature: 0.6,
+      maxOutputTokens: 8192,
+      responseMimeType: "application/json",
+      systemInstruction: `You write blog posts for Sakebul Islam, a Jr. Frontend Developer (React & Next.js) in Dhaka, Bangladesh. Audience: developers, clients and recruiters.
+
+Write ONE SEO-friendly article about: ${pick.topic}
+Angle: ${pick.angle}
+Main keyword: ${pick.keyword}
+Tone: ${cfg.tone}. Length: ${WORDS[cfg.length]} words — this is required, and short articles are rejected. Plan it as ${PLAN[cfg.length]}. If the sources are short (e.g. a changelog), reach the length with widely known, uncontroversial background (what the technology is, how it works, why it matters, how to adopt it step by step, common pitfalls) — never with new "facts" about the news itself.
+
+Accuracy rules (most important):
+- Use ONLY facts stated in the SOURCES. Never invent versions, numbers, dates, quotes, benchmarks, APIs, flags or code that the sources don't support. Attribute claims ("according to the Next.js team…").
+- First person as Sakebul is fine for opinions and recommendations, but NEVER invent personal experiences, clients, employers' details or results.
+- Code only if it is generic and certainly correct (e.g. an install command with the version from the sources). Fenced code blocks need a language tag.
+
+SEO & structure:
+- Title: max 65 characters, includes the main keyword, specific and compelling.
+- Excerpt: 140–160 characters, includes the keyword — used as the meta description.
+- Hook paragraph first (no clichés like "In today's fast-paced world"), then ## sections such as "What happened", "What's new", "Why it matters for frontend developers", "What I'd do now" (actionable checklist) and a short "Bottom line". Use the keyword naturally in the first paragraph and in at least one ## heading.
+- Do NOT add a title heading or a Sources section — they are added automatically.
+
+Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body), "imageQuery": string (2-4 plain words for a free stock-photo search that fits the article: real objects or scenes such as "developer laptop code" or "server room" — no brand or product names)}`,
+    },
+    firstTokenMs: 12_000,
+    totalMs: 90_000,
+  });
+  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string; imageQuery?: string }>(text);
+  const content = String(out.content ?? "").trim();
+  return {
+    title: String(out.title ?? "").trim().slice(0, 120),
+    excerpt: String(out.excerpt ?? "").trim(),
+    tags: (out.tags ?? []).map(String),
+    content,
+    imageQuery: String(out.imageQuery ?? "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined,
+    words: countWords(content),
+  };
+}
+
+/** Brings a short draft up to length — same facts, more depth (background, how-to, pitfalls, FAQ). */
+async function expandDraft(cfg: AutoblogConfig, pick: NonNullable<Research["pick"]>, sourcesText: string, body: string, words: number) {
+  const { text } = await generateGemini({
+    apiKey: await geminiKey(),
+    contents: `SOURCES:\n\n${sourcesText}\n\n=====\n\nDRAFT (${words} words):\n\n${body}`,
+    config: {
+      temperature: 0.5,
+      maxOutputTokens: 8192,
+      responseMimeType: "application/json",
+      systemInstruction: `You are editing a blog post by Sakebul Islam (Jr. Frontend Developer, React & Next.js) about: ${pick.topic}.
+The DRAFT is ${words} words, but it must be ${WORDS[cfg.length]} words. Expand it to that length (aim for the middle of the range):
+- Keep every existing heading, fact, link and the author's voice. Deepen the existing sections and add 1–3 new ## sections where useful, such as "How it works", "How to try it step by step", "Common pitfalls" or "FAQ".
+- Add depth only with widely known, uncontroversial background and practical guidance. Facts about the news itself come ONLY from the SOURCES — never invent versions, numbers, dates, quotes, benchmarks, APIs, flags, code or personal experiences.
+- No title heading and no Sources section.
+Return ONLY JSON: {"content": string (the full expanded Markdown body)}`,
+    },
+    firstTokenMs: 12_000,
+    totalMs: 90_000,
+  });
+  return String(parseJson<{ content?: string }>(text).content ?? "").trim();
 }
 
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
