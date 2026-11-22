@@ -130,7 +130,7 @@ function toItem(r: CloudResource, site: string): MediaItem | null {
     createdAt: r.created_at,
     url: r.secure_url,
     share,
-    download: `${share}?download=1`,
+    download: `${share}/raw?download=1`,
     width: r.width,
     height: r.height,
   };
@@ -221,12 +221,26 @@ export async function deleteMedia(resource: ResourceType, publicId: string) {
   if (out.result !== "ok" && out.result !== "not found") throw new Error("Cloudinary didn't delete it.");
 }
 
-/** Where a share link points: the Cloudinary file (optionally as a download). null if it isn't one of ours. */
-export async function resolveShare(code: string, name: string, download: boolean) {
+/** A share link's file (/files/<code>/<name>), validated — or null if it isn't a valid name in our media folder. */
+export function shareInfo(code: string, rawName: string) {
+  let name: string;
+  try {
+    name = decodeURIComponent(rawName).toLowerCase();
+  } catch {
+    return null;
+  }
   const resource = RESOURCE_BY_CODE[code];
   const ext = extOf(name);
   const rule = MEDIA_RULES[ext];
   if (!resource || !rule || rule.resource !== resource || !NAME_RE.test(resource === "raw" ? name : name.replace(/\.[a-z0-9]{2,5}$/, ""))) return null;
+  return { code, name, ext, resource, kind: rule.kind, mime: rule.mime };
+}
+
+/** Where a share link's bytes live on Cloudinary (optionally as a download). null if it isn't one of ours. */
+export async function resolveShare(code: string, rawName: string, download: boolean) {
+  const info = shareInfo(code, rawName);
+  if (!info) return null;
+  const { resource, name } = info;
   const c = await creds();
   if (!c) return null;
   if (resource === "raw") {
