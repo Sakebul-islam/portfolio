@@ -3,7 +3,7 @@ import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import AutoblogPanel from "@/components/admin/AutoblogPanel";
-import { TIMEZONES, getConfig, getCovers, getHeartbeat } from "@/lib/autoblog/config";
+import { TIMEZONES, getAiImageStatus, getConfig, getCovers, getHeartbeat } from "@/lib/autoblog/config";
 import { recentRuns, todayStatus, upcomingRun } from "@/lib/autoblog/pipeline";
 import { getSetting } from "@/lib/settings";
 
@@ -17,7 +17,7 @@ export default async function AutoblogPage() {
   if (!db) return (<><PageHead title="Auto-blog" /><NoDb /></>);
 
   const cfg = await getConfig();
-  const [today, covers, heartbeat, runs, geminiKey, gmail, cloud] = await Promise.all([
+  const [today, covers, heartbeat, runs, geminiKey, gmail, cloud, aiImage] = await Promise.all([
     todayStatus(cfg),
     getCovers(),
     getHeartbeat(),
@@ -25,6 +25,7 @@ export default async function AutoblogPage() {
     getSetting("ai.geminiKey"),
     getSetting("email.gmailUser"),
     getSetting("media.cloudName"),
+    getAiImageStatus(),
   ]);
   const postIds = runs.map((r) => r.postId).filter(Boolean) as string[];
   const posts = postIds.length
@@ -42,6 +43,7 @@ export default async function AutoblogPage() {
       <AutoblogPanel
         config={cfg}
         covers={covers}
+        aiImage={aiImage}
         timezones={TIMEZONES}
         heartbeat={heartbeat}
         today={today}

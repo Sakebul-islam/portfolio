@@ -16,6 +16,8 @@ export type WebImage = {
   licenseUrl: string;
   width: number;
   height: number;
+  /** Openverse's tags for the photo (helps pick one that fits the article). */
+  tags: string[];
 };
 
 /** Most permissive first. Only licenses that allow commercial use without a "no derivatives" clause. */
@@ -32,17 +34,31 @@ type OpenverseResult = {
   width?: number;
   height?: number;
   mature?: boolean;
+  tags?: { name?: string }[];
 };
 
-/** Wide, large, commercially usable photos for a search phrase (best licenses first). */
+/**
+ * Wide, large, commercially usable photos for a search phrase — in Openverse's RELEVANCE order (the most
+ * relevant first; re-sorting by license or size would bury the photos that actually match).
+ * Openverse is sometimes slow, so a timed-out search is retried once.
+ */
 export async function findWebImages(query: string, limit = 12): Promise<WebImage[]> {
+  try {
+    return await searchOpenverse(query, limit);
+  } catch (err) {
+    if (!/abort|timeout|fetch failed|HTTP 5/i.test(String((err as Error).message))) throw err;
+    return searchOpenverse(query, limit);
+  }
+}
+
+async function searchOpenverse(query: string, limit: number): Promise<WebImage[]> {
   const u = new URL("https://api.openverse.org/v1/images/");
   u.searchParams.set("q", query.slice(0, 100));
   u.searchParams.set("license_type", "commercial,modification");
   u.searchParams.set("aspect_ratio", "wide");
   u.searchParams.set("mature", "false");
   u.searchParams.set("page_size", "20"); // the most Openverse allows without an account
-  const res = await fetch(u, { headers: { accept: "application/json", "user-agent": "portfolio-autoblog/1.0" }, signal: AbortSignal.timeout(12_000) });
+  const res = await fetch(u, { headers: { accept: "application/json", "user-agent": "portfolio-autoblog/1.0" }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`Openverse HTTP ${res.status}`);
   const data = (await res.json()) as { results?: OpenverseResult[] };
   return (data.results ?? [])
@@ -62,10 +78,10 @@ export async function findWebImages(query: string, limit = 12): Promise<WebImage
           licenseUrl: safeHttpsUrl(r.license_url ?? "") ?? "https://creativecommons.org/licenses/",
           width: r.width ?? 0,
           height: r.height ?? 0,
+          tags: (r.tags ?? []).map((t) => clean(t.name)).filter(Boolean).slice(0, 8),
         },
       ];
     })
-    .sort((a, b) => LICENSE_RANK[a.license] - LICENSE_RANK[b.license] || b.width - a.width)
     .slice(0, limit);
 }
 

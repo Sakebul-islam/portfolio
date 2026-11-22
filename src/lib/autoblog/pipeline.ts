@@ -12,7 +12,7 @@ import { getSetting, getSettings } from "@/lib/settings";
 import { getSeo } from "@/lib/seo";
 import { slugify } from "@/lib/slug";
 import { fetchPublicText } from "@/lib/web-source";
-import { getConfig, getCovers, nextSchedule, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
+import { getConfig, getCovers, nextSchedule, saveAiImageStatus, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
 import { finalizeItems, pickPool, readFeeds, safeHttpsUrl, type FeedItem, type RawItem } from "./feeds";
 import { allowedLinkHosts, sanitizeArticle } from "./sanitize";
 import { creditLine, findWebImages, licenseLabel, type WebImage } from "./images";
@@ -56,12 +56,14 @@ type Research = {
   unreadableSwaps?: number;
   /** Photo search phrase Gemini suggested for this post (used to find its images). */
   imageQuery?: string;
+  /** 2–3 specific photo-search phrases for this article (most specific first). */
+  imageQueries?: string[];
   /** Original URLs of extra photos used inside the post (so later posts don't repeat them). */
   photos?: string[];
   /** Stories read so far while the research stage works through the sources in batches. */
   gather?: { next: number; items: RawItem[]; errors: string[] };
   /** A draft that came back short, waiting for its expansion step. */
-  draft?: { title: string; excerpt: string; tags: string[]; content: string; imageQuery?: string; words: number };
+  draft?: { title: string; excerpt: string; tags: string[]; content: string; imageQuery?: string; imageQueries?: string[]; words: number };
   /** Waiting out a busy AI: how many waits so far for the current stage, and when to try again. */
   aiWaits?: number;
   retryAt?: string;
@@ -605,12 +607,13 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
     .returning({ id: schema.posts.id });
   await db!.update(schema.autoblogRuns).set({ postId: post.id }).where(eq(schema.autoblogRuns.id, id));
   research.imageQuery = draft.imageQuery;
+  research.imageQueries = draft.imageQueries;
   await saveResearch(id, research);
   await addLog(id, `Wrote “${title}” (${draft.words} words) — saved as a hidden draft until publish time.`);
   return "cover";
 }
 
-type Draft = { title: string; excerpt: string; tags: string[]; content: string; imageQuery?: string; words: number };
+type Draft = { title: string; excerpt: string; tags: string[]; content: string; imageQuery?: string; imageQueries?: string[]; words: number };
 
 /** A section plan per length — models follow "N sections of ~M words" far better than a total word count. */
 const PLAN = {
@@ -688,19 +691,22 @@ GEO (so AI assistants like ChatGPT, Perplexity, Gemini and Google AI Overviews c
 - "## FAQ": the number of questions in the plan, each as "### <question>?" followed by a 2–3 sentence answer that stands alone. Use real questions developers search for; facts only from the SOURCES or widely known background.
 - Do NOT add a title heading or a Sources section — they are added automatically.
 
-Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body), "imageQuery": string (2-4 plain words for a free stock-photo search that fits the article: real objects or scenes such as "developer laptop code" or "server room" — no brand or product names)}`,
+Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body), "imageQueries": string[] (3 searches for a free photo library (mostly Flickr photos), 2-3 plain words each, naming CONCRETE things a camera can photograph that fit THIS article — objects, devices, places or activities, most specific first. Good: "padlock keyboard", "server rack", "smartphone screen", "laptop code", "credit card laptop", "team meeting whiteboard". Bad (abstract, finds nothing useful): "web browser interface", "modern software development", "digital transformation". No brand, product or person names)}`,
     },
     firstTokenMs: 12_000,
     totalMs: 90_000,
   });
-  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string; imageQuery?: string }>(text);
+  const out = parseJson<{ title?: string; excerpt?: string; tags?: string[]; content?: string; imageQuery?: string; imageQueries?: string[] }>(text);
+  const phrase = (q: unknown) => String(q ?? "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const imageQueries = [...new Set([...(Array.isArray(out.imageQueries) ? out.imageQueries : []), out.imageQuery].map(phrase).filter(Boolean))].slice(0, 3);
   const content = String(out.content ?? "").trim();
   return {
     title: String(out.title ?? "").trim().slice(0, 120),
     excerpt: String(out.excerpt ?? "").trim(),
     tags: (out.tags ?? []).map(String),
     content,
-    imageQuery: String(out.imageQuery ?? "").replace(/[^\p{L}\p{N} -]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || undefined,
+    imageQuery: imageQueries[0],
+    imageQueries,
     words: countWords(content),
   };
 }
@@ -757,12 +763,14 @@ async function stageCover(id: string, cfg: AutoblogConfig, research: Research, p
     try {
       if (how === "ai") {
         cover = { url: await generateCover(post.title, post.excerpt, post.slug), credit: "" };
+        await saveAiImageStatus({ ok: true, at: new Date().toISOString() });
         await addLog(id, "Generated a cover image with Gemini — saved to Cloudinary.");
       } else if (how === "web") cover = await webPhotos(id, post, research, used);
       else cover = await libraryCover(id, post, research, used);
       if (cover) break;
     } catch (err) {
       const why = how === "ai" ? aiErrorMessage(err) : (err as Error).message;
+      if (how === "ai") await saveAiImageStatus({ ok: false, at: new Date().toISOString(), reason: why, billing: (err as { status?: number }).status === 429 });
       await addLog(id, `${how === "ai" ? "Gemini image" : how === "web" ? "Public photo" : "Library photo"} unavailable (${why}) — trying the next option.`);
     }
   }
@@ -795,13 +803,15 @@ async function choosePhotos(post: PostRow, list: string[], want: number): Promis
         temperature: 0.2,
         maxOutputTokens: 60,
         responseMimeType: "application/json",
-        systemInstruction: `Pick the ${want === 1 ? "photo" : `${want} different photos`} that best fit this developer-blog article (first = cover). Prefer real, relevant scenes; skip anything unrelated, low-quality, or showing a person's face up close. Return ONLY JSON: {"indexes": number[]}`,
+        systemInstruction: `Pick the ${want === 1 ? "photo" : `${want} different photos`} that best fit this developer-blog article (first = cover), judging by each photo's title and [tags]. The photo must visibly relate to the article's subject (its technology, device, activity or theme) — a generic "laptop with code" only if nothing more specific fits. Skip anything unrelated (e.g. maps, politics, shopping or food for a coding article), screenshots of unrelated websites, low-quality images, or a person's face up close. If NONE of them clearly fits, return an empty list. Return ONLY JSON: {"indexes": number[]}`,
       },
       firstTokenMs: 8_000,
       totalMs: 15_000,
     });
-    const idx = (parseJson<{ indexes?: number[] }>(text).indexes ?? []).filter((n) => Number.isInteger(n) && n >= 0 && n < list.length);
-    return idx.length ? [...new Set(idx)].slice(0, want) : null;
+    const out = parseJson<{ indexes?: number[] }>(text);
+    if (!Array.isArray(out.indexes)) return null;
+    // An empty list is a real answer: nothing fits.
+    return [...new Set(out.indexes.filter((n) => Number.isInteger(n) && n >= 0 && n < list.length))].slice(0, want);
   } catch {
     return null;
   }
@@ -812,15 +822,37 @@ async function choosePhotos(post: PostRow, list: string[], want: number): Promis
  * both copied into Cloudinary, with credits for the creators and licenses.
  */
 async function webPhotos(id: string, post: PostRow, research: Research, used: Set<string>) {
-  const queries = [...new Set([research.imageQuery, research.pick?.keyword, post.tags.slice(0, 2).join(" "), "web developer laptop code"].map((q) => q?.trim()).filter(Boolean) as string[])];
-  let found: WebImage[] = [];
+  // Article-specific phrases first; the generic one only if nothing else finds a photo.
+  const queries = [
+    ...new Set(
+      [...(research.imageQueries ?? []), research.imageQuery, research.pick?.keyword, post.tags.slice(0, 2).join(" "), "web developer laptop code"]
+        .map((q) => q?.trim())
+        .filter(Boolean) as string[],
+    ),
+  ];
+  // Pool the most relevant photos from the first few searches (Openverse's relevance order is kept).
+  const found: WebImage[] = [];
   for (const q of queries) {
-    found = (await findWebImages(q)).filter((img) => !used.has(img.url));
-    if (found.length >= 2) break;
+    try {
+      for (const img of await findWebImages(q, 8)) if (!used.has(img.url) && !found.some((f) => f.url === img.url)) found.push(img);
+    } catch (err) {
+      await addLog(id, `Photo search “${q}” failed (${(err as Error).message}).`);
+    }
+    if (found.length >= 12) break;
   }
   if (!found.length) return null;
 
-  const picks = (await choosePhotos(post, found.map((f) => `${f.title} (by ${f.creator})`), 2)) ?? [0, 1];
+  const labels = found.map((f) => `${f.title}${f.tags.length ? ` [${f.tags.join(", ")}]` : ""}`);
+  let picks = await choosePhotos(post, labels, 2);
+  if (picks === null) {
+    // Gemini couldn't judge — only use photos whose title/tags share words with the article (never a blind pick).
+    const subject = `${post.title} ${post.tags.join(" ")} ${queries.slice(0, 3).join(" ")}`;
+    picks = labels.map((l, i) => ({ i, s: wordOverlap(subject, l) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 2).map((x) => x.i);
+  }
+  if (!picks.length) {
+    await addLog(id, `None of the ${found.length} public photos found fit this article — using the photo library instead.`);
+    return null;
+  }
   const [coverImg, inlineImg] = picks.map((i) => found[i]).filter(Boolean);
   const url = await uploadRemote(coverImg.url, "blog", post.slug);
   let inline: string | undefined;
@@ -839,6 +871,24 @@ async function webPhotos(id: string, post: PostRow, research: Research, used: Se
   return { url, credit: creditLine("Cover photo", coverImg), inline };
 }
 
+/** How many meaningful words two texts share. */
+function wordOverlap(a: string, b: string) {
+  const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9+#.]+/).filter((w) => w.length > 3));
+  const want = words(a);
+  return [...words(b)].filter((w) => want.has(w)).length;
+}
+
+/** Index of the text that shares the most meaningful words with `subject` (0 if none do). */
+function bestTextMatch(subject: string, texts: string[]) {
+  let best = 0;
+  let bestScore = -1;
+  texts.forEach((t, i) => {
+    const score = wordOverlap(subject, t);
+    if (score > bestScore) [best, bestScore] = [i, score];
+  });
+  return best;
+}
+
 /** A photo from the admin's cover library (copied so the post owns its image). */
 async function libraryCover(id: string, post: PostRow, research: Research, used: Set<string>) {
   const covers = await getCovers();
@@ -848,8 +898,9 @@ async function libraryCover(id: string, post: PostRow, research: Research, used:
   }
   const options = covers.filter((c) => !used.has(c.url));
   const pool = options.length ? options : covers;
-  const pick = (await choosePhotos(post, pool.map((c) => c.desc), 1))?.[0];
-  const choice: Cover = pool[pick ?? Math.floor(Math.random() * pool.length)];
+  const pick = (await choosePhotos(post, pool.map((c) => c.desc), 1))?.[0]; // undefined if Gemini can't / won't choose
+  // If Gemini can't choose, take the photo whose description shares the most words with the post — never a random one.
+  const choice: Cover = pool[pick ?? bestTextMatch(`${post.title} ${post.excerpt} ${post.tags.join(" ")}`, pool.map((c) => c.desc))];
   const url = await uploadRemote(choice.url, "blog", post.slug);
   research.cover = choice.url;
   await saveResearch(id, research);

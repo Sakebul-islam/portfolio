@@ -35,7 +35,7 @@ import {
   testSource,
   type RunView,
 } from "@/app/admin/autoblog-actions";
-import type { AutoblogConfig, Cover, Feed } from "@/lib/autoblog/config";
+import type { AiImageStatus, AutoblogConfig, Cover, Feed } from "@/lib/autoblog/config";
 import { ImageField, inputCls } from "./fields";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -55,6 +55,8 @@ const STAGE_STYLE: Record<string, string> = {
 type Props = {
   config: AutoblogConfig;
   covers: Cover[];
+  /** Result of the last "Generate with Gemini" attempt (null = never tried). */
+  aiImage: AiImageStatus | null;
   timezones: string[];
   heartbeat: string | null;
   today: { date: string; human: number; automated: number } | null;
@@ -68,7 +70,7 @@ type Props = {
 const card = "rounded-2xl border border-line bg-ink-2 p-5 sm:p-6";
 const h2 = "flex items-center gap-2 text-base font-medium";
 
-export default function AutoblogPanel({ config, covers, timezones, heartbeat, today, next, checks, runs, posts }: Props) {
+export default function AutoblogPanel({ config, covers, aiImage, timezones, heartbeat, today, next, checks, runs, posts }: Props) {
   const router = useRouter();
   const [cfg, setCfg] = useState(config);
   const [saving, startSaving] = useTransition();
@@ -317,7 +319,7 @@ export default function AutoblogPanel({ config, covers, timezones, heartbeat, to
         <Sources feeds={cfg.feeds} onChange={(f) => set("feeds", f)} />
 
         {/* ───────── Covers ───────── */}
-        <Covers covers={covers} mode={cfg.coverMode} onMode={(m) => set("coverMode", m)} />
+        <Covers covers={covers} aiImage={aiImage} mode={cfg.coverMode} saved={config.coverMode} onMode={(m) => set("coverMode", m)} />
       </div>
 
       {/* ───────── Right column: run now + history ───────── */}
@@ -583,7 +585,19 @@ function Sources({ feeds, onChange }: { feeds: Feed[]; onChange: (f: Feed[]) => 
   );
 }
 
-function Covers({ covers, mode, onMode }: { covers: Cover[]; mode: AutoblogConfig["coverMode"]; onMode: (m: AutoblogConfig["coverMode"]) => void }) {
+function Covers({
+  covers,
+  aiImage,
+  mode,
+  saved,
+  onMode,
+}: {
+  covers: Cover[];
+  aiImage: AiImageStatus | null;
+  mode: AutoblogConfig["coverMode"];
+  saved: AutoblogConfig["coverMode"];
+  onMode: (m: AutoblogConfig["coverMode"]) => void;
+}) {
   const router = useRouter();
   const [busy, start] = useTransition();
   const [form, setForm] = useState<Cover>({ url: "", desc: "", credit: "", creditUrl: "" });
@@ -643,11 +657,26 @@ function Covers({ covers, mode, onMode }: { covers: Cover[]; mode: AutoblogConfi
             onClick={() => onMode(id)}
             className={`rounded-xl border p-3 text-left transition ${mode === id ? "border-volt/60 bg-volt/[0.06]" : "border-line hover:border-paper/25"}`}
           >
-            <span className="text-sm font-medium">{title}</span>
+            <span className="flex items-center justify-between gap-2 text-sm font-medium">
+              {title}
+              {saved === id && <span className="rounded-full bg-volt/15 px-2 py-0.5 text-[10px] font-medium text-volt">In use</span>}
+            </span>
             <span className="mt-0.5 block text-xs text-dim">{desc}</span>
+            {id === "ai" && (
+              <span className={`mt-2 block text-[11px] ${aiImage?.ok ? "text-emerald-300" : aiImage ? "text-amber-300" : "text-dim"}`}>
+                {!aiImage
+                  ? "Not tried yet."
+                  : aiImage.ok
+                    ? `Working — last image ${new Date(aiImage.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`
+                    : aiImage.billing
+                      ? "Not available on your key: Google gives free-tier keys no image quota. Enable billing on the key in Google AI Studio — until then posts get a public photo."
+                      : `Last try failed: ${aiImage.reason ?? "unknown error"} — posts got a public photo instead.`}
+              </span>
+            )}
           </button>
         ))}
       </div>
+      {mode !== saved && <p className="mt-2 text-xs text-amber-300">Click “Save settings” at the bottom to use this option for the next posts.</p>}
 
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {covers.map((c) => (

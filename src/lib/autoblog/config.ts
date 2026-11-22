@@ -248,7 +248,7 @@ function upgrade(saved: Partial<AutoblogConfig>): Partial<AutoblogConfig> | null
     ...saved,
     feeds: [...own, ...DEFAULT_FEEDS.filter((f) => !have.has(f.url))],
     feedsVersion: FEEDS_VERSION,
-    coverMode: !saved.coverMode || saved.coverMode === "library" ? "web" : saved.coverMode,
+    coverMode: saved.coverMode ?? "web", // keep the admin's choice (Photo library is a valid choice)
   };
 }
 
@@ -261,6 +261,18 @@ export async function getConfig(): Promise<AutoblogConfig> {
 
 export async function saveConfig(cfg: AutoblogConfig) {
   await put(CONFIG_KEY, JSON.stringify(cfg));
+}
+
+/** Result of the last "Generate with Gemini" attempt, shown in Admin → Auto-blog. */
+export type AiImageStatus = { ok: boolean; at: string; reason?: string; billing?: boolean };
+const AI_IMAGE_KEY = "autoblog.aiImageStatus";
+
+export async function getAiImageStatus(): Promise<AiImageStatus | null> {
+  return parse<AiImageStatus | null>(await getSetting(AI_IMAGE_KEY), null);
+}
+
+export async function saveAiImageStatus(s: AiImageStatus) {
+  await put(AI_IMAGE_KEY, JSON.stringify({ ...s, reason: s.reason?.slice(0, 200) }));
 }
 
 export async function getCovers(): Promise<Cover[]> {
