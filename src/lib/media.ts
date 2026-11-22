@@ -249,6 +249,32 @@ export function shareInfo(code: string, rawName: string) {
   return { code, name, ext, resource, kind: rule.kind, mime: rule.mime };
 }
 
+/**
+ * Does a share link's file exist? true / false, or null when it can't be told right now (Cloudinary
+ * unreachable or not configured) — callers then let the page decide rather than show a false 404.
+ * Images/video: a HEAD on the CDN copy. Documents: the same, falling back to the Admin API when the
+ * account blocks public delivery of that type (PDF/ZIP → 401).
+ */
+export async function shareExists(code: string, rawName: string): Promise<boolean | null> {
+  const info = shareInfo(code, rawName);
+  if (!info) return false;
+  const c = await creds().catch(() => null);
+  if (!c) return null;
+  try {
+    const head = await fetch(`https://res.cloudinary.com/${c.cloud}/${info.resource}/upload/${MEDIA_FOLDER}/${info.name}`, {
+      method: "HEAD",
+      cache: "no-store",
+      signal: AbortSignal.timeout(6000),
+    });
+    if (head.ok) return true;
+    if (head.status === 404) return false;
+    const id = info.resource === "raw" ? info.name : info.name.replace(/\.[a-z0-9]{2,5}$/, "");
+    return (await fetchResource(info.resource as ResourceType, `${MEDIA_FOLDER}/${id}`)) !== null;
+  } catch {
+    return null;
+  }
+}
+
 /** Where a share link's bytes live on Cloudinary (optionally as a download). null if it isn't one of ours. */
 export async function resolveShare(code: string, rawName: string, download: boolean) {
   const info = shareInfo(code, rawName);

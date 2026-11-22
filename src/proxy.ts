@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { shareExists } from "@/lib/media";
 
 /**
  * Next.js 16 Proxy — keeps the admin area invisible.
@@ -107,6 +108,15 @@ export async function proxy(req: NextRequest) {
     return res;
   }
 
+  // Shared files: a link to a file that doesn't exist (deleted, mistyped) gets a real 404 status before
+  // the viewer page starts streaming (a streamed page can't change its status afterwards).
+  if (raw === "/files" || raw.startsWith("/files/")) {
+    const m = /^\/files\/([ivr])\/([^/]+?)(\/raw)?\/?$/.exec(raw);
+    const exists = m ? await shareExists(m[1], m[2]) : false;
+    if (exists === false) return m?.[3] ? new NextResponse("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } }) : hide(req);
+    return NextResponse.next();
+  }
+
   const decoded = decodedPath(raw);
   if (decoded === null) return /admin/i.test(raw) ? hide(req) : NextResponse.next(); // malformed encoding
   const pathname = decoded.toLowerCase().startsWith("/admin") ? decoded : raw;
@@ -125,6 +135,7 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  // Admin routes + top-level paths (for the optional secret login address). Static files are skipped.
-  matcher: ["/admin", "/admin/:path*", "/((?!_next/|api/|.*\\.[a-z0-9]+$).*)"],
+  // Admin routes, shared files (/files/…, whose names end in an extension), and top-level paths (for the
+  // optional secret login address). Other static files are skipped.
+  matcher: ["/admin", "/admin/:path*", "/files/:path*", "/((?!_next/|api/|.*\\.[a-z0-9]+$).*)"],
 };
