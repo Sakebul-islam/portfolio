@@ -8,7 +8,6 @@ export const metadata: Metadata = {
   title: "Leave a testimonial",
   description: "Worked with Sakebul Islam? Share a few words about the experience.",
   alternates: { canonical: "/testimonial" },
-  robots: { index: false, follow: false },
 };
 
 const notes = [

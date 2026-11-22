@@ -64,6 +64,7 @@ export async function buildLlmsTxt(full: boolean) {
   L.push(`- [Experience](${u}/experience): roles, tools and what I'm learning`);
   L.push(`- [Blog](${u}/blog): articles on frontend craft, Next.js and AI-driven engineering`);
   L.push(`- [Contact](${u}/contact): hire or collaborate`);
+  L.push(`- [Leave a testimonial](${u}/testimonial): for clients and colleagues who worked with me`);
   L.push(`- [RSS feed](${u}/blog/feed.xml)`);
   if (!full) L.push(`- [Full text for LLMs](${u}/llms-full.txt): everything above plus every blog post`);
   L.push("");
