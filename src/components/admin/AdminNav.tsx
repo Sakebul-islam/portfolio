@@ -11,6 +11,7 @@ import {
   CalendarDays,
   DatabaseBackup,
   FolderKanban,
+  FolderOpen,
   Inbox,
   KanbanSquare,
   LayoutDashboard,
@@ -42,6 +43,7 @@ const groups: { title: string; items: Item[] }[] = [
       { href: "/admin/seo", label: "SEO Doctor", icon: Stethoscope },
       { href: "/admin/projects", label: "Projects", icon: FolderKanban },
       { href: "/admin/experience", label: "Experience", icon: BriefcaseBusiness },
+      { href: "/admin/media", label: "Media", icon: FolderOpen },
     ],
   },
   {

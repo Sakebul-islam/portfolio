@@ -17,7 +17,7 @@ export async function creds() {
 }
 
 /** Cloudinary signature: SHA-1 of alphabetically-sorted params joined with &, plus the API secret. */
-function sign(params: Record<string, string | number>, secret: string) {
+export function sign(params: Record<string, string | number>, secret: string) {
   const base = Object.keys(params)
     .sort()
     .map((k) => `${k}=${params[k]}`)
