@@ -67,7 +67,16 @@ function Preview({ item }: { item: MediaItem }) {
 }
 
 export default function MediaLibrary({ initial, ready, error }: { initial: MediaItem[]; ready: boolean; error: string }) {
-  const [items, setItems] = useState(initial);
+  // The list = the server's listing + files added in this visit − files deleted in this visit. Keeping the
+  // visit's changes separately means a data refresh racing Cloudinary's listing can never hide a new upload
+  // or bring back a deleted file.
+  const [added, setAdded] = useState<MediaItem[]>([]);
+  const [removed, setRemoved] = useState<Set<string>>(() => new Set());
+  const items = useMemo(() => {
+    const fresh = initial.filter((i) => !removed.has(i.id));
+    const ids = new Set(fresh.map((i) => i.id));
+    return [...added.filter((i) => !ids.has(i.id) && !removed.has(i.id)), ...fresh];
+  }, [initial, added, removed]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [kind, setKind] = useState<"all" | MediaKind>("all");
   const [query, setQuery] = useState("");
@@ -120,7 +129,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
       update(key, { status: "verifying", progress: 100 });
       const done = await finishMediaUpload(prep.resource, out.public_id);
       if ("error" in done) throw new Error(done.error);
-      setItems((list) => [done.item, ...list.filter((i) => i.id !== done.item.id)]);
+      setAdded((list) => [done.item, ...list.filter((i) => i.id !== done.item.id)]);
       update(key, { status: "done" });
       setTimeout(() => setJobs((js) => js.filter((j) => j.key !== key)), 2500);
     } catch (err) {
@@ -163,7 +172,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
     if (!ok) return;
     const r = await removeMedia(item.resource, item.id);
     if ("error" in r) return void toast.error(r.error);
-    setItems((list) => list.filter((i) => i.id !== item.id));
+    setRemoved((set) => new Set(set).add(item.id));
     toast.success("File deleted");
   }
 

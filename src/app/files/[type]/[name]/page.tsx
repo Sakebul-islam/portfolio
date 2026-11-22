@@ -12,7 +12,7 @@ import OfficeViewer from "@/components/files/OfficeViewer";
 import PdfReader from "@/components/files/PdfReader";
 import TextViewer from "@/components/files/TextViewer";
 import VideoPlayer from "@/components/files/VideoPlayer";
-import { resolveShare, shareInfo } from "@/lib/media";
+import { playableShare, resolveShare, shareInfo } from "@/lib/media";
 import { getSetting } from "@/lib/settings";
 
 type Props = { params: Promise<{ type: string; name: string }> };
@@ -69,7 +69,8 @@ async function Viewer({ params }: Props) {
     if (!exists) notFound();
     body = <ImageViewer src={raw} alt={info.name} />;
   } else if (info.kind === "video" || info.kind === "audio") {
-    const src = await resolveShare(info.code, info.name, false);
+    // Formats browsers can't play (AVI, MKV, WMV, AIFF…) stream from Cloudinary's MP4/MP3 copy.
+    const src = (await playableShare(info.code, info.name)) ?? (await resolveShare(info.code, info.name, false));
     if (!src) notFound();
     // Cloudinary makes a still frame of any video when its extension is swapped for .jpg.
     const poster = info.kind === "video" ? src.replace(/\.[a-z0-9]+$/i, ".jpg") : undefined;

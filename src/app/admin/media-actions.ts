@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { audit, clientInfo, rateLimit, waitText } from "@/lib/security";
 import { MEDIA_FOLDER, deleteMedia, listMedia, signUpload, verifyUpload, type MediaItem } from "@/lib/media";
@@ -35,8 +34,7 @@ export async function finishMediaUpload(resource: unknown, publicId: unknown): P
   try {
     const item = await verifyUpload(resource, publicId);
     await audit("media_uploaded", true, `${item.name} · ${Math.round(item.bytes / 1024)} KB`);
-    revalidatePath("/admin/media");
-    return { item };
+    return { item }; // the page adds it to its list itself (a refresh could race Cloudinary's listing)
   } catch (err) {
     await audit("media_rejected", false, `${publicId}: ${(err as Error).message}`.slice(0, 280));
     return { error: (err as Error).message };
@@ -58,7 +56,6 @@ export async function removeMedia(resource: unknown, publicId: unknown): Promise
   try {
     await deleteMedia(resource, publicId);
     await audit("media_deleted", true, publicId);
-    revalidatePath("/admin/media");
     return { ok: true };
   } catch (err) {
     return { error: (err as Error).message };

@@ -59,7 +59,16 @@ export async function signUpload(fileName: string, size: number, head: Uint8Arra
     overwrite: "false",
   };
   // Cloudinary itself rejects image/video uploads whose real format isn't on this list.
-  if (rule.resource !== "raw") params.allowed_formats = Object.entries(MEDIA_RULES).filter(([, r]) => r.resource === rule.resource).map(([e]) => e).join(",");
+  if (rule.resource !== "raw") {
+    const formats = Object.entries(MEDIA_RULES).filter(([, r]) => r.resource === rule.resource).map(([e, r]) => r.cloud ?? e);
+    params.allowed_formats = [...new Set(formats)].join(",");
+  }
+  // Formats browsers can't play: Cloudinary starts making the MP4/MP3 copy right away (in the background),
+  // so even a large file plays the first time someone opens its link.
+  if (rule.play) {
+    params.eager = playTransform(rule.play);
+    params.eager_async = "true";
+  }
   return {
     uploadUrl: `https://api.cloudinary.com/v1_1/${c.cloud}/${rule.resource}/upload`,
     resource: rule.resource,
@@ -119,7 +128,9 @@ type CloudResource = {
 
 function toItem(r: CloudResource, site: string): MediaItem | null {
   const tail = r.public_id.slice(MEDIA_FOLDER.length + 1);
-  const ext = r.resource_type === "raw" ? extOf(tail) : (r.format ?? "").toLowerCase();
+  let ext = r.resource_type === "raw" ? extOf(tail) : (r.format ?? "").toLowerCase();
+  // Cloudinary reports WMA audio as "wmv" — an audio-only file (no picture size) is really .wma.
+  if (r.resource_type === "video" && ext === "wmv" && !r.width) ext = "wma";
   const rule = MEDIA_RULES[ext];
   if (!rule || !r.public_id.startsWith(`${MEDIA_FOLDER}/`)) return null;
   const name = r.resource_type === "raw" ? tail : `${tail}.${ext}`;
@@ -246,7 +257,27 @@ export function shareInfo(code: string, rawName: string) {
   const ext = extOf(name);
   const rule = MEDIA_RULES[ext];
   if (!resource || !rule || rule.resource !== resource || !NAME_RE.test(resource === "raw" ? name : name.replace(/\.[a-z0-9]{2,5}$/, ""))) return null;
-  return { code, name, ext, resource, kind: rule.kind, mime: rule.mime };
+  return { code, name, ext, resource, kind: rule.kind, mime: rule.mime, play: rule.play };
+}
+
+/** Transformation for the browser-playable copy — the eager copy and the viewer's URL must match exactly. */
+const PLAY_T = "q_auto";
+const playTransform = (play: "mp4" | "mp3") => `${PLAY_T}/${play}`;
+
+/** A share link's file as Cloudinary names it: raw files keep their name; images/video use Cloudinary's format. */
+function cloudPath(info: { name: string; ext: string; resource: string }) {
+  if (info.resource === "raw") return `${MEDIA_FOLDER}/${info.name}`;
+  const id = info.name.slice(0, -(info.ext.length + 1));
+  return `${MEDIA_FOLDER}/${id}.${MEDIA_RULES[info.ext]?.cloud ?? info.ext}`;
+}
+
+/** The browser-playable copy of a video/audio file that browsers can't play as-is (else null). */
+export async function playableShare(code: string, rawName: string) {
+  const info = shareInfo(code, rawName);
+  if (!info?.play) return null;
+  const c = await creds();
+  if (!c) return null;
+  return `https://res.cloudinary.com/${c.cloud}/video/upload/${PLAY_T}/${cloudPath(info).replace(/\.[a-z0-9]+$/, `.${info.play}`)}`;
 }
 
 /**
@@ -261,7 +292,7 @@ export async function shareExists(code: string, rawName: string): Promise<boolea
   const c = await creds().catch(() => null);
   if (!c) return null;
   try {
-    const head = await fetch(`https://res.cloudinary.com/${c.cloud}/${info.resource}/upload/${MEDIA_FOLDER}/${info.name}`, {
+    const head = await fetch(`https://res.cloudinary.com/${c.cloud}/${info.resource}/upload/${cloudPath(info)}`, {
       method: "HEAD",
       cache: "no-store",
       signal: AbortSignal.timeout(6000),
@@ -295,5 +326,5 @@ export async function resolveShare(code: string, rawName: string, download: bool
   }
   // Images/video: the id + its format extension.
   const flags = download ? "fl_attachment/" : "";
-  return `https://res.cloudinary.com/${c.cloud}/${resource}/upload/${flags}${MEDIA_FOLDER}/${name}`;
+  return `https://res.cloudinary.com/${c.cloud}/${resource}/upload/${flags}${cloudPath(info)}`;
 }
