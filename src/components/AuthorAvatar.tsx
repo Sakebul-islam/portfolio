@@ -5,7 +5,7 @@ import photo from "../../public/author.jpg";
 export default function AuthorAvatar({ className = "size-9", priority = false }: { className?: string; priority?: boolean }) {
   return (
     <span className={`relative inline-block shrink-0 overflow-hidden rounded-full ring-1 ring-paper/20 ${className}`}>
-      <Image src={photo} alt="" fill sizes="96px" preload={priority} className="object-cover" />
+      <Image src={photo} alt="Sakebul Islam" fill sizes="96px" preload={priority} className="object-cover" />
     </span>
   );
 }

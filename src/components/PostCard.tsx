@@ -40,7 +40,7 @@ function Cover({ post, sizes, className = "", priority = false }: { post: Post; 
         <Image
           src={post.coverUrl}
           unoptimized={!canOptimize(post.coverUrl)}
-          alt=""
+          alt={post.title}
           fill
           sizes={sizes}
           // The featured card's cover is the blog page's largest element (LCP) — load it first.
