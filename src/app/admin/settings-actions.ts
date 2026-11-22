@@ -66,6 +66,8 @@ export async function saveSettings(_: SettingsState, form: FormData): Promise<Se
       changed.push(def.key);
     }
   } catch (err) {
+    // Logged (the reason only, never a value) so a failed save can be looked into later.
+    await audit("settings_failed", false, `${group}: ${(err as Error).message}`.slice(0, 300));
     return { error: (err as Error).message };
   }
 

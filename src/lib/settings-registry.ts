@@ -56,6 +56,7 @@ export const SETTINGS: SettingDef[] = [
     key: "seo.googleServiceAccount",
     label: "Google service account key (JSON)",
     group: "seo",
+    type: "textarea",
     secret: true,
     max: 6000,
     placeholder: "Paste the whole downloaded .json key file",

@@ -24,6 +24,18 @@ const SOURCE: Record<AdminSettingValue["source"], { label: string; cls: string }
 
 function SecretInput({ def, current }: { def: SettingDef; current: AdminSettingValue }) {
   const [show, setShow] = useState(false);
+  // Long secrets (e.g. a pasted .json key file) need a multi-line box; it's blurred until focused.
+  if (def.type === "textarea")
+    return (
+      <textarea
+        name={def.key}
+        rows={4}
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={current.masked ? `${current.masked} — leave blank to keep` : def.placeholder || "Paste the key"}
+        className={`${inputCls} font-mono text-xs [&:not(:focus)]:blur-[3px]`}
+      />
+    );
   return (
     <span className="relative block">
       <input
