@@ -1,7 +1,6 @@
 import "server-only";
 import { createSign } from "node:crypto";
 import { getSetting } from "./settings";
-import { getSeo } from "./seo";
 
 /**
  * Google Search Console: resubmits the sitemap whenever new posts go live, so Google re-reads it right away
@@ -38,7 +37,7 @@ async function accessToken(sa: ServiceAccount) {
 export async function submitSitemapToGoogle(): Promise<string> {
   const raw = await getSetting("seo.googleServiceAccount");
   if (!raw) return "google: not set up (no service account key)";
-  const { siteUrl } = await getSeo();
+  const siteUrl = ((await getSetting("seo.siteUrl")) || "https://sakebul.com").replace(/\/+$/, "");
   if (process.env.NODE_ENV !== "production" || /localhost|\.local$/.test(new URL(siteUrl).hostname)) return "google: skipped (not the live site)";
   let sa: ServiceAccount;
   try {
