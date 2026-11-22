@@ -16,7 +16,16 @@ function validate(def: SettingDef, raw: string): string {
   const v = raw.trim();
   if (def.type === "toggle") return v === "on" || v === "true" ? "true" : "false";
   if (!v) return "";
-  if (v.length > 2000) throw new Error(`${def.label} is too long.`);
+  if (v.length > (def.max ?? 2000)) throw new Error(`${def.label} is too long.`);
+  if (def.key === "seo.googleServiceAccount") {
+    let j: { type?: string; client_email?: string; private_key?: string };
+    try {
+      j = JSON.parse(v);
+    } catch {
+      throw new Error("That isn't a service account key — paste the whole .json file.");
+    }
+    if (j.type !== "service_account" || !j.client_email || !j.private_key?.includes("PRIVATE KEY")) throw new Error("That isn't a service account key — paste the whole .json file.");
+  }
   if (def.type === "url") {
     let u: URL;
     try {

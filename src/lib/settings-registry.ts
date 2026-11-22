@@ -15,6 +15,7 @@ export type SettingDef = {
   hint?: string;
   placeholder?: string;
   public?: boolean; // safe to render on the public site
+  max?: number; // longest accepted value (default 2000 characters)
 };
 
 export const SETTINGS: SettingDef[] = [
@@ -51,6 +52,15 @@ export const SETTINGS: SettingDef[] = [
   { key: "seo.keywords", label: "Keywords", group: "seo", default: "Sakebul Islam, React developer, Next.js developer, frontend developer Bangladesh, MERN stack, web developer Dhaka, portfolio", public: true, hint: "Comma-separated." },
   { key: "seo.googleVerification", label: "Google Search Console code", group: "seo", public: true, placeholder: "content value of the google-site-verification meta tag" },
   { key: "seo.bingVerification", label: "Bing Webmaster code", group: "seo", public: true, placeholder: "content value of the msvalidate.01 meta tag" },
+  {
+    key: "seo.googleServiceAccount",
+    label: "Google service account key (JSON)",
+    group: "seo",
+    secret: true,
+    max: 6000,
+    placeholder: "Paste the whole downloaded .json key file",
+    hint: "Optional. Lets the site resubmit your sitemap to Google Search Console every time a post goes live. Add the service account's email as a user (Full) of your Search Console property.",
+  },
 
   // AI (Gemini)
   { key: "ai.geminiKey", label: "Gemini API key", group: "ai", secret: true, env: "PORTFOLIO_GEMINI_API_KEY", hint: "From aistudio.google.com/apikey" },

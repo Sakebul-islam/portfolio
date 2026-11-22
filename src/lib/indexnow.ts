@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { and, eq, gt, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSeo } from "./seo";
+import { submitSitemapToGoogle } from "./google-search-console";
 
 /**
  * IndexNow (https://www.indexnow.org): tells Bing, Yandex, Naver, Seznam … about a new page the moment it
@@ -53,5 +54,10 @@ export async function pingNewPosts(since: Date): Promise<string> {
     .where(and(eq(schema.posts.published, true), gt(schema.posts.publishedAt, from), lte(schema.posts.publishedAt, now)));
   if (!live.length) return "indexnow: no new posts";
   const { siteUrl } = await getSeo();
-  return pingIndexNow([...live.map((p) => `${siteUrl}/blog/${p.slug}`), `${siteUrl}/blog`, `${siteUrl}/blog/feed.xml`]);
+  // Bing & co. via IndexNow, Google via a sitemap resubmit (each reported; one failing doesn't stop the other).
+  const [bing, google] = await Promise.all([
+    pingIndexNow([...live.map((p) => `${siteUrl}/blog/${p.slug}`), `${siteUrl}/blog`, `${siteUrl}/blog/feed.xml`]).catch((e) => `indexnow: ${(e as Error).message}`),
+    submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`),
+  ]);
+  return `${bing} · ${google}`;
 }
