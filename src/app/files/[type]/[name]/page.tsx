@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
+import { headers } from "next/headers";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
-import { Download, ExternalLink, FileText } from "lucide-react";
+import { Download } from "lucide-react";
 import { LogoMark } from "@/components/Logo";
+import ImageViewer from "@/components/files/ImageViewer";
+import MediaPlayer from "@/components/files/MediaPlayer";
+import OfficeViewer from "@/components/files/OfficeViewer";
+import PdfReader from "@/components/files/PdfReader";
+import TextViewer from "@/components/files/TextViewer";
+import VideoPlayer from "@/components/files/VideoPlayer";
 import { resolveShare, shareInfo } from "@/lib/media";
 import { getSetting } from "@/lib/settings";
 
@@ -13,6 +21,7 @@ type Props = { params: Promise<{ type: string; name: string }> };
 export const instant = false;
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await connection();
   const { type, name } = await params;
   const info = shareInfo(type, name);
   if (!info) return { title: "Not found", robots: { index: false } };
@@ -26,16 +35,28 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-/** A text/CSV file's first 200 KB, shown as plain text (React escapes it). */
+const TEXT_LIMIT = 1_000_000;
+
+/** A text/CSV file's first 1 MB, shown as text or a table (React escapes it). */
 async function textPreview(code: string, name: string) {
   const src = await resolveShare(code, name, false);
   if (!src) return null;
   const res = await fetch(src, { cache: "no-store", signal: AbortSignal.timeout(15_000) }).catch(() => null);
   if (!res?.ok) return null;
-  return (await res.text()).slice(0, 200_000);
+  const text = await res.text();
+  return { text: text.slice(0, TEXT_LIMIT), truncated: text.length > TEXT_LIMIT };
+}
+
+/** This request's own origin (the Office viewer fetches the file from it, so it must be public). */
+async function origin() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") || h.get("host") || "sakebul.com";
+  const proto = h.get("x-forwarded-proto") || (/^(localhost|127\.)/.test(host) ? "http" : "https");
+  return `${proto.split(",")[0]}://${host}`;
 }
 
 async function Viewer({ params }: Props) {
+  await connection(); // always looks up the live file (signed links use the clock)
   const { type, name } = await params;
   const info = shareInfo(type, name);
   if (!info) notFound();
@@ -46,37 +67,21 @@ async function Viewer({ params }: Props) {
     const src = await resolveShare(info.code, info.name, false);
     const exists = src ? await fetch(src, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8000) }).then((r) => r.ok, () => false) : false;
     if (!exists) notFound();
-    // eslint-disable-next-line @next/next/no-img-element
-    body = <img src={raw} alt={info.name} className="mx-auto max-h-[78vh] w-auto max-w-full rounded-xl border border-line object-contain" />;
+    body = <ImageViewer src={raw} alt={info.name} />;
   } else if (info.kind === "video" || info.kind === "audio") {
     const src = await resolveShare(info.code, info.name, false);
     if (!src) notFound();
-    body =
-      info.kind === "video" ? (
-        <video src={src} controls playsInline preload="metadata" className="mx-auto max-h-[78vh] w-full rounded-xl border border-line bg-black" />
-      ) : (
-        <div className="mx-auto max-w-xl rounded-xl border border-line bg-ink-2 p-6">
-          <p className="mb-4 truncate text-sm text-dim">{info.name}</p>
-          <audio src={src} controls preload="metadata" className="w-full" />
-        </div>
-      );
+    // Cloudinary makes a still frame of any video when its extension is swapped for .jpg.
+    const poster = info.kind === "video" ? src.replace(/\.[a-z0-9]+$/i, ".jpg") : undefined;
+    body = info.kind === "video" ? <VideoPlayer src={src} poster={poster} title={info.name} /> : <MediaPlayer src={src} kind="audio" title={info.name} />;
   } else if (info.ext === "txt" || info.ext === "csv") {
-    const text = await textPreview(info.code, info.name);
-    if (text === null) notFound();
-    body = <pre className="max-h-[78vh] overflow-auto rounded-xl border border-line bg-ink-2 p-5 font-mono text-sm leading-relaxed whitespace-pre-wrap text-paper/90">{text}</pre>;
+    const preview = await textPreview(info.code, info.name);
+    if (!preview) notFound();
+    body = <TextViewer text={preview.text} truncated={preview.truncated} csv={info.ext === "csv"} />;
+  } else if (info.ext === "pdf") {
+    body = <PdfReader src={raw} />;
   } else {
-    body = (
-      <div className="mx-auto flex max-w-md flex-col items-center gap-4 rounded-2xl border border-line bg-ink-2 p-10 text-center">
-        <FileText className="size-12 text-volt" />
-        <p className="break-all font-medium">{info.name}</p>
-        <p className="text-sm text-dim">{info.ext === "pdf" ? "PDF document" : `${info.ext.toUpperCase()} document`}</p>
-        {info.ext === "pdf" && (
-          <a href={raw} className="inline-flex h-11 items-center gap-2 rounded-lg bg-volt px-5 text-sm font-medium text-ink">
-            <ExternalLink className="size-4" /> View PDF
-          </a>
-        )}
-      </div>
-    );
+    body = <OfficeViewer fileUrl={`${await origin()}${raw}`} ext={info.ext} />;
   }
 
   return (
@@ -96,7 +101,7 @@ async function Viewer({ params }: Props) {
 
 export default function FilePage(props: Props) {
   return (
-    <div className="min-h-svh bg-ink text-paper">
+    <div className="min-h-svh overflow-x-clip bg-ink text-paper">
       <header className="mx-auto flex max-w-5xl items-center justify-between px-5 py-5">
         <Link href="/" className="flex items-center gap-2.5 text-sm text-dim hover:text-paper" aria-label="Sakebul Islam — home">
           <LogoMark className="size-8" /> sakebul.com

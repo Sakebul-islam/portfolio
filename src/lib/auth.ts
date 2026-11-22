@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { db, schema } from "@/db";
 import { clearSettingsMemo, encrypt, getSetting, getSettingStrict } from "./settings";
@@ -159,6 +160,9 @@ export async function endAllSessions() {
 }
 
 export async function isAdmin() {
+  // A session check is always request-time (cookies, the clock, the current epoch) — say so up front, so
+  // pages that call requireAdmin() first never hit Next's "Date.now() while prerendering" error.
+  await connection();
   if (!(await authConfigured())) return false;
   const raw = (await cookies()).get(COOKIE)?.value;
   if (!raw || raw.length > 300) return false;

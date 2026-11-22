@@ -9,9 +9,9 @@ const isProd = process.env.NODE_ENV === "production";
  * can't send data out), no plugins, frames, <base> hijacking or cross-site form posts.
  * The browser only talks to this site, plus Cloudinary's upload API from the admin.
  */
-const csp = [
+const cspFor = ({ wasm = false, frames = "'none'" } = {}) => [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${wasm ? " 'wasm-unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:", // covers on Cloudinary + images pasted into posts
   "font-src 'self' data:",
@@ -19,13 +19,19 @@ const csp = [
   "media-src 'self' https://res.cloudinary.com",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  "frame-src 'none'",
+  `frame-src ${frames}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
   "upgrade-insecure-requests",
 ].join("; ");
+const csp = cspFor();
+/**
+ * Shared-file viewer pages (/files/<type>/<name>) also need: WebAssembly for the PDF reader's image
+ * decoders, and Microsoft's Office viewer in a frame for Word / Excel / PowerPoint files.
+ */
+const viewerCsp = cspFor({ wasm: true, frames: "https://view.officeapps.live.com" });
 
 /** Security headers for every response. */
 const securityHeaders = [
@@ -49,6 +55,8 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Same key later in the list wins, so this replaces the policy on viewer pages only.
+      ...(isProd ? [{ source: "/files/:type/:name", headers: [{ key: "Content-Security-Policy", value: viewerCsp }] }] : []),
       // Admin no-store / noindex headers are added by src/proxy.ts ONLY for signed-in admin responses,
       // so strangers probing /admin get a response identical to any unknown URL.
     ];
