@@ -9,6 +9,7 @@ import { sendNewsletterBatch } from "./features/newsletter";
 import { pruneMonitor, recordUptime, type Ping } from "./features/monitor";
 import { scheduledBackupIfDue } from "./features/backups";
 import { pruneChatLogs } from "./features/ai-insights";
+import { pingNewPosts } from "./indexnow";
 
 const LAST_RUN_KEY = "maintenance.lastRun";
 const LAST_PRUNE_KEY = "maintenance.lastPrune";
@@ -69,6 +70,7 @@ async function runTasks(now: Date, pings: Ping[], run: (name: string, fn: () => 
 
   if (pings.length) await run("monitor", () => recordUptime(pings));
   await run("scheduling", () => releaseScheduledPosts(lastRun));
+  await run("indexnow", () => pingNewPosts(lastRun)); // new posts → Bing / ChatGPT search / Copilot right away
   await run("newsletter", sendNewsletterBatch);
   await run("leads", sendFollowUpReminders);
   await run("backups", scheduledBackupIfDue);

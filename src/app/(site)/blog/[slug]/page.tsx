@@ -10,6 +10,8 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { getPostBySlug, getPublishedPosts } from "@/lib/content";
 import Markdown from "@/components/Markdown";
 import { getSeo, ldJson } from "@/lib/seo";
+import { getProfile } from "@/lib/settings";
+import { extractFaq, extractSources, extractTakeaways } from "@/lib/post-seo";
 import { fmtDate } from "@/components/PostCard";
 import ShareButtons from "@/components/ShareButtons";
 import AuthorAvatar from "@/components/AuthorAvatar";
@@ -26,18 +28,26 @@ export async function generateMetadata({ params }: PageProps<"/blog/[slug]">): P
   const { slug } = await params;
   const post = await getPostBySlug(slug);
   if (!post) return { title: "Not found" };
+  const { siteUrl } = await getSeo();
   return {
     title: post.title,
     description: post.excerpt,
-    alternates: { canonical: `/blog/${post.slug}` },
+    keywords: post.tags,
+    authors: [{ name: "Sakebul Islam", url: siteUrl }],
+    alternates: { canonical: `/blog/${post.slug}`, types: { "application/rss+xml": "/blog/feed.xml" } },
     openGraph: {
       type: "article",
+      url: `/blog/${post.slug}`,
       title: post.title,
       description: post.excerpt,
       publishedTime: post.publishedAt,
-      authors: ["Sakebul Islam"],
+      modifiedTime: post.updatedAt,
+      authors: [siteUrl],
+      section: post.tags[0],
       tags: post.tags,
     },
+    twitter: { card: "summary_large_image", title: post.title, description: post.excerpt },
+    robots: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
   };
 }
 
@@ -51,8 +61,12 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
   const newer = i > 0 ? all[i - 1] : null;
   const older = i >= 0 && i < all.length - 1 ? all[i + 1] : null;
 
-  const { siteUrl } = await getSeo();
+  const [{ siteUrl }, profile] = await Promise.all([getSeo(), getProfile()]);
   const url = `${siteUrl}/blog/${post.slug}`;
+  // GEO: the facts AI assistants and rich results read — FAQ, the sources the post cites, its key takeaways.
+  const faq = extractFaq(post.content);
+  const citations = extractSources(post.content);
+  const takeaways = extractTakeaways(post.content);
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -64,16 +78,39 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
         headline: post.title,
         description: post.excerpt,
         datePublished: post.publishedAt,
-        dateModified: post.publishedAt,
+        dateModified: post.updatedAt,
         inLanguage: "en",
         keywords: post.tags.join(", "),
         wordCount: post.content.trim().split(/\s+/).length,
         timeRequired: `PT${post.readingMinutes}M`,
-        image: post.coverUrl ?? `${url}/opengraph-image`,
-        author: { "@type": "Person", "@id": `${siteUrl}/#person`, name: "Sakebul Islam", url: siteUrl, image: `${siteUrl}/author.jpg` },
+        ...(post.tags[0] && { articleSection: post.tags[0] }),
+        about: post.tags.map((t) => ({ "@type": "Thing", name: t })),
+        ...(takeaways.length && { abstract: takeaways.join(" ") }),
+        ...(citations.length && { citation: citations.map((c) => ({ "@type": "CreativeWork", name: c.name, url: c.url })) }),
+        image: post.coverUrl ? [post.coverUrl, `${url}/opengraph-image`] : `${url}/opengraph-image`,
+        author: {
+          "@type": "Person",
+          "@id": `${siteUrl}/#person`,
+          name: "Sakebul Islam",
+          url: siteUrl,
+          image: `${siteUrl}/author.jpg`,
+          jobTitle: profile.role,
+          sameAs: profile.socials.map((x) => x.href),
+        },
         publisher: { "@type": "Person", "@id": `${siteUrl}/#person`, name: "Sakebul Islam" },
         isPartOf: { "@type": "Blog", "@id": `${siteUrl}/blog#blog`, name: "Sakebul Islam — Blog", url: `${siteUrl}/blog` },
-      }
+      },
+      ...(faq.length
+        ? [
+            {
+              "@type": "FAQPage",
+              "@id": `${url}#faq`,
+              url,
+              isPartOf: { "@id": `${url}#article` },
+              mainEntity: faq.map((f) => ({ "@type": "Question", name: f.question, acceptedAnswer: { "@type": "Answer", text: f.answer } })),
+            },
+          ]
+        : []),
     ],
   };
 
@@ -111,7 +148,7 @@ async function Article({ params }: Pick<PageProps<"/blog/[slug]">, "params">) {
       {post.coverUrl && (
         <div className="relative mx-auto mt-10 aspect-[16/9] max-w-5xl overflow-hidden rounded-2xl border border-line">
           <Image src={post.coverUrl}
-                unoptimized={!canOptimize(post.coverUrl)} alt="" fill preload sizes="(min-width:1024px) 1024px, 100vw" className="object-cover" />
+                unoptimized={!canOptimize(post.coverUrl)} alt={post.title} fill preload sizes="(min-width:1024px) 1024px, 100vw" className="object-cover" />
         </div>
       )}
 

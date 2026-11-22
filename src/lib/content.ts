@@ -19,6 +19,8 @@ export type Post = {
   coverUrl: string | null;
   tags: string[];
   publishedAt: string; // ISO
+  /** Last edit (ISO) — never earlier than publishedAt. */
+  updatedAt: string;
   readingMinutes: number;
 };
 
@@ -34,6 +36,7 @@ function toPost(r: typeof schema.posts.$inferSelect): Post {
     coverUrl: r.coverUrl,
     tags: r.tags,
     publishedAt: (r.publishedAt ?? r.createdAt).toISOString(),
+    updatedAt: new Date(Math.max((r.publishedAt ?? r.createdAt).getTime(), r.updatedAt.getTime())).toISOString(),
     readingMinutes: readingMinutes(r.content),
   };
 }

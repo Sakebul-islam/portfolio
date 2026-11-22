@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getPublishedPosts } from "@/lib/content";
 import BlogIndex from "@/components/BlogIndex";
 import SubscribeBox from "@/components/SubscribeBox";
+import { getSeo, ldJson } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "Blog",
@@ -12,9 +13,34 @@ export const metadata: Metadata = {
 };
 
 export default async function BlogPage() {
-  const posts = await getPublishedPosts();
+  const [posts, { siteUrl }] = await Promise.all([getPublishedPosts(), getSeo()]);
+  // schema.org Blog with its posts — helps search engines and AI assistants find and attribute every article.
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "@id": `${siteUrl}/blog#blog`,
+    url: `${siteUrl}/blog`,
+    name: "Sakebul Islam — Blog",
+    description: metadata.description,
+    inLanguage: "en",
+    author: { "@id": `${siteUrl}/#person` },
+    publisher: { "@id": `${siteUrl}/#person` },
+    isPartOf: { "@id": `${siteUrl}/#website` },
+    blogPost: posts.slice(0, 50).map((p) => ({
+      "@type": "BlogPosting",
+      "@id": `${siteUrl}/blog/${p.slug}#article`,
+      url: `${siteUrl}/blog/${p.slug}`,
+      headline: p.title,
+      description: p.excerpt,
+      datePublished: p.publishedAt,
+      dateModified: p.updatedAt,
+      ...(p.coverUrl && { image: p.coverUrl }),
+      keywords: p.tags.join(", "),
+    })),
+  };
   return (
     <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
     <main className="page-glow mx-auto max-w-[1400px] px-5 pt-36 pb-20 sm:px-8">
       <Breadcrumbs items={[{ label: "Blog" }]} />
       <p className="label mt-8">Blog · {posts.length} article{posts.length === 1 ? "" : "s"}</p>
