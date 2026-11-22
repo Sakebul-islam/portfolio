@@ -25,6 +25,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "profile.email", label: "Public email", group: "profile", type: "email", default: "mdsakebul66@gmail.com", public: true },
   { key: "profile.phone", label: "Phone", group: "profile", type: "tel", default: "+880 1797-969040", public: true },
   { key: "profile.location", label: "Location", group: "profile", default: "Dhaka, Bangladesh", public: true },
+  { key: "profile.employerUrl", label: "Employer website", group: "profile", type: "url", default: "https://www.unlocklive.com", public: true, hint: "Your current company's website — connects you to it in Google's Knowledge Graph." },
   { key: "profile.resume", label: "Resume link", group: "profile", type: "url", default: "https://drive.google.com/uc?export=download&id=1Zq_V83n_2IKy0IfZoZFVrqtY6DkHIyP9", public: true },
 
   // Social
@@ -34,6 +35,16 @@ export const SETTINGS: SettingDef[] = [
   { key: "social.x", label: "X (Twitter)", group: "social", type: "url", default: "", public: true, placeholder: "https://x.com/…" },
   { key: "social.instagram", label: "Instagram", group: "social", type: "url", default: "", public: true, placeholder: "https://instagram.com/…" },
   { key: "social.youtube", label: "YouTube", group: "social", type: "url", default: "", public: true, placeholder: "https://youtube.com/@…" },
+  {
+    key: "social.other",
+    label: "Other profile links",
+    group: "social",
+    type: "textarea",
+    default: "",
+    public: true,
+    placeholder: "One per line — e.g. https://dev.to/…, https://stackoverflow.com/users/…, https://medium.com/@…",
+    hint: "Every profile that is really you (and ideally links back to this site). Google uses these to recognise you as one person — the basis for a Knowledge Panel. Not shown on the page.",
+  },
 
   // Availability
   { key: "status.available", label: "Show “available” badge", group: "status", type: "toggle", default: "true", public: true },

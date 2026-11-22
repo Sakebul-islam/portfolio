@@ -38,6 +38,10 @@ function validate(def: SettingDef, raw: string): string {
     if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error(`${def.label} must be an http(s) link.`);
   }
   if (def.type === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) throw new Error(`${def.label} must be a valid email.`);
+  if (def.key === "social.other") {
+    const bad = v.split(/[\s,]+/).filter(Boolean).find((u) => !/^https:\/\/[^\s]+$/.test(u));
+    if (bad) throw new Error(`Other profile links: “${bad.slice(0, 60)}” must be a full https:// link.`);
+  }
   return v;
 }
 

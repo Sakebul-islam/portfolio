@@ -143,6 +143,9 @@ export type SiteProfile = {
   location: string;
   resume: string;
   socials: { label: string; href: string }[];
+  /** Extra profile URLs (Settings → Social → Other profile links) — for structured data only. */
+  otherProfiles: string[];
+  employerUrl: string;
   available: boolean;
   availableText: string;
   features: { chat: boolean; preloader: boolean; timeTab: boolean; contactForm: boolean };
@@ -173,6 +176,12 @@ export async function getProfile(): Promise<SiteProfile> {
     location: s["profile.location"],
     resume: s["profile.resume"],
     socials,
+    otherProfiles: (s["social.other"] ?? "")
+      .split(/[\s,]+/)
+      .map((u) => u.trim())
+      .filter((u) => /^https:\/\/[^\s]+$/.test(u))
+      .slice(0, 20),
+    employerUrl: s["profile.employerUrl"] ?? "",
     available: on("status.available"),
     availableText: s["status.text"],
     features: {

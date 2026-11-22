@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { getJobs, getProjects, TAGS } from "./content";
+import { getJobs, getProjects, getSiteUpdatedAt, TAGS } from "./content";
 import { SETTINGS_TAG, getProfile, getSettings, type SiteProfile } from "./settings";
 import { stack } from "./data";
 
@@ -37,15 +37,24 @@ export async function siteJsonLd() {
   "use cache";
   cacheLife("hours");
   cacheTag(SETTINGS_TAG, TAGS.jobs, TAGS.projects);
-  const [seo, profile, jobs, projects] = await Promise.all([getSeo(), getProfile(), getJobs(), getProjects()]);
-  return buildGraph(seo, profile, jobs, projects);
+  const [seo, profile, jobs, projects, site] = await Promise.all([getSeo(), getProfile(), getJobs(), getProjects(), getSiteUpdatedAt()]);
+  return buildGraph(seo, profile, jobs, projects, site.home);
 }
 
-function buildGraph(seo: Seo, profile: SiteProfile, jobs: Awaited<ReturnType<typeof getJobs>>, projects: Awaited<ReturnType<typeof getProjects>>) {
+function buildGraph(
+  seo: Seo,
+  profile: SiteProfile,
+  jobs: Awaited<ReturnType<typeof getJobs>>,
+  projects: Awaited<ReturnType<typeof getProjects>>,
+  updatedAt: string | null,
+) {
   const url = seo.siteUrl;
   const current = jobs.find((j) => j.end === null) ?? jobs[0];
   const [city, country] = profile.location.split(",").map((s) => s.trim());
   const personId = `${url}/#person`;
+  const [givenName, ...rest] = profile.name.trim().split(/\s+/);
+  // Every profile that is really you — the same person everywhere is what lets Google build a Knowledge Panel.
+  const sameAs = [...new Set([...profile.socials.map((s) => s.href), ...profile.otherProfiles])];
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -53,19 +62,27 @@ function buildGraph(seo: Seo, profile: SiteProfile, jobs: Awaited<ReturnType<typ
         "@type": "Person",
         "@id": personId,
         name: profile.name,
+        ...(rest.length && { givenName, familyName: rest.join(" ") }),
         url,
-        image: `${url}/me.png`,
+        mainEntityOfPage: { "@id": `${url}/#profile` },
+        image: { "@type": "ImageObject", "@id": `${url}/#portrait`, url: `${url}/me.png`, caption: profile.name },
         email: `mailto:${profile.email}`,
         jobTitle: current?.title ?? profile.role,
         description: seo.description,
         ...(current && {
-          worksFor: { "@type": "Organization", name: current.company, address: current.location },
+          worksFor: {
+            "@type": "Organization",
+            name: current.company,
+            address: current.location,
+            ...(profile.employerUrl && { url: profile.employerUrl, sameAs: [profile.employerUrl] }),
+          },
         }),
         address: { "@type": "PostalAddress", addressLocality: city, addressCountry: country ?? "Bangladesh" },
+        nationality: { "@type": "Country", name: country ?? "Bangladesh" },
         homeLocation: { "@type": "Place", name: "Dinajpur Sadar, Dinajpur, Bangladesh" },
         knowsAbout: [...stack, "Frontend development", "Web performance", "UI animation", "AI-driven software engineering"],
         knowsLanguage: ["en", "bn"],
-        sameAs: profile.socials.map((s) => s.href),
+        sameAs,
         hasOccupation: {
           "@type": "Occupation",
           name: current?.title ?? profile.role,
@@ -99,6 +116,8 @@ function buildGraph(seo: Seo, profile: SiteProfile, jobs: Awaited<ReturnType<typ
         name: seo.title,
         mainEntity: { "@id": personId },
         isPartOf: { "@id": `${url}/#website` },
+        primaryImageOfPage: { "@id": `${url}/#portrait` },
+        ...(updatedAt && { dateModified: updatedAt }),
       },
     ],
   };

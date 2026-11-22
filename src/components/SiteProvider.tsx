@@ -7,6 +7,8 @@ const defaults: SiteProfile = {
   ...fallback,
   available: true,
   availableText: "Available for new opportunities",
+  otherProfiles: [],
+  employerUrl: "",
   features: { chat: true, preloader: true, timeTab: true, contactForm: true },
 };
 
