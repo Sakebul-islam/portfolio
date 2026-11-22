@@ -100,6 +100,20 @@ export async function getSettings<K extends string>(keys: K[]) {
   return out;
 }
 
+/**
+ * A hint that a secret is saved, without revealing it: "••••dc58" for keys; for a pasted service-account
+ * .json, the (non-secret) account email instead of the file's last characters.
+ */
+function maskSecret(value: string) {
+  try {
+    const j = JSON.parse(value) as { type?: string; client_email?: string };
+    if (j.type === "service_account" && j.client_email) return `Saved: ${j.client_email}`;
+  } catch {
+    /* not JSON */
+  }
+  return `••••${value.trim().slice(-4)}`;
+}
+
 /** For the admin page: where each value currently comes from, with secrets masked. */
 export async function settingsForAdmin() {
   const rows = await savedRows();
@@ -112,7 +126,7 @@ export async function settingsForAdmin() {
       key: d.key,
       source,
       value: d.secret ? "" : value, // secrets never leave the server
-      masked: d.secret && value ? `••••${value.slice(-4)}` : "",
+      masked: d.secret && value ? maskSecret(value) : "",
       updatedAt: saved?.updatedAt?.toISOString() ?? null,
     };
   });
