@@ -4,6 +4,7 @@ import { and, eq, gt, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSeo } from "./seo";
 import { submitSitemapToGoogle } from "./google-search-console";
+import { submitUrlsToBing } from "./bing-webmaster";
 
 /**
  * IndexNow (https://www.indexnow.org): tells Bing, Yandex, Naver, Seznam … about a new page the moment it
@@ -57,16 +58,18 @@ export async function pingNewPosts(since: Date): Promise<string> {
 }
 
 /**
- * Tells search engines about these posts right now: Bing & co. via IndexNow, Google via a sitemap resubmit
- * (each reported; one failing doesn't stop the other). Called the moment a post is published or edited,
- * and by the scheduler for posts whose scheduled time just arrived.
+ * Tells search engines about these posts right now: Bing & co. via IndexNow AND Bing's Submission API,
+ * Google via a sitemap resubmit (each reported; one failing doesn't stop the others). Called the moment a
+ * post is published or edited, and by the scheduler for posts whose scheduled time just arrived.
  */
 export async function announcePosts(slugs: string[]): Promise<string> {
   if (!slugs.length) return "indexnow: nothing to send";
   const { siteUrl } = await getSeo();
-  const [bing, google] = await Promise.all([
-    pingIndexNow([...slugs.map((s) => `${siteUrl}/blog/${s}`), `${siteUrl}/blog`, `${siteUrl}/blog/feed.xml`]).catch((e) => `indexnow: ${(e as Error).message}`),
+  const pages = [...slugs.map((s) => `${siteUrl}/blog/${s}`), `${siteUrl}/blog`];
+  const [indexnow, bingApi, google] = await Promise.all([
+    pingIndexNow([...pages, `${siteUrl}/blog/feed.xml`]).catch((e) => `indexnow: ${(e as Error).message}`),
+    submitUrlsToBing(pages).catch((e) => `bing api: ${(e as Error).message}`),
     submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`),
   ]);
-  return `${bing} · ${google}`;
+  return `${indexnow} · ${bingApi} · ${google}`;
 }

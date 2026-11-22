@@ -10,6 +10,7 @@ import { pruneMonitor, recordUptime, type Ping } from "./features/monitor";
 import { scheduledBackupIfDue } from "./features/backups";
 import { pruneChatLogs } from "./features/ai-insights";
 import { pingNewPosts } from "./indexnow";
+import { bingDailyCatchUp } from "./bing-webmaster";
 
 const LAST_RUN_KEY = "maintenance.lastRun";
 const LAST_PRUNE_KEY = "maintenance.lastPrune";
@@ -82,6 +83,7 @@ async function runTasks(now: Date, pings: Ping[], run: (name: string, fn: () => 
     await run("analytics", pruneAnalytics);
     await run("ai-insights", pruneChatLogs);
     await run("monitor-prune", pruneMonitor);
+    await run("bing-catch-up", bingDailyCatchUp); // resubmit pages Bing hasn't crawled yet
   }
   return report;
 }

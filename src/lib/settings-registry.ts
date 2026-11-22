@@ -53,6 +53,14 @@ export const SETTINGS: SettingDef[] = [
   { key: "seo.googleVerification", label: "Google Search Console code", group: "seo", public: true, placeholder: "content value of the google-site-verification meta tag" },
   { key: "seo.bingVerification", label: "Bing Webmaster code", group: "seo", public: true, placeholder: "content value of the msvalidate.01 meta tag" },
   {
+    key: "seo.bingApiKey",
+    label: "Bing Webmaster API key",
+    group: "seo",
+    secret: true,
+    placeholder: "From Bing Webmaster Tools → Settings → API access",
+    hint: "Optional. Lets the site submit new and edited posts to Bing (which also feeds DuckDuckGo, Yahoo, ChatGPT search and Copilot) and resubmit pages Bing hasn't crawled yet, once a day.",
+  },
+  {
     key: "seo.googleServiceAccount",
     label: "Google service account key (JSON)",
     group: "seo",
