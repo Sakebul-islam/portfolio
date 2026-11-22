@@ -1,13 +1,15 @@
 "use server";
 import { eq } from "drizzle-orm";
 import { updateTag } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { db, schema } from "@/db";
 import { createSession, destroySession, endAllSessions, isAdmin, passwordMatches, requireAdmin } from "@/lib/auth";
 import { TAGS } from "@/lib/content";
 import { slugify } from "@/lib/slug";
 import { formId } from "@/lib/ids";
-import { destroyAsset, uploadSignature } from "@/lib/cloudinary";
+import { destroyAsset, ownImagesIn, uploadSignature } from "@/lib/cloudinary";
+import { announcePosts } from "@/lib/indexnow";
 import { ValidationError, audit, checkLimits, clientInfo, maxLen, pause, rateLimit, resetLimit, safeUrl, waitText } from "@/lib/security";
 
 export type FormState = { error?: string; ok?: boolean; locked?: boolean } | undefined;
@@ -118,6 +120,7 @@ export async function savePost(_: FormState, form: FormData): Promise<FormState>
 
   let savedId = id;
   let oldCover: string | null = null;
+  let liveNow = false; // published with a publish time that has already arrived
   try {
     const d = needDb();
     if (id) {
@@ -126,10 +129,9 @@ export async function savePost(_: FormState, form: FormData): Promise<FormState>
         .from(schema.posts)
         .where(eq(schema.posts.id, id));
       oldCover = current?.coverUrl ?? null;
-      await d
-        .update(schema.posts)
-        .set({ ...values, publishedAt: published ? (current?.publishedAt ?? new Date()) : current?.publishedAt ?? null })
-        .where(eq(schema.posts.id, id));
+      const publishedAt = published ? (current?.publishedAt ?? new Date()) : current?.publishedAt ?? null;
+      await d.update(schema.posts).set({ ...values, publishedAt }).where(eq(schema.posts.id, id));
+      liveNow = published && !!publishedAt && publishedAt <= new Date();
       if (current?.slug && current.slug !== slug) updateTag(`post:${current.slug}`);
     } else {
       const [row] = await d
@@ -137,6 +139,7 @@ export async function savePost(_: FormState, form: FormData): Promise<FormState>
         .values({ ...values, publishedAt: published ? new Date() : null })
         .returning({ id: schema.posts.id });
       savedId = row.id;
+      liveNow = published;
     }
   } catch (err) {
     return { error: errorMessage(err) };
@@ -145,6 +148,8 @@ export async function savePost(_: FormState, form: FormData): Promise<FormState>
   if (oldCover && oldCover !== values.coverUrl) await destroyAsset(oldCover);
   updateTag(TAGS.posts);
   updateTag(`post:${slug}`);
+  // New or edited live post → tell Google, Bing & co. straight away (after the response, so saving stays fast).
+  if (liveNow) after(() => announcePosts([slug]).catch(() => {}));
   if (!id) redirect(`/admin/posts/${savedId}?saved=1`);
   return { ok: true };
 }
@@ -157,8 +162,10 @@ export async function deletePost(form: FormData) {
   const [row] = await d
     .delete(schema.posts)
     .where(eq(schema.posts.id, id))
-    .returning({ slug: schema.posts.slug, coverUrl: schema.posts.coverUrl });
-  await destroyAsset(row?.coverUrl);
+    .returning({ slug: schema.posts.slug, coverUrl: schema.posts.coverUrl, content: schema.posts.content });
+  // Remove the post's images from Cloudinary too: the cover and every image inside the article
+  // (each is kept if another post, cover or project still uses it).
+  if (row) for (const url of [row.coverUrl, ...(await ownImagesIn(row.content))]) await destroyAsset(url);
   updateTag(TAGS.posts);
   if (row) updateTag(`post:${row.slug}`);
   redirect("/admin/posts");

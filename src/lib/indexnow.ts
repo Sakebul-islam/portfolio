@@ -53,10 +53,19 @@ export async function pingNewPosts(since: Date): Promise<string> {
     .from(schema.posts)
     .where(and(eq(schema.posts.published, true), gt(schema.posts.publishedAt, from), lte(schema.posts.publishedAt, now)));
   if (!live.length) return "indexnow: no new posts";
+  return announcePosts(live.map((p) => p.slug));
+}
+
+/**
+ * Tells search engines about these posts right now: Bing & co. via IndexNow, Google via a sitemap resubmit
+ * (each reported; one failing doesn't stop the other). Called the moment a post is published or edited,
+ * and by the scheduler for posts whose scheduled time just arrived.
+ */
+export async function announcePosts(slugs: string[]): Promise<string> {
+  if (!slugs.length) return "indexnow: nothing to send";
   const { siteUrl } = await getSeo();
-  // Bing & co. via IndexNow, Google via a sitemap resubmit (each reported; one failing doesn't stop the other).
   const [bing, google] = await Promise.all([
-    pingIndexNow([...live.map((p) => `${siteUrl}/blog/${p.slug}`), `${siteUrl}/blog`, `${siteUrl}/blog/feed.xml`]).catch((e) => `indexnow: ${(e as Error).message}`),
+    pingIndexNow([...slugs.map((s) => `${siteUrl}/blog/${s}`), `${siteUrl}/blog`, `${siteUrl}/blog/feed.xml`]).catch((e) => `indexnow: ${(e as Error).message}`),
     submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`),
   ]);
   return `${bing} · ${google}`;

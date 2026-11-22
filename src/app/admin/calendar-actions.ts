@@ -1,12 +1,14 @@
 "use server";
 import { eq } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { getConfig, zonedInstant, zonedNow } from "@/lib/autoblog/config";
 import { TAGS } from "@/lib/content";
 import { isUuid } from "@/lib/ids";
 import { audit } from "@/lib/security";
+import { announcePosts } from "@/lib/indexnow";
 
 type Result = { ok?: boolean; error?: string; at?: string };
 
@@ -110,6 +112,7 @@ export async function publishNow(id: string): Promise<Result> {
     await db!.update(schema.posts).set({ published: true, publishedAt: at, updatedAt: at }).where(eq(schema.posts.id, id));
     await audit("post_published_now", true, post.slug);
     refresh(post.slug);
+    after(() => announcePosts([post.slug]).catch(() => {})); // search engines hear about it right away
     return { ok: true, at: at.toISOString() };
   } catch (err) {
     return { error: (err as Error).message };

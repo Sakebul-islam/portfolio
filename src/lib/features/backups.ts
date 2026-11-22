@@ -412,7 +412,7 @@ export async function backupStatus() {
 export type BackupStatus = Awaited<ReturnType<typeof backupStatus>>;
 
 /**
- * Called by the scheduler every ~5 minutes. Makes the daily cloud backup once its scheduled time has passed.
+ * Called by the scheduler every ~2 minutes. Makes the daily cloud backup once its scheduled time has passed.
  * If an automatic backup fails, it retries hourly and emails the owner once (until a backup succeeds again).
  */
 export async function scheduledBackupIfDue(): Promise<string> {

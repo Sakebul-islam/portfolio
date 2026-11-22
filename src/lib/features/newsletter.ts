@@ -10,7 +10,7 @@ import { rateLimit } from "@/lib/security";
  * Newsletter (feature 7): subscribers (single opt-in — active the moment they sign up) get one email
  * per newly published post.
  *
- * - The scheduler calls sendNewsletterBatch() every ~5 minutes. Each call emails a small batch
+ * - The scheduler calls sendNewsletterBatch() every ~2 minutes. Each call emails a small batch
  *   (≤ 20 people, ≤ ~9 s) and saves a cursor after every single email, so a cut-off run never
  *   sends anyone the same post twice.
  * - Only posts published after auto-send was switched on ("enabledAt") are sent automatically,

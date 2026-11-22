@@ -230,5 +230,17 @@ export async function fetchPublicText(raw: string) {
 
   if (body.length < 120 && !description)
     throw new SourceError("The page has almost no readable text (it may load content with JavaScript). Paste the details into Quick add instead.");
-  return { url: finalUrl, title: title.slice(0, 200), description: description.slice(0, 500), body };
+  // The article's lead image, as it shares it on social media (og:image / twitter:image) — https only.
+  const meta = (name: string) =>
+    pick(new RegExp(`<meta[^>]+(?:property|name)=["']${name}["'][^>]+content=["']([^"']+)["']`, "i")) ||
+    pick(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name)=["']${name}["']`, "i"));
+  const rawImage = decode(meta("og:image:secure_url") || meta("og:image") || meta("twitter:image") || meta("twitter:image:src"));
+  let image = "";
+  try {
+    const u = rawImage ? new URL(rawImage, finalUrl) : null;
+    if (u?.protocol === "https:") image = u.href.slice(0, 1000);
+  } catch {
+    /* no usable image */
+  }
+  return { url: finalUrl, title: title.slice(0, 200), description: description.slice(0, 500), body, image };
 }

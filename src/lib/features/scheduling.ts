@@ -9,7 +9,7 @@ import { getConfig, zonedInstant, zonedNow, type AutoblogConfig } from "@/lib/au
  * Content calendar (feature 6).
  *
  * A "scheduled" post is simply published = true with a future publishedAt: the public blog already
- * hides posts until publishedAt <= now, but its list is cached — so the scheduler (every 5 minutes)
+ * hides posts until publishedAt <= now, but its list is cached — so the scheduler (every 2 minutes)
  * calls releaseScheduledPosts() to refresh the blog the moment a post's time arrives.
  */
 export async function releaseScheduledPosts(since: Date): Promise<string> {

@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import nodemailer from "nodemailer";
 
 /**
- * Netlify Scheduled Function — the site's clock (every 5 minutes).
+ * Netlify Scheduled Function — the site's clock (every 2 minutes).
  *
  * 1. Auto-blog: pokes /api/cron/autoblog, which decides (from Admin → Auto-blog) whether to research,
  *    write or publish. Each poke does one short stage; we keep poking while there's more to do.
@@ -29,7 +29,7 @@ async function alertDown(site: string, detail: string) {
   const pass = process.env.GMAIL_APP_PASSWORD;
   const to = process.env.CONTACT_TO || user;
   if (!user || !pass || !to) return;
-  if (new Date().getUTCMinutes() >= 5) return; // at most one alert per hour while down
+  if (new Date().getUTCMinutes() >= 2) return; // at most one alert per hour while down (first run of the hour)
   const t = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
   await t.sendMail({
     from: { name: "sakebul.com monitor", address: user },
@@ -56,7 +56,7 @@ export default async function autoblogCron() {
       if (!res.ok || !(last as { more?: boolean })?.more) break;
     } catch (err) {
       last = String(err);
-      break; // the next tick (5 min later) continues from where this stopped
+      break; // the next tick (2 min later) continues from where this stopped
     }
   }
 
@@ -84,5 +84,6 @@ export default async function autoblogCron() {
   return new Response("ok");
 }
 
-// Every 5 minutes (UTC). The actual times are set in the admin.
-export const config = { schedule: "*/5 * * * *" };
+// Every 2 minutes (UTC): scheduled posts go live — and reach search engines — within 2 minutes.
+// The actual times are set in the admin.
+export const config = { schedule: "*/2 * * * *" };

@@ -47,7 +47,7 @@ export default async function MonitorPage() {
     <>
       <PageHead title="Monitor" />
       <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Every 5 minutes the scheduler opens your homepage and <code className="text-paper">/blog</code> and records whether they answered and how
+        Every 2 minutes the scheduler opens your homepage and <code className="text-paper">/blog</code> and records whether they answered and how
         fast. On the live site that&apos;s the Netlify scheduled function; on your computer it runs every 5 minutes while{" "}
         <code className="text-paper">npm run dev</code> is running. If every page fails twice in a row you get one email, and another when it&apos;s
         back up.
@@ -70,7 +70,7 @@ export default async function MonitorPage() {
               Last check <span className="text-paper">{ago(latest.at, now)}</span> · {fmtWhen(latest.at)}
             </p>
           ) : (
-            <p className="relative mt-3 text-sm text-dim">The first check is recorded within 5 minutes of the scheduler running.</p>
+            <p className="relative mt-3 text-sm text-dim">The first check is recorded within 2 minutes of the scheduler running.</p>
           )}
           {failingNow.length > 0 && (
             <ul className="relative mt-3 space-y-1 font-mono text-xs text-red-300">

@@ -6,10 +6,11 @@ import nodemailer from "nodemailer";
 import { GoogleGenAI } from "@google/genai";
 import { db, schema } from "@/db";
 import { TAGS } from "@/lib/content";
-import { uploadRemote } from "@/lib/cloudinary";
+import { destroyAsset, uploadRemote, uploadRemoteInfo } from "@/lib/cloudinary";
 import { aiErrorMessage, generateGemini, isTransientAiError } from "@/lib/gemini";
 import { getSetting, getSettings } from "@/lib/settings";
 import { getSeo } from "@/lib/seo";
+import { announcePosts } from "@/lib/indexnow";
 import { slugify } from "@/lib/slug";
 import { fetchPublicText } from "@/lib/web-source";
 import { getConfig, getCovers, nextSchedule, saveAiImageStatus, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
@@ -58,6 +59,8 @@ type Research = {
   imageQuery?: string;
   /** 2–3 specific photo-search phrases for this article (most specific first). */
   imageQueries?: string[];
+  /** Lead images of the source articles (og:image), for the "source articles" image mode. */
+  sourceImages?: { url: string; articleUrl: string; articleTitle: string; publisher: string }[];
   /** Original URLs of extra photos used inside the post (so later posts don't repeat them). */
   photos?: string[];
   /** Stories read so far while the research stage works through the sources in batches. */
@@ -515,9 +518,9 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
     items.map(async (it) => {
       try {
         const p = await fetchPublicText(it.url);
-        return { ...it, text: `${p.description}\n${p.body}`.slice(0, 9000) };
+        return { ...it, text: `${p.description}\n${p.body}`.slice(0, 9000), image: p.image };
       } catch {
-        return { ...it, text: it.summary };
+        return { ...it, text: it.summary, image: "" };
       }
     }),
   );
@@ -606,6 +609,9 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
     .values({ slug, title, excerpt: draft.excerpt.slice(0, 300), content, tags, published: false, publishedAt: publishAt })
     .returning({ id: schema.posts.id });
   await db!.update(schema.autoblogRuns).set({ postId: post.id }).where(eq(schema.autoblogRuns.id, id));
+  research.sourceImages = pages
+    .filter((p) => p.image)
+    .map((p) => ({ url: p.image, articleUrl: p.url, articleTitle: p.title, publisher: p.source }));
   research.imageQuery = draft.imageQuery;
   research.imageQueries = draft.imageQueries;
   await saveResearch(id, research);
@@ -757,7 +763,8 @@ async function stageCover(id: string, cfg: AutoblogConfig, research: Research, p
   );
 
   // Try in order (every image ends up in Cloudinary; the post only uses the Cloudinary copy).
-  const order: ("ai" | "web" | "library")[] = cfg.coverMode === "ai" ? ["ai", "web", "library"] : cfg.coverMode === "web" ? ["web", "library"] : ["library"];
+  const order: ("source" | "ai" | "web" | "library")[] =
+    cfg.coverMode === "source" ? ["source", "web", "library"] : cfg.coverMode === "ai" ? ["ai", "web", "library"] : cfg.coverMode === "web" ? ["web", "library"] : ["library"];
   let cover: { url: string; credit: string; inline?: string } | null = null;
   for (const how of order) {
     try {
@@ -765,13 +772,14 @@ async function stageCover(id: string, cfg: AutoblogConfig, research: Research, p
         cover = { url: await generateCover(post.title, post.excerpt, post.slug), credit: "" };
         await saveAiImageStatus({ ok: true, at: new Date().toISOString() });
         await addLog(id, "Generated a cover image with Gemini — saved to Cloudinary.");
-      } else if (how === "web") cover = await webPhotos(id, post, research, used);
+      } else if (how === "source") cover = await sourceImages(id, post, research);
+      else if (how === "web") cover = await webPhotos(id, post, research, used);
       else cover = await libraryCover(id, post, research, used);
       if (cover) break;
     } catch (err) {
       const why = how === "ai" ? aiErrorMessage(err) : (err as Error).message;
       if (how === "ai") await saveAiImageStatus({ ok: false, at: new Date().toISOString(), reason: why, billing: (err as { status?: number }).status === 429 });
-      await addLog(id, `${how === "ai" ? "Gemini image" : how === "web" ? "Public photo" : "Library photo"} unavailable (${why}) — trying the next option.`);
+      await addLog(id, `${how === "ai" ? "Gemini image" : how === "source" ? "Source article image" : how === "web" ? "Public photo" : "Library photo"} unavailable (${why}) — trying the next option.`);
     }
   }
   if (!cover) {
@@ -871,6 +879,54 @@ async function webPhotos(id: string, post: PostRow, research: Research, used: Se
   return { url, credit: creditLine("Cover photo", coverImg), inline };
 }
 
+/** Photo agencies / stock sites whose images are sold under licence — never reused, even when a news article shows them. */
+const AGENCY_HOSTS = /(^|\.)(gettyimages|shutterstock|alamy|istockphoto|dreamstime|depositphotos|reuters|reutersmedia|apnews|ap\.org|afp|epa|zumapress|bloomberg)\./i;
+
+/**
+ * The lead images of the source articles the post is based on (their og:image), copied into Cloudinary and
+ * credited with a link to the article. Logos, icons and tiny or oddly shaped images are rejected.
+ */
+async function sourceImages(id: string, post: PostRow, research: Research) {
+  const list = (research.sourceImages ?? []).filter((s) => {
+    try {
+      return !AGENCY_HOSTS.test(new URL(s.url).hostname) && !/logo|icon|favicon|avatar|placeholder|default[-_]?(og|share|social)/i.test(s.url);
+    } catch {
+      return false;
+    }
+  });
+  if (!list.length) {
+    await addLog(id, research.sourceImages?.length ? "The source articles' images are from photo agencies or are logos — skipped." : "The source articles have no lead image.");
+    return null;
+  }
+  const kept: { img: (typeof list)[number]; url: string }[] = [];
+  for (const [n, img] of list.entries()) {
+    if (kept.length === 2) break;
+    const publicId = n === 0 || !kept.length ? post.slug : `${post.slug}-photo-${randomUUID().slice(0, 8)}`;
+    try {
+      const up = await uploadRemoteInfo(img.url, "blog", publicId);
+      const ratio = up.width / Math.max(1, up.height);
+      if (up.width < 700 || up.height < 350 || ratio < 1.2 || ratio > 2.6 || up.format === "svg") {
+        await destroyAsset(up.url);
+        await addLog(id, `Skipped ${img.publisher}'s image (${up.width}×${up.height} — too small or not a landscape photo).`);
+        continue;
+      }
+      kept.push({ img, url: up.url });
+    } catch (err) {
+      await addLog(id, `Couldn't copy ${img.publisher}'s image (${(err as Error).message}).`);
+    }
+  }
+  if (!kept.length) return null;
+  const credit = (what: string, s: (typeof list)[number]) =>
+    `*${what}: from [“${s.articleTitle.replace(/[[\]()*_`<>|\\]/g, "").slice(0, 120) || s.publisher}”](${safeHttpsUrl(s.articleUrl) ?? s.articleUrl}) — ${s.publisher.replace(/[[\]()*_`<>|\\]/g, "")}.*`;
+  const [cover, second] = kept;
+  const inline = second ? `![${second.img.articleTitle.replace(/[[\]()*_`<>|\\]/g, "").slice(0, 120)}](${second.url})\n\n${credit("Image", second.img)}` : undefined;
+  research.cover = cover.img.url;
+  research.photos = second ? [second.img.url] : [];
+  await saveResearch(id, research);
+  await addLog(id, `Cover: the lead image of “${cover.img.articleTitle}” (${cover.img.publisher})${second ? ` + ${second.img.publisher}'s image inside the article` : ""} — saved to Cloudinary, credited and linked.`);
+  return { url: cover.url, credit: credit("Cover image", cover.img), inline };
+}
+
 /** How many meaningful words two texts share. */
 function wordOverlap(a: string, b: string) {
   const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9+#.]+/).filter((w) => w.length > 3));
@@ -952,6 +1008,8 @@ async function stageFinish(id: string, research: Research, postId: string | null
   revalidateTag(TAGS.posts, { expire: 0 });
   revalidateTag(`post:${post.slug}`, { expire: 0 });
   await addLog(id, `Published at ${at.toISOString()}.`);
+  // Live right now → tell Google, Bing & co. immediately (a later scheduled time is handled by the scheduler).
+  if (at <= new Date()) await addLog(id, `Search engines: ${await announcePosts([post.slug]).catch((e) => (e as Error).message)}`);
   await notify("published", { topic: post.title, postId: pid, slug: post.slug }).catch((e) => addLog(id, `Email failed: ${e.message}`));
   return "published";
 }

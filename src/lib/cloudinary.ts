@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { eq, or } from "drizzle-orm";
+import { eq, like, or } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSettings } from "./settings";
 
@@ -44,6 +44,22 @@ export async function uploadRemote(file: string, sub: "blog" | "projects", publi
   return out.secure_url;
 }
 
+/** Like uploadRemote, but also returns the stored image's size (to reject logos, icons and tiny images). */
+export async function uploadRemoteInfo(file: string, sub: "blog" | "projects", publicId: string) {
+  const c = await creds();
+  if (!c) throw new Error("Cloudinary isn't configured (Settings → Media).");
+  const params = { folder: `${ROOT_FOLDER}/${sub}`, public_id: publicId.slice(0, 100), timestamp: Math.round(Date.now() / 1000), overwrite: "true" };
+  const body = new FormData();
+  body.append("file", file);
+  for (const [k, v] of Object.entries(params)) body.append(k, String(v));
+  body.append("api_key", c.apiKey);
+  body.append("signature", sign(params, c.secret));
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${c.cloud}/image/upload`, { method: "POST", body, signal: AbortSignal.timeout(25_000) });
+  const out = (await res.json()) as { secure_url?: string; width?: number; height?: number; format?: string; error?: { message?: string } };
+  if (!res.ok || !out.secure_url) throw new Error(out.error?.message || `Cloudinary HTTP ${res.status}`);
+  return { url: out.secure_url, width: out.width ?? 0, height: out.height ?? 0, format: out.format ?? "" };
+}
+
 export async function uploadSignature(sub: "blog" | "projects") {
   const c = await creds();
   if (!c) return null;
@@ -64,10 +80,14 @@ export function publicIdFromUrl(url: string | null | undefined, cloud: string) {
   return m[2];
 }
 
-/** True if any post or project still points at this URL. */
-async function stillUsed(url: string) {
+/** True if any post (cover OR an image inside its text) or project still uses this asset. */
+async function stillUsed(url: string, publicId: string) {
   if (!db) return false;
-  const [p] = await db.select({ id: schema.posts.id }).from(schema.posts).where(eq(schema.posts.coverUrl, url)).limit(1);
+  const [p] = await db
+    .select({ id: schema.posts.id })
+    .from(schema.posts)
+    .where(or(eq(schema.posts.coverUrl, url), like(schema.posts.content, `%${publicId.replace(/[%_\\]/g, "\\$&")}%`)))
+    .limit(1);
   if (p) return true;
   const [pr] = await db
     .select({ id: schema.projects.id })
@@ -81,12 +101,20 @@ async function stillUsed(url: string) {
  * Best-effort delete of an old asset. Never throws — a failed cleanup must not break saving.
  * Only deletes assets on our own cloud, inside portfolio/, that nothing references any more.
  */
+/** Every image of ours (this cloud, inside portfolio/) referenced in a post's Markdown. */
+export async function ownImagesIn(markdown: string) {
+  const c = await creds();
+  if (!c) return [];
+  const urls = markdown.match(/https:\/\/res\.cloudinary\.com\/[^\s)"'<>\]]+/g) ?? [];
+  return [...new Set(urls)].filter((u) => publicIdFromUrl(u, c.cloud));
+}
+
 export async function destroyAsset(url: string | null | undefined) {
   const c = await creds();
   const publicId = c ? publicIdFromUrl(url, c.cloud) : null;
   if (!c || !publicId || !url) return;
   try {
-    if (await stillUsed(url)) return;
+    if (await stillUsed(url, publicId)) return;
     const timestamp = Math.round(Date.now() / 1000);
     const body = new URLSearchParams({
       public_id: publicId,

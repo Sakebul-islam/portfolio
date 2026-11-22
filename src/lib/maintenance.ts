@@ -25,7 +25,7 @@ async function put(key: string, value: string) {
 }
 
 /**
- * Background jobs, run by the scheduler every ~5 minutes (Netlify scheduled function in production,
+ * Background jobs, run by the scheduler every ~2 minutes (Netlify scheduled function in production,
  * the dev clock locally). Every task is independent: one failing never stops the others.
  */
 export async function runMaintenance({ pings = [] }: { pings?: Ping[] } = {}) {

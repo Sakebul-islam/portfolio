@@ -145,7 +145,7 @@ export default function AutoblogPanel({ config, covers, aiImage, timezones, hear
                     </>
                   ) : next.startsNow ? (
                     <>
-                      {next.retry ? "New try for today" : "Today's run"} starts within <span className="text-paper">5 minutes</span> → publish{" "}
+                      {next.retry ? "New try for today" : "Today's run"} starts within <span className="text-paper">2 minutes</span> → publish{" "}
                       <span className="text-paper">{Date.parse(next.publish) > (now ?? 0) ? fmt(next.publish, false) : "as soon as it's ready"}</span>
                     </>
                   ) : (
@@ -196,7 +196,7 @@ export default function AutoblogPanel({ config, covers, aiImage, timezones, hear
           {!alive && (
             <p className="relative mt-4 flex gap-2 rounded-lg border border-line bg-ink/60 p-3 text-xs leading-relaxed text-dim">
               <Radio className="mt-0.5 size-3.5 shrink-0 text-volt" />
-              The clock runs on the live site (a Netlify scheduled function that checks every 5 minutes). It starts after you deploy; on your
+              The clock runs on the live site (a Netlify scheduled function that checks every 2 minutes). It starts after you deploy; on your
               computer, use “Run now” to test.
             </p>
           )}
@@ -643,9 +643,10 @@ function Covers({
         skipped.
       </p>
 
-      <div className="mt-4 grid gap-2 sm:grid-cols-3">
+      <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {(
           [
+            ["source", "Image from the source articles", "The lead image of the articles the post is based on (same story) — credited with a link to each article. Falls back to a public photo, then the library."],
             ["web", "Public photo for each post", "An openly licensed photo found for the post (CC / public domain, via Openverse) as the cover, plus one inside the article — credited. Falls back to the library."],
             ["ai", "Generate with Gemini", "Needs billing on your Gemini key; falls back to a public photo, then the library."],
             ["library", "Photo library", "One of your photos below (works with the free Gemini key)."],

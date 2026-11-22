@@ -38,7 +38,7 @@ export default function ScheduleCard({ schedule, timezones, keepOptions, cloudRe
           </h2>
           <p className="mt-1 text-sm text-dim">
             {form.enabled
-              ? `A cloud backup is made every day at ${fmt12(form.time)} (${form.timezone}) — within 5 minutes of that time, since the scheduler runs every 5 minutes. If the site was asleep, it's made on the next run.`
+              ? `A cloud backup is made every day at ${fmt12(form.time)} (${form.timezone}) — within 2 minutes of that time, since the scheduler runs every 2 minutes. If the site was asleep, it's made on the next run.`
               : "Automatic backups are off — only manual backups are made."}
           </p>
         </div>

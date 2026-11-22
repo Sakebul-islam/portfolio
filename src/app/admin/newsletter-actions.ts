@@ -57,7 +57,7 @@ export async function sendPostNow(postId: string): Promise<Result> {
     return fail(err);
   }
   await audit("newsletter_queue", true, slug);
-  let message = "Queued — it goes out with the next scheduler run (every 5 minutes).";
+  let message = "Queued — it goes out with the next scheduler run (every 2 minutes).";
   try {
     const summary = await sendNewsletterBatch();
     if (/^newsletter: sent/.test(summary)) message = summary.replace(/^newsletter: /, "Started: ");

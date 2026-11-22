@@ -40,7 +40,7 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
   if (!TIME.test(c.researchTime) || !TIME.test(c.publishTime)) return { error: "Times must look like 09:55." };
   const gap = toMinutes(c.publishTime) - toMinutes(c.researchTime);
   if (gap < 5) return { error: "Publish time must be at least 5 minutes after the research time (same day)." };
-  if (toMinutes(c.researchTime) % 5 || toMinutes(c.publishTime) % 5) return { error: "The scheduler checks every 5 minutes — use times like 09:55 or 10:00." };
+  if (toMinutes(c.researchTime) % 5 || toMinutes(c.publishTime) % 5) return { error: "Use times in 5-minute steps — like 09:55 or 10:00." };
   if (!TIMEZONES.includes(c.timezone)) return { error: "Unknown time zone." };
   const days = [...new Set(c.days.map(Number))].filter((d) => d >= 0 && d <= 6).sort();
   if (!days.length) return { error: "Pick at least one posting day." };
@@ -69,7 +69,7 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
     tone: (["friendly", "professional", "technical"] as const).includes(c.tone) ? c.tone : "friendly",
     length: (["short", "medium", "long"] as const).includes(c.length) ? c.length : "medium",
     freshHours: Math.min(168, Math.max(6, Math.round(Number(c.freshHours) || 48))),
-    coverMode: c.coverMode === "ai" || c.coverMode === "library" ? c.coverMode : "web",
+    coverMode: (["source", "web", "ai", "library"] as const).includes(c.coverMode) ? c.coverMode : "source",
     notifyEmail: Boolean(c.notifyEmail),
     feeds: feeds.map((f) => ({ ...f, label: f.label || new URL(f.url).hostname.replace(/^www\./, "") })),
     feedsVersion: FEEDS_VERSION,

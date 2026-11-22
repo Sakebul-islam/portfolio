@@ -73,7 +73,7 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
               ) : status.next ? (
                 <LocalTime iso={status.next} />
               ) : (
-                "Within 5 minutes"
+                "Within 2 minutes"
               )}
             </p>
             <p className="mt-2 text-sm text-dim">
@@ -82,8 +82,8 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
                 : !status.schedule.enabled
                   ? "Turn on the automatic backup below."
                   : watching
-                    ? "The scheduler runs every 5 minutes — this page updates by itself as soon as the backup is saved."
-                    : `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}), within 5 minutes of that time. This page updates by itself.`}
+                    ? "The scheduler runs every 2 minutes — this page updates by itself as soon as the backup is saved."
+                    : `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}), within 2 minutes of that time. This page updates by itself.`}
             </p>
           </div>
         </div>
