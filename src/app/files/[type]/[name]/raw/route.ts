@@ -1,4 +1,4 @@
-import { resolveShare, shareInfo } from "@/lib/media";
+import { mediaCacheTag, resolveShare, shareInfo } from "@/lib/media";
 
 /**
  * The file itself, served from the site's own domain: /files/<i|v|r>/<name>/raw[?download=1]
@@ -6,6 +6,9 @@ import { resolveShare, shareInfo } from "@/lib/media";
  * Video/audio play in the viewer page (streamed by the player); a download of those goes to the file directly.
  */
 const notFound = () => new Response("Not found", { status: 404, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
+
+/** The file's id inside the media folder (raw files keep their extension, images/video don't). */
+const stripExt = (info: { name: string; resource: string }) => (info.resource === "raw" ? info.name : info.name.replace(/\.[a-z0-9]{2,5}$/, ""));
 
 export async function GET(req: Request, { params }: { params: Promise<{ type: string; name: string }> }) {
   const { type, name } = await params;
@@ -29,9 +32,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ type: st
     "Content-Type": info.mime.startsWith("text/") ? `${info.mime}; charset=utf-8` : info.mime,
     "X-Content-Type-Options": "nosniff",
     "Content-Disposition": `${download ? "attachment" : "inline"}; filename="${info.name}"`,
-    // Files are never overwritten, so the CDN can keep them; a deleted file disappears within a day.
-    "Cache-Control": "public, max-age=3600",
-    "CDN-Cache-Control": "public, max-age=86400",
+    // Browsers always re-check with the site; the site's CDN keeps a copy (tagged with the file) that
+    // Admin → Media purges the moment the file is deleted.
+    "Cache-Control": "public, max-age=0, must-revalidate",
+    "Netlify-CDN-Cache-Control": "public, durable, max-age=86400",
+    "Netlify-Cache-Tag": mediaCacheTag(stripExt(info)),
     "X-Robots-Tag": "noindex",
   });
   const length = upstream.headers.get("content-length");

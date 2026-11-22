@@ -1,5 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
+import { purgeCache } from "@netlify/functions";
 import { ROOT_FOLDER, creds, sign } from "./cloudinary";
 import { getSetting } from "./settings";
 import { MEDIA_RULES, checkFile, extOf, slugName, type MediaKind, type ResourceType } from "./media-types";
@@ -50,7 +51,10 @@ export async function signUpload(fileName: string, size: number, head: Uint8Arra
   // Raw files keep their extension in the id; images/video get theirs from Cloudinary's detected format.
   const name = `${slugName(fileName)}-${tag}${rule.resource === "raw" ? `.${ext}` : ""}`;
   const params: Record<string, string | number> = {
-    public_id: `${MEDIA_FOLDER}/${name}`,
+    // `folder` (not a path in public_id) — on accounts with Cloudinary's "dynamic folders" only this puts the
+    // file in portfolio/media in the Media Library; the id still becomes portfolio/media/<name> either way.
+    folder: MEDIA_FOLDER,
+    public_id: name,
     timestamp: Math.round(Date.now() / 1000),
     overwrite: "false",
   };
@@ -219,6 +223,15 @@ export async function deleteMedia(resource: ResourceType, publicId: string) {
   const res = await fetch(`https://api.cloudinary.com/v1_1/${c.cloud}/${resource}/destroy`, { method: "POST", body });
   const out = (await res.json().catch(() => ({}))) as { result?: string };
   if (out.result !== "ok" && out.result !== "not found") throw new Error("Cloudinary didn't delete it.");
+  // The site's CDN keeps copies of /files/…/raw — drop them so the old link stops working right away.
+  await purgeCache({ tags: [mediaCacheTag(publicId.slice(MEDIA_FOLDER.length + 1))] }).catch(() => {
+    // Not on Netlify (local dev) — nothing cached to purge.
+  });
+}
+
+/** CDN cache tag for one shared file (lets a delete purge just that file's cached copies). */
+export function mediaCacheTag(name: string) {
+  return `media-${name.toLowerCase().replace(/[^a-z0-9-]/g, "-")}`;
 }
 
 /** A share link's file (/files/<code>/<name>), validated — or null if it isn't a valid name in our media folder. */
