@@ -3,7 +3,7 @@
  * Every reader falls back to the static content in data.ts if the database isn't connected,
  * is empty, or errors — so the site never goes blank.
  */
-import { and, asc, desc, eq, lte } from "drizzle-orm";
+import { and, asc, desc, eq, like, lte, max, or } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db, schema } from "@/db";
 import { jobs as staticJobs, projects as staticProjects, type Job, type Project } from "./data";
@@ -39,6 +39,35 @@ function toPost(r: typeof schema.posts.$inferSelect): Post {
     updatedAt: new Date(Math.max((r.publishedAt ?? r.createdAt).getTime(), r.updatedAt.getTime())).toISOString(),
     readingMinutes: readingMinutes(r.content),
   };
+}
+
+/**
+ * When the content of the home and experience pages last changed: profile / social / status / SEO settings,
+ * projects or work history (ISO; null if unknown). Used for the sitemap's lastmod and the daily search refresh.
+ */
+export async function getSiteUpdatedAt(): Promise<{ home: string | null; experience: string | null }> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(TAGS.projects, TAGS.jobs, "settings");
+  if (!db) return { home: null, experience: null };
+  try {
+    const [[p], [j], [s]] = await Promise.all([
+      db.select({ at: max(schema.projects.updatedAt) }).from(schema.projects),
+      db.select({ at: max(schema.jobs.updatedAt) }).from(schema.jobs),
+      db
+        .select({ at: max(schema.settings.updatedAt) })
+        .from(schema.settings)
+        .where(or(like(schema.settings.key, "profile.%"), like(schema.settings.key, "social.%"), like(schema.settings.key, "status.%"), like(schema.settings.key, "seo.title"), like(schema.settings.key, "seo.description"))),
+    ]);
+    const latest = (...d: (Date | null | undefined)[]) => {
+      const t = Math.max(...d.map((x) => (x ? new Date(x).getTime() : 0)));
+      return t > 0 ? new Date(t).toISOString() : null;
+    };
+    return { home: latest(p?.at, j?.at, s?.at), experience: latest(j?.at, s?.at) };
+  } catch (err) {
+    console.error("[content] site updated", err);
+    return { home: null, experience: null };
+  }
 }
 
 export async function getPublishedPosts(): Promise<Post[]> {

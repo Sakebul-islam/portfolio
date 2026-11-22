@@ -4,7 +4,8 @@ import { and, eq, gt, lte } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSeo } from "./seo";
 import { submitSitemapToGoogle } from "./google-search-console";
-import { submitUrlsToBing } from "./bing-webmaster";
+import { bingDailyCatchUp, submitUrlsToBing } from "./bing-webmaster";
+import { getSiteUpdatedAt } from "./content";
 
 /**
  * IndexNow (https://www.indexnow.org): tells Bing, Yandex, Naver, Seznam … about a new page the moment it
@@ -64,12 +65,49 @@ export async function pingNewPosts(since: Date): Promise<string> {
  */
 export async function announcePosts(slugs: string[]): Promise<string> {
   if (!slugs.length) return "indexnow: nothing to send";
+  // A post also changes the blog list and the home page (latest posts).
+  return announcePages([...slugs.map((s) => `/blog/${s}`), "/blog", "/"], true);
+}
+
+/**
+ * Tells every search engine with a submission route about these pages right now (paths like "/" or
+ * "/experience"): IndexNow (Bing, Yandex, Naver, Seznam, Yep), Bing's Submission API, and a Google sitemap
+ * resubmit. Each is reported; one failing doesn't stop the others. ChatGPT search / Copilot / DuckDuckGo use
+ * Bing's index and Gemini uses Google's, so this reaches them too.
+ */
+export async function announcePages(paths: string[], withFeed = false): Promise<string> {
+  if (!paths.length) return "search: nothing to send";
   const { siteUrl } = await getSeo();
-  const pages = [...slugs.map((s) => `${siteUrl}/blog/${s}`), `${siteUrl}/blog`];
+  const pages = [...new Set(paths.map((p) => (p === "/" ? siteUrl : `${siteUrl}${p}`)))];
   const [indexnow, bingApi, google] = await Promise.all([
-    pingIndexNow([...pages, `${siteUrl}/blog/feed.xml`]).catch((e) => `indexnow: ${(e as Error).message}`),
+    pingIndexNow(withFeed ? [...pages, `${siteUrl}/blog/feed.xml`] : pages).catch((e) => `indexnow: ${(e as Error).message}`),
     submitUrlsToBing(pages).catch((e) => `bing api: ${(e as Error).message}`),
     submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`),
   ]);
   return `${indexnow} · ${bingApi} · ${google}`;
+}
+
+/**
+ * Once a day: every page that changed since the last daily run (posts edited or published, home / experience
+ * content) is sent again to Bing & co., Google re-reads the sitemap, and pages Bing still hasn't crawled are
+ * resubmitted. Nothing changed → only the Google sitemap resubmit and the Bing catch-up run.
+ */
+export async function dailySearchRefresh(since: Date): Promise<string> {
+  const from = Number.isNaN(since.getTime()) ? new Date(Date.now() - 26 * 3_600_000) : since;
+  const report: string[] = [];
+  if (db) {
+    const now = new Date();
+    const posts = await db
+      .select({ slug: schema.posts.slug })
+      .from(schema.posts)
+      .where(and(eq(schema.posts.published, true), lte(schema.posts.publishedAt, now), gt(schema.posts.updatedAt, from)));
+    const site = await getSiteUpdatedAt();
+    const paths = posts.map((p) => `/blog/${p.slug}`);
+    if (paths.length) paths.push("/blog", "/");
+    if (site.home && new Date(site.home) > from) paths.push("/");
+    if (site.experience && new Date(site.experience) > from) paths.push("/experience");
+    report.push(paths.length ? `changed pages (${new Set(paths).size}): ${await announcePages(paths)}` : `no pages changed · ${await submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`)}`);
+  }
+  report.push(await bingDailyCatchUp().catch((e) => `bing catch-up: ${(e as Error).message}`));
+  return `daily search refresh: ${report.join(" · ")}`;
 }

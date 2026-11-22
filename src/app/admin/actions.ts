@@ -9,7 +9,7 @@ import { TAGS } from "@/lib/content";
 import { slugify } from "@/lib/slug";
 import { formId } from "@/lib/ids";
 import { destroyAsset, ownImagesIn, uploadSignature } from "@/lib/cloudinary";
-import { announcePosts } from "@/lib/indexnow";
+import { announcePages, announcePosts } from "@/lib/indexnow";
 import { ValidationError, audit, checkLimits, clientInfo, maxLen, pause, rateLimit, resetLimit, safeUrl, waitText } from "@/lib/security";
 
 export type FormState = { error?: string; ok?: boolean; locked?: boolean } | undefined;
@@ -166,6 +166,7 @@ export async function deletePost(form: FormData) {
   // Remove the post's images from Cloudinary too: the cover and every image inside the article
   // (each is kept if another post, cover or project still uses it).
   if (row) for (const url of [row.coverUrl, ...(await ownImagesIn(row.content))]) await destroyAsset(url);
+  if (row) after(() => announcePages([`/blog/${row.slug}`, "/blog", "/"]).catch(() => {})); // gone → engines drop it sooner
   updateTag(TAGS.posts);
   if (row) updateTag(`post:${row.slug}`);
   redirect("/admin/posts");
@@ -216,6 +217,7 @@ export async function saveProject(_: FormState, form: FormData): Promise<FormSta
   // Screenshot replaced or removed → delete the old file from Cloudinary.
   if (oldImage && oldImage !== values.imageUrl) await destroyAsset(oldImage);
   updateTag(TAGS.projects);
+  after(() => announcePages(["/"]).catch(() => {})); // projects are on the home page
   if (!id) redirect(`/admin/projects/${savedId}?saved=1`);
   return { ok: true };
 }
@@ -230,6 +232,7 @@ export async function deleteProject(form: FormData) {
     .returning({ imageUrl: schema.projects.imageUrl });
   await destroyAsset(row?.imageUrl);
   updateTag(TAGS.projects);
+  after(() => announcePages(["/"]).catch(() => {}));
   redirect("/admin/projects");
 }
 
@@ -273,6 +276,7 @@ export async function saveJob(_: FormState, form: FormData): Promise<FormState> 
     return { error: errorMessage(err) };
   }
   updateTag(TAGS.jobs);
+  after(() => announcePages(["/", "/experience"]).catch(() => {})); // work history is on both pages
   if (!id) redirect(`/admin/experience/${savedId}?saved=1`);
   return { ok: true };
 }
@@ -282,6 +286,7 @@ export async function deleteJob(form: FormData) {
   const jid = formId(form);
   if (jid) await needDb().delete(schema.jobs).where(eq(schema.jobs.id, jid));
   updateTag(TAGS.jobs);
+  after(() => announcePages(["/", "/experience"]).catch(() => {}));
   redirect("/admin/experience");
 }
 

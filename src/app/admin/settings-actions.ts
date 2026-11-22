@@ -1,6 +1,8 @@
 "use server";
 import { eq, inArray } from "drizzle-orm";
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
+import { announcePages } from "@/lib/indexnow";
 import nodemailer from "nodemailer";
 import { aiErrorMessage, generateGemini } from "@/lib/gemini";
 import { db, schema } from "@/db";
@@ -74,6 +76,8 @@ export async function saveSettings(_: SettingsState, form: FormData): Promise<Se
   clearSettingsMemo();
   updateTag(SETTINGS_TAG);
   revalidatePath("/admin/settings"); // refresh the "Saved here / From .env" badges
+  // Profile, links, availability or SEO text are shown on the public pages → tell search engines.
+  if (["profile", "social", "status", "seo"].includes(group)) after(() => announcePages(["/", "/experience", "/contact"]).catch(() => {}));
   await audit("settings_saved", true, `${group}: ${changed.filter((k) => SETTINGS_BY_KEY[k]?.secret).length ? "incl. secrets" : changed.join(", ")}`.slice(0, 300));
   return { ok: true, message: "Saved" };
 }

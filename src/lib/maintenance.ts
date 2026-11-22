@@ -9,8 +9,7 @@ import { sendNewsletterBatch } from "./features/newsletter";
 import { pruneMonitor, recordUptime, type Ping } from "./features/monitor";
 import { scheduledBackupIfDue } from "./features/backups";
 import { pruneChatLogs } from "./features/ai-insights";
-import { pingNewPosts } from "./indexnow";
-import { bingDailyCatchUp } from "./bing-webmaster";
+import { dailySearchRefresh, pingNewPosts } from "./indexnow";
 
 const LAST_RUN_KEY = "maintenance.lastRun";
 const LAST_PRUNE_KEY = "maintenance.lastPrune";
@@ -79,11 +78,13 @@ async function runTasks(now: Date, pings: Ping[], run: (name: string, fn: () => 
   // Once a day: drop old analytics / logs / pings.
   const lastPrune = Date.parse((await getSetting(LAST_PRUNE_KEY)) || "0");
   if (now.getTime() - lastPrune > 24 * 3_600_000) {
+    const sinceLastDaily = new Date(lastPrune || now.getTime() - 26 * 3_600_000);
     await put(LAST_PRUNE_KEY, now.toISOString());
     await run("analytics", pruneAnalytics);
     await run("ai-insights", pruneChatLogs);
     await run("monitor-prune", pruneMonitor);
-    await run("bing-catch-up", bingDailyCatchUp); // resubmit pages Bing hasn't crawled yet
+    // Every search engine, every day: changed pages re-sent, Google sitemap re-read, Bing catch-up.
+    await run("search-refresh", () => dailySearchRefresh(sinceLastDaily));
   }
   return report;
 }

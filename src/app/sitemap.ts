@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getPublishedPosts } from "@/lib/content";
+import { getPublishedPosts, getSiteUpdatedAt } from "@/lib/content";
 import { getSeo } from "@/lib/seo";
 
 /**
@@ -7,12 +7,14 @@ import { getSeo } from "@/lib/seo";
  * Not listed on purpose: the admin area (kept invisible) and /files/… share links (private, noindex).
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [{ siteUrl }, posts] = await Promise.all([getSeo(), getPublishedPosts()]);
-  const latest = posts[0]?.publishedAt;
+  const [{ siteUrl }, posts, site] = await Promise.all([getSeo(), getPublishedPosts(), getSiteUpdatedAt()]);
+  const latest = posts.map((p) => p.updatedAt).sort().at(-1);
+  // The home page also lists the latest posts, so a new post changes it too.
+  const home = [site.home, latest].filter(Boolean).sort().at(-1);
   return [
-    { url: siteUrl, changeFrequency: "monthly", priority: 1, images: [`${siteUrl}/me.png`] },
-    { url: `${siteUrl}/blog`, changeFrequency: "weekly", priority: 0.8, ...(latest && { lastModified: latest }) },
-    { url: `${siteUrl}/experience`, changeFrequency: "monthly", priority: 0.8 },
+    { url: siteUrl, changeFrequency: "weekly", priority: 1, images: [`${siteUrl}/me.png`], ...(home && { lastModified: home }) },
+    { url: `${siteUrl}/blog`, changeFrequency: "daily", priority: 0.8, ...(latest && { lastModified: latest }) },
+    { url: `${siteUrl}/experience`, changeFrequency: "monthly", priority: 0.8, ...(site.experience && { lastModified: site.experience }) },
     { url: `${siteUrl}/contact`, changeFrequency: "yearly", priority: 0.6 },
     { url: `${siteUrl}/testimonial`, changeFrequency: "yearly", priority: 0.4 },
     ...posts.map((p) => ({
