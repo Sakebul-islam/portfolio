@@ -101,7 +101,14 @@ function AiWriter({ onDraft, onClose }: { onDraft: (d: Awaited<ReturnType<typeof
           onClick={() =>
             start(async () => {
               const t = toast.loading("Writing your post… this takes ~10–30 seconds");
-              const res = await generatePostDraft({ notes, tone, length, language });
+              let res: Awaited<ReturnType<typeof generatePostDraft>>;
+              try {
+                res = await generatePostDraft({ notes, tone, length, language });
+              } catch {
+                // The request itself failed (cut off by the server or a dropped connection) — keep the page and the notes.
+                toast.error("The writer was cut off before it finished — Gemini is probably overloaded. Your notes are still here; try again in a minute or pick a shorter length.", { id: t, duration: 9000 });
+                return;
+              }
               if (res.draft) {
                 onDraft(res.draft);
                 toast.success("Draft ready — review it, then save", { id: t });

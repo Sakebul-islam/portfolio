@@ -25,6 +25,13 @@ const CHAIN = [
 const RETRY_DELAYS_MS = [1_500, 4_000];
 /** Don't start another round once this much time has gone by. */
 const RETRY_BUDGET_MS = 30_000;
+/**
+ * Hard ceiling for one whole call, retries included. The site runs on Netlify, which kills a server
+ * function at 60 s — and a killed request crashes the admin page instead of showing an error.
+ */
+const MAX_CALL_MS = 50_000;
+/** Not worth starting another model with less time than this left. */
+const MIN_ATTEMPT_MS = 6_000;
 
 const benchedUntil = new Map<string, number>();
 
@@ -87,23 +94,31 @@ type Opts = {
   config?: Omit<GenerateContentConfig, "abortSignal">;
   /** Give up on a model if no text has arrived by then. */
   firstTokenMs?: number;
-  /** Hard cap for the whole answer. */
+  /** Hard cap for the whole call, retries included (never more than MAX_CALL_MS). */
   totalMs?: number;
+  /** Absolute time (ms since epoch) by which everything must be done — set by generateGemini across its restarts. */
+  deadline?: number;
 };
 
+const outOfTime = () =>
+  new AiError("Gemini couldn't finish in time — it's overloaded right now. Please try again in a minute, or pick a shorter length.");
+
 /** Streams the answer from the first model that actually starts responding. */
-export async function streamGemini({ apiKey, contents, config, firstTokenMs = 8_000, totalMs = 90_000 }: Opts) {
+export async function streamGemini({ apiKey, contents, config, firstTokenMs = 8_000, totalMs = 90_000, deadline }: Opts) {
   const ai = new GoogleGenAI({ apiKey });
   const started = Date.now();
-  let lastErr: unknown = new AiError("AI unavailable.");
+  const end = deadline ?? started + Math.min(totalMs, MAX_CALL_MS);
+  let lastErr: unknown = outOfTime();
   const tried: string[] = [];
 
   for (let round = 0; ; round++) {
     let anyRetryable = false;
     for (const model of await modelOrder()) {
+      const left = end - Date.now();
+      if (left < MIN_ATTEMPT_MS) break; // no time for another model — report what we have
       const ctrl = new AbortController();
-      const firstTimer = setTimeout(() => ctrl.abort(), firstTokenMs);
-      const totalTimer = setTimeout(() => ctrl.abort(), totalMs);
+      const firstTimer = setTimeout(() => ctrl.abort(), Math.min(firstTokenMs, left));
+      const totalTimer = setTimeout(() => ctrl.abort(), left);
       try {
         const stream = await ai.models.generateContentStream({ model, contents, config: { ...config, abortSignal: ctrl.signal } });
         const it = stream[Symbol.asyncIterator]();
@@ -148,6 +163,7 @@ export async function streamGemini({ apiKey, contents, config, firstTokenMs = 8_
     // Every model failed. Overloads come in waves, so wait a moment and go round once or twice more.
     const delay = RETRY_DELAYS_MS[round];
     if (!anyRetryable || delay === undefined || Date.now() - started + delay > RETRY_BUDGET_MS) break;
+    if (Date.now() + delay + MIN_ATTEMPT_MS > end) break;
     console.warn(`[gemini] all models failed (${tried.join(", ")}) — retrying in ${delay} ms`);
     await sleep(delay);
   }
@@ -160,16 +176,17 @@ export async function streamGemini({ apiKey, contents, config, firstTokenMs = 8_
  * that model is set aside and the whole request starts again on the next one.
  */
 export async function generateGemini(opts: Opts) {
-  const started = Date.now();
+  const deadline = opts.deadline ?? Date.now() + Math.min(opts.totalMs ?? 90_000, MAX_CALL_MS);
   for (let attempt = 0; ; attempt++) {
-    const { model, chunks } = await streamGemini(opts);
+    const { model, chunks } = await streamGemini({ ...opts, deadline });
     let text = "";
     try {
       for await (const c of chunks) text += c;
       return { model, text };
     } catch (err) {
       const s = statusOf(err);
-      if (!worthAnotherRound(err) || attempt >= 5 || Date.now() - started > (opts.totalMs ?? 90_000)) throw err;
+      if (!worthAnotherRound(err) || attempt >= 5) throw err;
+      if (Date.now() + MIN_ATTEMPT_MS > deadline) throw isTimeout(err) ? outOfTime() : err;
       benchedUntil.set(model, Date.now() + benchFor(err));
       console.warn(`[gemini] ${model} broke off mid-answer (${s ?? (err as Error).name}) — starting again on the next model`);
     }
