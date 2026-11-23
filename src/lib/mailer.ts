@@ -52,33 +52,70 @@ export async function sendMail(opts: {
 
 /* ───────── personal email (inbox replies, Admin → Send email) ───────── */
 
+/** What goes in the email signature; links that are empty are left out. */
+export type EmailSignature = {
+  name: string;
+  phone?: string;
+  resume?: string;
+  portfolio?: string;
+  linkedin?: string;
+  github?: string;
+};
+
+/** The signature lines: a "-- " separator, sign-off, name, phone, then labelled links (like a Gmail signature). */
+function signatureParts(sig: EmailSignature) {
+  const phone = sig.phone?.replace(/[^\d+]/g, "") ?? "";
+  const all: [label: string, text: string, href: string | undefined][] = [
+    ["My Resume", "Resume", sig.resume],
+    ["My Portfolio", "Portfolio", sig.portfolio],
+    ["LinkedIn Portfolio", "LinkedIn", sig.linkedin],
+    ["Github Profile", "Github", sig.github],
+  ];
+  const links = all.filter((l): l is [string, string, string] => Boolean(l[2] && /^https?:\/\//.test(l[2])));
+  const head = ["Sincerely,", sig.name, ...(phone ? [`Phone: ${phone}`] : [])];
+  const html =
+    `-- <br>${head.map(escapeHtml).join("<br>")}` +
+    (links.length
+      ? `<br><br>${links.map(([label, text, href]) => `${escapeHtml(label)}: <a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`).join("<br>")}`
+      : "");
+  const text = `-- \n${head.join("\n")}${links.length ? `\n\n${links.map(([label, , href]) => `${label}: ${href}`).join("\n")}` : ""}`;
+  return { html, text };
+}
+
 /**
- * A personal-looking email: your paragraphs, a short signature, and (for replies) the message you're
- * answering quoted below. Returns both the HTML and the plain-text version.
+ * A plain personal email, the way Gmail would send it: your paragraphs, your signature, and (for replies)
+ * the message you're answering quoted below. Returns both the HTML and the plain-text version.
  */
-export function personalEmail(
-  body: string,
-  sig: { name: string; role: string; site: string },
-  quoted?: { name: string; when: string; text: string },
-) {
-  const host = sig.site.replace(/^https?:\/\//, "").replace(/\/$/, "");
+export function personalEmail(body: string, sig: EmailSignature, quoted?: { name: string; when: string; text: string }) {
   const paras = body
     .split(/\n{2,}/)
-    .map((p) => `<p style="margin:0 0 14px">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+    .map((p) => `<div>${escapeHtml(p).replace(/\n/g, "<br>")}</div><div><br></div>`)
     .join("");
+  const signature = signatureParts(sig);
   const quote = quoted
-    ? `<div style="margin-top:24px;padding-left:12px;border-left:3px solid #ddd;color:#666;font-size:13px">
-<p style="margin:0 0 6px">On ${escapeHtml(quoted.when)}, ${escapeHtml(quoted.name)} wrote:</p>
-<p style="margin:0;white-space:pre-wrap">${escapeHtml(quoted.text)}</p></div>`
+    ? `<br><div>On ${escapeHtml(quoted.when)}, ${escapeHtml(quoted.name)} wrote:</div>
+<blockquote style="margin:0 0 0 .8ex;border-left:1px solid #ccc;padding-left:1ex;white-space:pre-wrap">${escapeHtml(quoted.text)}</blockquote>`
     : "";
-  const html = `<!doctype html><html><body style="margin:0;padding:16px;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111">
-${paras}
-<p style="margin:22px 0 0;color:#111">— ${escapeHtml(sig.name)}<br><span style="color:#666;font-size:13px">${escapeHtml(sig.role)} · <a href="${escapeHtml(sig.site)}" style="color:#4a6b00">${escapeHtml(host)}</a></span></p>
+  const html = `<!doctype html><html><body>
+<div dir="ltr">${paras}<div>${signature.html}</div></div>
 ${quote}
 </body></html>`;
   const quotedText = quoted ? `\n\nOn ${quoted.when}, ${quoted.name} wrote:\n> ${quoted.text.split("\n").join("\n> ")}` : "";
-  const text = `${body}\n\n— ${sig.name}\n${sig.role} · ${host}${quotedText}`;
+  const text = `${body}\n\n${signature.text}${quotedText}`;
   return { html, text };
+}
+
+/** The signature for emails you send from the admin, filled from your public profile settings. */
+export function signatureFromProfile(profile: { name: string; phone: string; resume: string; socials: { label: string; href: string }[] }): EmailSignature {
+  const social = (label: string) => profile.socials.find((s) => s.label === label)?.href;
+  return {
+    name: profile.name,
+    phone: profile.phone,
+    resume: profile.resume,
+    portfolio: "https://sakebul.com",
+    linkedin: social("LinkedIn"),
+    github: social("GitHub"),
+  };
 }
 
 export type SenderVia = "domain" | "gmail";

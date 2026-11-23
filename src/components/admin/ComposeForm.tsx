@@ -146,7 +146,7 @@ export default function ComposeForm({ senders, initial }: { senders: MailSender[
         />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-dim">{note} · Your name, role and sakebul.com are added as a signature. Up to 10 recipients.</p>
+        <p className="text-xs text-dim">{note} · Your signature (name, phone, and resume, portfolio, LinkedIn and GitHub links) is added at the end. Up to 10 recipients.</p>
         <SendButton disabled={!sender} />
       </div>
     </form>

@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
-import { personalEmail, sendReply } from "@/lib/mailer";
+import { personalEmail, sendReply, signatureFromProfile } from "@/lib/mailer";
 import { EMAIL_RE, rateLimit, waitText } from "@/lib/security";
 import { getProfile } from "@/lib/settings";
 
@@ -54,7 +54,7 @@ export async function sendEmail(_: ComposeState, form: FormData): Promise<Compos
   if (!limit.ok) return { error: `You've sent a lot of emails in a short time — try again in ${waitText(limit.retryAfterSec)}.` };
 
   const profile = await getProfile();
-  const { html, text } = personalEmail(body, { name: profile.name, role: profile.role, site: "https://sakebul.com" });
+  const { html, text } = personalEmail(body, signatureFromProfile(profile));
   let sent;
   try {
     const via = form.get("via") === "gmail" ? "gmail" : form.get("via") === "domain" ? "domain" : undefined;

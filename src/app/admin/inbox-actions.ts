@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { db, schema } from "@/db";
 import { requireAdmin } from "@/lib/auth";
 import { isUuid } from "@/lib/ids";
-import { personalEmail, sendReply } from "@/lib/mailer";
+import { personalEmail, sendReply, signatureFromProfile } from "@/lib/mailer";
 import { rateLimit, waitText } from "@/lib/security";
 import { getProfile } from "@/lib/settings";
 
@@ -71,11 +71,10 @@ export async function replyToMessage(id: string, rawBody: string, via?: string):
     .orderBy(asc(schema.messageReplies.sentAt));
 
   const profile = await getProfile();
-  const site = "https://sakebul.com";
   const subject = earlier[0]?.subject || "Re: your message on sakebul.com";
   const when = m.createdAt.toLocaleString("en-US", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" });
   const ids = earlier.map((r) => r.emailId).filter(Boolean);
-  const { html, text } = personalEmail(body, { name: profile.name, role: profile.role, site }, { name: m.name, when, text: m.message });
+  const { html, text } = personalEmail(body, signatureFromProfile(profile), { name: m.name, when, text: m.message });
 
   let sent;
   try {
