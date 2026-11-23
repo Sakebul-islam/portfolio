@@ -27,6 +27,9 @@ import { requireAdmin } from "@/lib/auth";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import DailyChart from "@/components/admin/analytics/DailyChart";
 import ExcludeDevice from "@/components/admin/analytics/ExcludeDevice";
+import OwnerNetworks from "@/components/admin/analytics/OwnerNetworks";
+import { ownerNetworkStatus } from "@/lib/features/owner-network";
+import { clientInfo } from "@/lib/security";
 import { RANGES, RETENTION_DAYS, getAnalytics, type AnalyticsReport, type Device, type Range, type Source } from "@/lib/features/analytics";
 
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
@@ -97,6 +100,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   } catch (err) {
     error = (err as Error).message;
   }
+  const { ip } = await clientInfo();
+  const network = await ownerNetworkStatus(ip).catch(() => null);
 
   return (
     <>
@@ -107,6 +112,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
         Privacy-friendly stats: no cookies, no IP addresses stored — visitors are anonymous ids that reset every day. Days are in Dhaka time;
         data is kept for {RETENTION_DAYS} days.
       </p>
+      {network && <OwnerNetworks {...network} />}
 
       <nav aria-label="Date range" className="mb-6 inline-flex rounded-lg border border-line bg-ink-2 p-1 text-sm">
         {RANGES.map((r) => (

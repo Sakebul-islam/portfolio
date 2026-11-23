@@ -14,6 +14,7 @@ import {
   utmSource,
   visitorId,
 } from "@/lib/features/analytics";
+import { isLocalNetwork, isOwnerNetwork } from "@/lib/features/owner-network";
 import { checkLimits, ipFromRequest, isCrossSite, rateLimit } from "@/lib/security";
 import { getSetting } from "@/lib/settings";
 
@@ -26,8 +27,24 @@ const done = () => new Response(null, { status: 204, headers: { "Cache-Control":
 
 type Body = { type?: unknown; id?: unknown; path?: unknown; ref?: unknown; utm?: unknown; ms?: unknown; scroll?: unknown };
 
+/** Local dev or a local `next start` — never counted (they share the production database). */
+function isLocalRequest(req: Request) {
+  if (process.env.NODE_ENV !== "production") return true;
+  try {
+    return /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0)$/i.test(new URL(req.url).hostname) || /\.localhost$/i.test(new URL(req.url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** The owner's own traffic: this machine, a private network, or a network the admin has been used from. */
+async function isOwnerTraffic(ip: string) {
+  return isLocalNetwork(ip) || (await isOwnerNetwork(ip));
+}
+
 export async function POST(req: Request) {
   try {
+    if (isLocalRequest(req)) return done();
     const ua = (req.headers.get("user-agent") ?? "").slice(0, 500);
     if (isBot(ua)) return done();
     if (isCrossSite(req)) return done(); // beacons only come from our own pages
@@ -47,6 +64,7 @@ export async function POST(req: Request) {
       const e = { id: body.id, visitor: visitorId(ip, ua), ms, scroll };
       after(async () => {
         try {
+          if (await isOwnerTraffic(ip)) return;
           if (!(await rateLimit(trackLimitKey(ip), 240, 60)).ok) return;
           await recordEngagement(e);
         } catch (err) {
@@ -76,6 +94,7 @@ export async function POST(req: Request) {
 
     after(async () => {
       try {
+        if (await isOwnerTraffic(ip)) return; // your own devices and networks never count
         // Per visitor: 30 views a minute; site-wide: 20k a day (stops floods that would bloat the database).
         if (await checkLimits([trackLimitKey(ip), 30, 60], ["track:global:day", 20_000, 86_400])) return;
         // The same visitor reloading the same page within 30 minutes counts once (no inflating a page's views).

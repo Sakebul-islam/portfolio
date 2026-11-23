@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
+import { markOwnerNetwork } from "@/lib/features/owner-network";
+import { clientInfo } from "@/lib/security";
 import { count, eq } from "drizzle-orm";
 import { ExternalLink, LogOut } from "lucide-react";
 import { LogoMark } from "@/components/Logo";
@@ -19,6 +21,9 @@ export const instant = false;
 async function Gate({ children }: { children: React.ReactNode }) {
   await connection(); // request-time: the session check reads cookies and the clock
   await requireAdmin();
+  // The network you use the admin from stops counting in Analytics — every device on it (see owner-network).
+  const { ip } = await clientInfo();
+  after(() => markOwnerNetwork(ip).catch((err) => console.warn("[analytics] owner network not saved:", (err as Error).message)));
   return <>{children}</>;
 }
 
