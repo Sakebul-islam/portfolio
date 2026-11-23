@@ -26,6 +26,7 @@ export async function canSendMail() {
 
 export async function sendMail(opts: {
   to: string;
+  cc?: string;
   subject: string;
   html: string;
   text?: string;
@@ -37,15 +38,96 @@ export async function sendMail(opts: {
   if (!c.user || !c.pass) throw new Error("Gmail isn't set up (Admin → Settings → Contact form email).");
   const id = `${c.user}:${c.pass.length}`;
   if (cached?.id !== id) cached = { id, t: nodemailer.createTransport({ service: "gmail", auth: { user: c.user, pass: c.pass } }) };
-  await cached.t.sendMail({
+  return cached.t.sendMail({
     from: { name: opts.fromName ?? c.name, address: c.user },
     to: opts.to,
+    ...(opts.cc && { cc: opts.cc }),
     subject: opts.subject,
     html: opts.html,
     text: opts.text,
     replyTo: opts.replyTo,
     headers: opts.headers,
   });
+}
+
+/* ───────── personal email (inbox replies, Admin → Send email) ───────── */
+
+/**
+ * A personal-looking email: your paragraphs, a short signature, and (for replies) the message you're
+ * answering quoted below. Returns both the HTML and the plain-text version.
+ */
+export function personalEmail(
+  body: string,
+  sig: { name: string; role: string; site: string },
+  quoted?: { name: string; when: string; text: string },
+) {
+  const host = sig.site.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const paras = body
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 14px">${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+  const quote = quoted
+    ? `<div style="margin-top:24px;padding-left:12px;border-left:3px solid #ddd;color:#666;font-size:13px">
+<p style="margin:0 0 6px">On ${escapeHtml(quoted.when)}, ${escapeHtml(quoted.name)} wrote:</p>
+<p style="margin:0;white-space:pre-wrap">${escapeHtml(quoted.text)}</p></div>`
+    : "";
+  const html = `<!doctype html><html><body style="margin:0;padding:16px;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111">
+${paras}
+<p style="margin:22px 0 0;color:#111">— ${escapeHtml(sig.name)}<br><span style="color:#666;font-size:13px">${escapeHtml(sig.role)} · <a href="${escapeHtml(sig.site)}" style="color:#4a6b00">${escapeHtml(host)}</a></span></p>
+${quote}
+</body></html>`;
+  const quotedText = quoted ? `\n\nOn ${quoted.when}, ${quoted.name} wrote:\n> ${quoted.text.split("\n").join("\n> ")}` : "";
+  const text = `${body}\n\n— ${sig.name}\n${sig.role} · ${host}${quotedText}`;
+  return { html, text };
+}
+
+export type ReplySender = { via: "domain" | "gmail"; from: string; replyTo?: string } | null;
+
+let replyCached: { id: string; t: Transporter } | null = null;
+
+/**
+ * Who inbox replies come from: the domain mailbox (Settings → Email → Domain SMTP, e.g. Zoho Mail) when its
+ * login is saved, otherwise Gmail — with the domain address as reply-to, so answers still reach it.
+ */
+export async function replySender(): Promise<ReplySender> {
+  const s = await getSettings(["email.replyFrom", "email.smtpHost", "email.smtpUser", "email.smtpPassword", "email.gmailUser", "email.gmailAppPassword"]);
+  const domainFrom = s["email.replyFrom"] || s["email.smtpUser"];
+  if (s["email.smtpHost"] && s["email.smtpUser"] && s["email.smtpPassword"]) return { via: "domain", from: domainFrom };
+  if (s["email.gmailUser"] && s["email.gmailAppPassword"])
+    return { via: "gmail", from: s["email.gmailUser"], ...(domainFrom && domainFrom !== s["email.gmailUser"] && { replyTo: domainFrom }) };
+  return null;
+}
+
+/**
+ * Sends an email as you (inbox replies and Admin → Send email): from the domain mailbox when it's set up,
+ * otherwise from Gmail. Returns the address it went from and its Message-ID (for threading later replies).
+ */
+export async function sendReply(opts: { to: string; cc?: string; subject: string; html: string; text: string; headers?: Record<string, string> }) {
+  const sender = await replySender();
+  if (!sender) throw new Error("Email isn't set up — add Gmail or your domain mailbox in Admin → Settings → Email.");
+  const { name } = await mailConfig();
+  if (sender.via === "gmail") {
+    const info = await sendMail({ ...opts, fromName: name, replyTo: sender.replyTo });
+    return { from: sender.from, via: sender.via, messageId: info.messageId ?? "" };
+  }
+  const s = await getSettings(["email.smtpHost", "email.smtpPort", "email.smtpUser", "email.smtpPassword"]);
+  const port = Number(s["email.smtpPort"]) || 465;
+  const id = `${s["email.smtpHost"]}:${port}:${s["email.smtpUser"]}:${s["email.smtpPassword"].length}`;
+  if (replyCached?.id !== id)
+    replyCached = {
+      id,
+      t: nodemailer.createTransport({ host: s["email.smtpHost"], port, secure: port === 465, auth: { user: s["email.smtpUser"], pass: s["email.smtpPassword"].replace(/\s+/g, "") } }),
+    };
+  const info = await replyCached.t.sendMail({
+    from: { name, address: sender.from },
+    to: opts.to,
+    ...(opts.cc && { cc: opts.cc }),
+    subject: opts.subject,
+    html: opts.html,
+    text: opts.text,
+    headers: opts.headers,
+  });
+  return { from: sender.from, via: sender.via, messageId: info.messageId ?? "" };
 }
 
 /** Email to the site owner (you). */

@@ -15,7 +15,7 @@ export default async function Footer() {
           <ul className="space-y-1.5">
             {footerNav.map((n) => (
               <li key={n.href}>
-                <a href={n.href} className="text-dim transition hover:text-paper">{n.label}</a>
+                <Link href={n.href} className="text-dim transition hover:text-paper">{n.label}</Link>
               </li>
             ))}
           </ul>

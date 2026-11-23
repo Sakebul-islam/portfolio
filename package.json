@@ -14,6 +14,7 @@
     "admin:hash": "node scripts/hash-password.mjs",
     "test:media": "tsx scripts/test-media-types.ts",
     "geo:posts": "tsx --conditions=react-server scripts/geo-upgrade-posts.ts",
+    "import:themeforest": "tsx --conditions=react-server scripts/import-themeforest.ts",
     "postinstall": "node scripts/copy-pdf-worker.mjs"
   },
   "dependencies": {

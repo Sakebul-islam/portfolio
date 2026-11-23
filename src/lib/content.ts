@@ -3,7 +3,7 @@
  * Every reader falls back to the static content in data.ts if the database isn't connected,
  * is empty, or errors — so the site never goes blank.
  */
-import { and, asc, desc, eq, like, lte, max, or } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, like, lte, max, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db, schema } from "@/db";
 import { jobs as staticJobs, projects as staticProjects, type Job, type Project } from "./data";
@@ -43,13 +43,13 @@ function toPost(r: typeof schema.posts.$inferSelect): Post {
 
 /**
  * When the content of the home and experience pages last changed: profile / social / status / SEO settings,
- * projects or work history (ISO; null if unknown). Used for the sitemap's lastmod and the daily search refresh.
+ * projects or work history (ISO; null if unknown). `work` is the /work page (projects + profile). Used for the sitemap's lastmod and the daily search refresh.
  */
-export async function getSiteUpdatedAt(): Promise<{ home: string | null; experience: string | null }> {
+export async function getSiteUpdatedAt(): Promise<{ home: string | null; experience: string | null; work: string | null }> {
   "use cache";
   cacheLife("hours");
   cacheTag(TAGS.projects, TAGS.jobs, "settings");
-  if (!db) return { home: null, experience: null };
+  if (!db) return { home: null, experience: null, work: null };
   try {
     const [[p], [j], [s]] = await Promise.all([
       db.select({ at: max(schema.projects.updatedAt) }).from(schema.projects),
@@ -63,10 +63,10 @@ export async function getSiteUpdatedAt(): Promise<{ home: string | null; experie
       const t = Math.max(...d.map((x) => (x ? new Date(x).getTime() : 0)));
       return t > 0 ? new Date(t).toISOString() : null;
     };
-    return { home: latest(p?.at, j?.at, s?.at), experience: latest(j?.at, s?.at) };
+    return { home: latest(p?.at, j?.at, s?.at), experience: latest(j?.at, s?.at), work: latest(p?.at, s?.at) };
   } catch (err) {
     console.error("[content] site updated", err);
-    return { home: null, experience: null };
+    return { home: null, experience: null, work: null };
   }
 }
 
@@ -110,15 +110,22 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
 
 export async function getProjects(): Promise<Project[]> {
   "use cache";
-  cacheLife("hours");
   cacheTag(TAGS.projects);
-  if (!db) return staticProjects;
+  // One cacheLife per branch: real data is kept for hours, a fallback (no / failing database) only for
+  // seconds — otherwise a brief database error leaves the built-in projects on the site for hours.
+  if (!db) {
+    cacheLife("hours");
+    return staticProjects;
+  }
   try {
+    // Everything but the case study text (long, and only needed on its own page).
+    const { caseStudy, ...cols } = getTableColumns(schema.projects);
     const rows = await db
-      .select()
+      .select({ ...cols, hasCaseStudy: sql<boolean>`length(trim(${caseStudy})) > 0` })
       .from(schema.projects)
       .where(eq(schema.projects.visible, true))
       .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));
+    cacheLife("hours");
     if (rows.length === 0) return staticProjects;
     return rows.map((r) => ({
       slug: r.slug,
@@ -132,12 +139,66 @@ export async function getProjects(): Promise<Project[]> {
       live: r.liveUrl,
       client: r.clientUrl,
       server: r.serverUrl,
+      preview: r.previewUrl,
       accent: r.accent,
+      featured: r.featured,
+      hasCaseStudy: Boolean(r.hasCaseStudy),
+      sales: r.sales,
     }));
   } catch (err) {
     console.error("[content] projects", err);
+    cacheLife("seconds");
     return staticProjects;
   }
+}
+
+export type ProjectDetail = { project: Project; /** Case study Markdown; "" if none. */ content: string; updatedAt: string; createdAt: string };
+
+/** A visible project for its /work/<slug> detail page, with its case study if it has one (null if hidden or unknown). */
+export async function getProjectDetail(slug: string): Promise<ProjectDetail | null> {
+  "use cache";
+  cacheTag(TAGS.projects, `project:${slug}`);
+  if (!db) {
+    cacheLife("hours");
+    return null;
+  }
+  try {
+    const [r] = await db
+      .select()
+      .from(schema.projects)
+      .where(and(eq(schema.projects.slug, slug), eq(schema.projects.visible, true)))
+      .limit(1);
+    cacheLife("hours");
+    if (!r) return null;
+    const project = (await getProjects()).find((p) => p.slug === slug);
+    if (!project) return null;
+    return { project, content: r.caseStudy.trim(), updatedAt: r.updatedAt.toISOString(), createdAt: r.createdAt.toISOString() };
+  } catch (err) {
+    console.error("[content] project detail", err);
+    cacheLife("seconds"); // a database error isn't "no such project" — retry soon
+    return null;
+  }
+}
+
+/** /work's order: best-selling first (marketplace sales), then the admin's "Order" for ties and unsold work. */
+export async function getWorkProjects(): Promise<Project[]> {
+  const all = await getProjects(); // already in "Order" sequence; sort() is stable
+  return [...all].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0));
+}
+
+/** How many projects the home page's "Selected work" shows (picked in the admin with "Featured"). */
+export const FEATURED_MAX = 5;
+
+/**
+ * The home page's top 5: projects pinned in the admin ("Pin to home", the `featured` flag) come first, by
+ * "Order"; the remaining slots go to the best sellers (most marketplace sales), then to the next projects
+ * by "Order" so the section is never short. /work lists every visible project.
+ */
+export async function getFeaturedProjects(): Promise<Project[]> {
+  const all = await getProjects(); // visible, in "Order" sequence
+  const pinned = all.filter((p) => p.featured).slice(0, FEATURED_MAX);
+  const rest = all.filter((p) => !p.featured).sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0)); // stable: ties keep "Order"
+  return [...pinned, ...rest].slice(0, FEATURED_MAX);
 }
 
 export async function getJobs(): Promise<Job[]> {

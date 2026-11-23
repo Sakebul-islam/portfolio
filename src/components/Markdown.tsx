@@ -1,3 +1,4 @@
+import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -12,6 +13,13 @@ export default function Markdown({ children, className = "" }: { children: strin
         components={{
           a: ({ href = "", children, ...rest }) => {
             const external = /^https?:\/\//.test(href);
+            // Links to other pages of this site navigate client-side (no full reload).
+            if (href.startsWith("/") && !href.startsWith("//"))
+              return (
+                <Link href={href} {...rest}>
+                  {children}
+                </Link>
+              );
             return (
               <a href={href} {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})} {...rest}>
                 {children}

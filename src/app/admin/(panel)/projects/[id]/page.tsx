@@ -23,9 +23,13 @@ const blank: ProjectInput = {
   liveUrl: "",
   clientUrl: "",
   serverUrl: "",
+  previewUrl: "",
+  caseStudy: "",
+  sales: 0,
   accent: "#d4ff3f",
   sortOrder: 0,
   visible: true,
+  featured: false,
 };
 
 async function EditProject({ params, searchParams }: PageProps<"/admin/projects/[id]">) {

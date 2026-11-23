@@ -1,4 +1,5 @@
 "use client";
+import { confirmDialog } from "@/components/admin/confirm";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,7 +39,14 @@ export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
     });
   }
 
-  function dismiss(id: string) {
+  async function dismiss(id: string) {
+    const ok = await confirmDialog({
+      title: "Dismiss this question?",
+      message: "It's deleted from the unanswered list. This can't be undone.",
+      confirmLabel: "Dismiss",
+      tone: "danger",
+    });
+    if (!ok) return;
     setBusy(id);
     startTransition(async () => {
       const r = await dismissChatLog(id);

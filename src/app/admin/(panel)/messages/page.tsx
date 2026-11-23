@@ -1,11 +1,12 @@
 import { connection } from "next/server";
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { CheckCheck, Inbox } from "lucide-react";
 import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import InboxList from "@/components/admin/InboxList";
 import { markAllRead } from "@/app/admin/inbox-actions";
+import { replySender } from "@/lib/mailer";
 
 import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
@@ -24,6 +25,17 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
     .orderBy(desc(schema.messages.createdAt))
     .limit(200);
   const unread = unreadOnly ? rows.length : rows.filter((r) => !r.read).length;
+  // Replies sent from here, shown as a thread under each message; and who new replies come from.
+  const [replies, sender] = await Promise.all([
+    rows.length
+      ? db
+          .select()
+          .from(schema.messageReplies)
+          .where(inArray(schema.messageReplies.messageId, rows.map((r) => r.id)))
+          .orderBy(asc(schema.messageReplies.sentAt))
+      : Promise.resolve([]),
+    replySender(),
+  ]);
 
   return (
     <>
@@ -71,7 +83,11 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
               emailed: r.emailed,
               read: r.read,
               createdAt: r.createdAt.toISOString(),
+              replies: replies
+                .filter((x) => x.messageId === r.id)
+                .map((x) => ({ id: x.id, body: x.body, fromAddress: x.fromAddress, sentAt: x.sentAt.toISOString() })),
             }))}
+            sender={sender}
           />
           <p className="mt-4 text-xs text-dim">Tip: open a message, then use ↑ / ↓ to move between messages and Esc to close.</p>
         </>

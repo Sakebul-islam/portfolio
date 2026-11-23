@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, RotateCcw, Sparkles, X } from "lucide-react";
 import { profile as staticProfile } from "@/lib/data";
@@ -19,7 +20,7 @@ const local: { keys: string[]; text: string; link: Link }[] = [
   {
     keys: ["project", "built", "portfolio", "show", "skillup", "kola", "martaxo"],
     text: "I've shipped three full-stack MERN apps: SkillUP, a learning platform with Stripe payments and role-based dashboards; Kola, a community food-donation platform; and Martaxo, a tech marketplace.",
-    link: { label: "See the work", href: "/#work" },
+    link: { label: "See the work", href: "/work" },
   },
   {
     keys: ["experience", "job", "work", "unlocklive", "themeforest", "envato", "template", "company", "currently"],
@@ -62,7 +63,7 @@ function localAnswer(q: string): Msg {
 function linkFor(text: string): Link | undefined {
   const t = text.toLowerCase();
   if (/unlocklive|themeforest|experience section|jr\. frontend/.test(t)) return { label: "See my experience", href: "/#experience" };
-  if (/skillup|kola|martaxo|work section|project/.test(t)) return { label: "See the work", href: "/#work" };
+  if (/skillup|kola|martaxo|work section|project/.test(t)) return { label: "See the work", href: "/work" };
   if (/bootcamp|learning section|langchain|rag\b/.test(t)) return { label: "What I'm learning", href: "/#learning" };
   if (/email|hire|contact|opportunit/.test(t)) return { label: "Get in touch", href: "/#contact" };
   return undefined;
@@ -258,13 +259,13 @@ export default function ChatWidget() {
                       <p className={`leading-relaxed whitespace-pre-line ${m.pending ? "caret" : ""}`}>{m.text}</p>
                     )}
                     {m.link && (
-                      <a
+                      <Link
                         href={m.link.href}
                         onClick={() => setOpen(false)}
                         className="mt-2 inline-block text-xs text-volt underline-offset-4 hover:underline"
                       >
                         {m.link.label} →
-                      </a>
+                      </Link>
                     )}
                   </div>
                 ),

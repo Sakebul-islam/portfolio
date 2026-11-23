@@ -17,7 +17,7 @@ export const profile = {
 };
 
 export const nav = [
-  { label: "Work", href: "/#work" },
+  { label: "Work", href: "/work" },
   { label: "About", href: "/#about" },
   { label: "Experience", href: "/experience" },
   { label: "Blog", href: "/blog" },
@@ -44,8 +44,25 @@ export type Project = {
   live: string;
   client: string;
   server: string;
+  /** Live demo URL (e.g. a ThemeForest live preview); "" if none. */
+  preview?: string;
   accent: string;
+  /** Picked for the home page's top 5. */
+  featured?: boolean;
+  /** Marketplace sales (ThemeForest); /work shows best sellers first. */
+  sales?: number;
+  /** Has a case study page at /work/<slug> (the text itself comes from getProjectCaseStudy). */
+  hasCaseStudy?: boolean;
 };
+
+export type ProjectKind = "fullstack" | "nextjs" | "html";
+
+/** Category for the /work filter: ThemeForest / template items by their tech, everything else is a full-stack app. */
+export function projectKind(p: Pick<Project, "tag" | "role" | "stack">): ProjectKind {
+  const template = /themeforest/i.test(p.tag) || /template/i.test(p.role);
+  if (!template) return "fullstack";
+  return p.stack.includes("Next.js") ? "nextjs" : "html";
+}
 
 export const projects: Project[] = [
   {

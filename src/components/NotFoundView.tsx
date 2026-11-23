@@ -10,7 +10,7 @@ type Suggestion = { slug: string; title: string; date: string };
 
 const LINKS = [
   { href: "/", label: "Home", hint: "Start over", icon: Home },
-  { href: "/#work", label: "Work", hint: "Selected projects", icon: BriefcaseBusiness },
+  { href: "/work", label: "Work", hint: "Every project & template", icon: BriefcaseBusiness },
   { href: "/experience", label: "Experience", hint: "Where I've worked", icon: UserRound },
   { href: "/blog", label: "Blog", hint: "Notes & articles", icon: BookOpen },
 ];

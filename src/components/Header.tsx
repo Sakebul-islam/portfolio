@@ -1,6 +1,7 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { nav } from "@/lib/data";
@@ -73,15 +74,15 @@ function HeaderView({ pathname }: { pathname: string | null }) {
         }`}
       >
         <div className="mx-auto grid h-16 max-w-[1400px] grid-cols-2 items-center px-5 sm:px-8 md:grid-cols-3">
-          <a href={pathname === "/" ? "#top" : "/"} aria-label="Sakebul Islam — home" className="justify-self-start">
+          <Link href={pathname === "/" ? "#top" : "/"} aria-label="Sakebul Islam — home" className="justify-self-start">
             <Logo />
-          </a>
+          </Link>
 
           <nav className="hidden justify-center md:flex">
             <ul className="flex items-center gap-1 rounded-full border border-line bg-ink-2/70 p-1 backdrop-blur">
               {nav.map((n) => (
                 <li key={n.href}>
-                  <a
+                  <Link
                     href={link(n.href)}
                     aria-current={isActive(n.href) ? "page" : undefined}
                     className={`block rounded-full px-4 py-1.5 text-sm transition ${
@@ -89,19 +90,19 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                     }`}
                   >
                     {n.label}
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
           </nav>
 
           <div className="flex items-center justify-end gap-4">
-            <a
+            <Link
               href="/contact"
               className="btn btn-light btn-magnetic hidden h-9 rounded-full px-4 text-sm sm:inline-flex"
             >
               Let&apos;s talk <ArrowUpRight className="size-4" />
-            </a>
+            </Link>
             <button
               onClick={() => setOpen(true)}
               aria-label="Open menu"
@@ -136,7 +137,7 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.25 + i * 0.06 }}
                 >
-                  <a
+                  <Link
                     onClick={() => setOpen(false)}
                     href={link(n.href)}
                     aria-current={isActive(n.href) ? "page" : undefined}
@@ -144,7 +145,7 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                   >
                     <span className="label">0{i + 1}</span>
                     {n.label}
-                  </a>
+                  </Link>
                 </motion.li>
               ))}
             </ul>

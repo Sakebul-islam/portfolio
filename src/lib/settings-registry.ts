@@ -90,6 +90,27 @@ export const SETTINGS: SettingDef[] = [
   { key: "email.gmailUser", label: "Gmail address", group: "email", type: "email", env: "GMAIL_USER" },
   { key: "email.gmailAppPassword", label: "Gmail app password", group: "email", secret: true, env: "GMAIL_APP_PASSWORD", hint: "16-character App Password from myaccount.google.com/apppasswords" },
   { key: "email.contactTo", label: "Deliver messages to", group: "email", type: "email", env: "CONTACT_TO", hint: "Defaults to your public email." },
+  // Domain mailbox (e.g. Zoho Mail on sakebul.com) — used for replies from Admin → Inbox. Optional.
+  {
+    key: "email.replyFrom",
+    label: "Reply from (your domain address)",
+    group: "email",
+    type: "email",
+    env: "REPLY_FROM",
+    placeholder: "hello@sakebul.com",
+    hint: "Replies from Admin → Inbox show this address. Without the SMTP login below they're sent through Gmail with this as the reply-to address.",
+  },
+  { key: "email.smtpHost", label: "Domain SMTP server", group: "email", env: "SMTP_HOST", default: "smtp.zoho.com", hint: "Zoho Mail: smtp.zoho.com (or smtp.zoho.eu / smtp.zoho.in, matching your Zoho account's region)." },
+  { key: "email.smtpPort", label: "Domain SMTP port", group: "email", env: "SMTP_PORT", default: "465", hint: "465 (SSL) or 587 (STARTTLS)." },
+  { key: "email.smtpUser", label: "Domain SMTP username", group: "email", type: "email", env: "SMTP_USER", placeholder: "hello@sakebul.com", hint: "Usually the full mailbox address." },
+  {
+    key: "email.smtpPassword",
+    label: "Domain SMTP app password",
+    group: "email",
+    secret: true,
+    env: "SMTP_PASSWORD",
+    hint: "Zoho Mail → Settings → Security → App passwords → generate one for “sakebul.com”. Leave empty to send replies through Gmail.",
+  },
 
   // AI knowledge (edited on Admin → AI knowledge, not on the Settings page)
   { key: "ai.knowledge", label: "About me (for the AI)", group: "knowledge", type: "textarea" },
@@ -112,6 +133,6 @@ export const GROUPS: { id: SettingDef["group"]; title: string; description: stri
   { id: "features", title: "Site features", description: "Turn parts of the public site on or off." },
   { id: "seo", title: "SEO & search", description: "How you appear on Google, Bing and in AI assistants like ChatGPT, Claude and Perplexity." },
   { id: "ai", title: "AI assistant (Google Gemini)", description: "Powers the chat and the AI blog writer." },
-  { id: "email", title: "Contact form email (Gmail)", description: "Where contact-form messages are sent from and to." },
+  { id: "email", title: "Email", description: "Gmail sends contact-form notifications; your domain mailbox (optional) sends inbox replies from your own address." },
   { id: "media", title: "Image uploads (Cloudinary)", description: "All uploads are stored in the “portfolio” folder." },
 ];

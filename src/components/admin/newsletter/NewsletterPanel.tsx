@@ -212,7 +212,15 @@ export default function NewsletterPanel({ counts, autoSend, enabledAt, mailReady
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => run(() => removeFromNewsletterQueue(p.id), "Removed from the queue")}
+                      onClick={async () => {
+                        const ok = await confirmDialog({
+                          title: `Remove “${p.title}” from the queue?`,
+                          message: "It won't be sent to subscribers unless you queue it again.",
+                          confirmLabel: "Remove",
+                          tone: "danger",
+                        });
+                        if (ok) run(() => removeFromNewsletterQueue(p.id), "Removed from the queue");
+                      }}
                       aria-label={`Remove “${p.title}” from the queue`}
                       className="grid size-8 place-items-center rounded-lg text-dim transition hover:bg-ink-3 hover:text-paper"
                     >

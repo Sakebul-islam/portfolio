@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   Mail,
   NotebookPen,
+  Send,
   Settings,
   Star,
   Stethoscope,
@@ -50,6 +51,7 @@ const groups: { title: string; items: Item[] }[] = [
     title: "Audience",
     items: [
       { href: "/admin/messages", label: "Inbox", icon: Inbox },
+      { href: "/admin/compose", label: "Send email", icon: Send },
       { href: "/admin/leads", label: "Leads", icon: KanbanSquare },
       { href: "/admin/newsletter", label: "Newsletter", icon: Mail },
       { href: "/admin/testimonials", label: "Testimonials", icon: Star },

@@ -106,6 +106,7 @@ export async function dailySearchRefresh(since: Date): Promise<string> {
     if (paths.length) paths.push("/blog", "/");
     if (site.home && new Date(site.home) > from) paths.push("/");
     if (site.experience && new Date(site.experience) > from) paths.push("/experience");
+    if (site.work && new Date(site.work) > from) paths.push("/work");
     report.push(paths.length ? `changed pages (${new Set(paths).size}): ${await announcePages(paths)}` : `no pages changed · ${await submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`)}`);
   }
   report.push(await bingDailyCatchUp().catch((e) => `bing catch-up: ${(e as Error).message}`));

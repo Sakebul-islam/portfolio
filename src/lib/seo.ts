@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { getJobs, getProjects, getSiteUpdatedAt, TAGS } from "./content";
+import { getFeaturedProjects, getJobs, getSiteUpdatedAt, TAGS } from "./content";
 import { SETTINGS_TAG, getProfile, getSettings, type SiteProfile } from "./settings";
 import { stack } from "./data";
 
@@ -37,7 +37,7 @@ export async function siteJsonLd() {
   "use cache";
   cacheLife("hours");
   cacheTag(SETTINGS_TAG, TAGS.jobs, TAGS.projects);
-  const [seo, profile, jobs, projects, site] = await Promise.all([getSeo(), getProfile(), getJobs(), getProjects(), getSiteUpdatedAt()]);
+  const [seo, profile, jobs, projects, site] = await Promise.all([getSeo(), getProfile(), getJobs(), getFeaturedProjects(), getSiteUpdatedAt()]);
   return buildGraph(seo, profile, jobs, projects, site.home);
 }
 
@@ -45,7 +45,7 @@ function buildGraph(
   seo: Seo,
   profile: SiteProfile,
   jobs: Awaited<ReturnType<typeof getJobs>>,
-  projects: Awaited<ReturnType<typeof getProjects>>,
+  projects: Awaited<ReturnType<typeof getFeaturedProjects>>,
   updatedAt: string | null,
 ) {
   const url = seo.siteUrl;
@@ -90,8 +90,10 @@ function buildGraph(
           skills: stack.join(", "),
         },
         ...(projects.length && {
+          // The home page's top projects (every page carries this graph); /work lists them all.
           owns: projects.map((p) => ({
             "@type": "CreativeWork",
+            "@id": `${url}/work#${p.slug}`,
             name: p.title,
             description: p.desc,
             url: p.live || undefined,

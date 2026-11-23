@@ -35,9 +35,17 @@ export const projects = pgTable("projects", {
   liveUrl: text("live_url").notNull().default(""),
   clientUrl: text("client_url").notNull().default(""),
   serverUrl: text("server_url").notNull().default(""),
+  /** Live demo (e.g. a ThemeForest live preview) — shown as its own button when set. */
+  previewUrl: text("preview_url").notNull().default(""),
+  /** Markdown case study shown at /work/<slug> ("" = no case study page). */
+  caseStudy: text("case_study").notNull().default(""),
+  /** Marketplace sales (ThemeForest) — /work lists the best sellers first. 0 = none / not sold. */
+  sales: integer("sales").notNull().default(0),
   accent: varchar("accent", { length: 20 }).notNull().default("#d4ff3f"),
   sortOrder: integer("sort_order").notNull().default(0),
   visible: boolean("visible").notNull().default(true),
+  /** Shown in the home page's "Selected work" (max 5, ordered by sortOrder); every visible project is on /work. */
+  featured: boolean("featured").notNull().default(false),
   ...timestamps,
 });
 
@@ -135,6 +143,35 @@ export const messages = pgTable("messages", {
   followUpAt: timestamp("follow_up_at", { withTimezone: true }),
   remindedAt: timestamp("reminded_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Emails written on Admin → Send email (to anyone, from your own address), newest shown first. */
+export const sentEmails = pgTable("sent_emails", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Comma-separated recipients. */
+  to: text("to").notNull(),
+  cc: text("cc").notNull().default(""),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  fromAddress: text("from_address").notNull().default(""),
+  /** SMTP Message-ID. */
+  emailId: text("email_id").notNull().default(""),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Replies sent from Admin → Inbox (one row per email sent), shown as a thread under the message. */
+export const messageReplies = pgTable("message_replies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  messageId: uuid("message_id")
+    .notNull()
+    .references(() => messages.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  subject: text("subject").notNull().default(""),
+  /** The address it was sent from (domain mailbox or Gmail). */
+  fromAddress: text("from_address").notNull().default(""),
+  /** SMTP Message-ID, so later replies can thread under it. */
+  emailId: text("email_id").notNull().default(""),
+  sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
 /* ───────── Growth & monitoring features ───────── */

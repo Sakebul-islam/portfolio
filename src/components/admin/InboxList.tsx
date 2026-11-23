@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import toast from "react-hot-toast";
-import { ChevronLeft, ChevronRight, Copy, MailOpen, MailWarning, Reply, Trash2, X } from "lucide-react";
-import { deleteMessage, setMessageRead } from "@/app/admin/inbox-actions";
+import { ChevronLeft, ChevronRight, Copy, CornerDownRight, ExternalLink, LoaderCircle, MailOpen, MailWarning, Reply, Send, Trash2, X } from "lucide-react";
+import { deleteMessage, replyToMessage, setMessageRead, type SentReply } from "@/app/admin/inbox-actions";
+import type { ReplySender } from "@/lib/mailer";
 import { queryLabel } from "@/lib/query-types";
 
 export type InboxMessage = {
@@ -18,6 +19,8 @@ export type InboxMessage = {
   emailed: boolean;
   read: boolean;
   createdAt: string; // ISO
+  /** Replies already sent from the admin, oldest first. */
+  replies: SentReply[];
 };
 
 const ago = (iso: string) => {
@@ -30,7 +33,69 @@ const ago = (iso: string) => {
 };
 const full = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: "Asia/Dhaka", dateStyle: "full", timeStyle: "short" });
 
-export default function InboxList({ messages }: { messages: InboxMessage[] }) {
+/** Who replies come from, in one line under the composer. */
+function senderNote(sender: ReplySender) {
+  if (!sender) return "Email isn't set up — add Gmail or your domain mailbox in Settings → Email.";
+  if (sender.via === "domain") return `Sends from ${sender.from}`;
+  return sender.replyTo ? `Sends via Gmail (${sender.from}); their answer goes to ${sender.replyTo}` : `Sends from ${sender.from} (Gmail)`;
+}
+
+/** Reply box for the open message: writes an email, sends it, and adds it to the thread. Ctrl/⌘ + Enter sends. */
+function ReplyBox({ message, sender, onSent }: { message: InboxMessage; sender: ReplySender; onSent: (r: SentReply) => void }) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const firstName = message.name.split(" ")[0];
+
+  async function send() {
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    const r = await replyToMessage(message.id, body);
+    setSending(false);
+    if ("error" in r) return void toast.error(r.error, { duration: 8000 });
+    setDraft("");
+    onSent(r.reply);
+    toast.success(`Reply sent to ${message.email}`);
+  }
+
+  return (
+    <div className="border-t border-line p-4">
+      <label htmlFor={`reply-${message.id}`} className="sr-only">
+        Reply to {message.name}
+      </label>
+      <textarea
+        id={`reply-${message.id}`}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+        rows={4}
+        maxLength={10000}
+        disabled={!sender || sending}
+        placeholder={`Hi ${firstName},\n\nThanks for reaching out…`}
+        className="w-full resize-y rounded-lg border border-line bg-ink px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:border-volt/60 disabled:opacity-60"
+      />
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-dim">{senderNote(sender)} · Ctrl/⌘ + Enter to send</p>
+        <button
+          type="button"
+          onClick={send}
+          disabled={!sender || sending || !draft.trim()}
+          className="inline-flex h-10 items-center gap-2 rounded-lg bg-volt px-5 text-sm font-medium text-ink transition disabled:opacity-50"
+        >
+          {sending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
+          {sending ? "Sending…" : "Send reply"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function InboxList({ messages, sender }: { messages: InboxMessage[]; sender: ReplySender }) {
   const router = useRouter();
   const [items, setItems] = useState(messages);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -69,6 +134,9 @@ export default function InboxList({ messages }: { messages: InboxMessage[] }) {
     if (!current) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") close();
+      // While typing a reply, arrows and j / k belong to the text box, not message navigation.
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable)) return;
       if (e.key === "ArrowDown" || e.key === "j") step(1);
       if (e.key === "ArrowUp" || e.key === "k") step(-1);
     };
@@ -196,25 +264,46 @@ export default function InboxList({ messages }: { messages: InboxMessage[] }) {
                 </div>
               </header>
 
-              <div data-lenis-prevent className="flex-1 overflow-y-auto p-6 leading-relaxed whitespace-pre-wrap break-words">
-                {current.message}
+              <div data-lenis-prevent className="flex-1 overflow-y-auto">
+                <p className="p-6 pb-3 leading-relaxed whitespace-pre-wrap break-words">{current.message}</p>
+                <p className="px-6 pb-4 font-mono text-xs text-dim">
+                  {full(current.createdAt)} (Dhaka) · IP {current.ip || "—"} · {current.emailed ? "email notification sent" : "not emailed"}
+                </p>
+                {current.replies.length > 0 && (
+                  <ol className="space-y-3 border-t border-line p-6" aria-label="Your replies">
+                    {current.replies.map((r) => (
+                      <li key={r.id} className="rounded-xl border border-volt/20 bg-volt/[0.05] p-4">
+                        <p className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-dim">
+                          <CornerDownRight className="size-3.5 text-volt" /> You replied · {ago(r.sentAt)} · from {r.fromAddress}
+                        </p>
+                        <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{r.body}</p>
+                      </li>
+                    ))}
+                  </ol>
+                )}
               </div>
 
-              <div className="border-t border-line px-5 py-2.5 font-mono text-xs text-dim">
-                {full(current.createdAt)} (Dhaka) · IP {current.ip || "—"} · {current.emailed ? "email notification sent" : "not emailed"}
-              </div>
+              <ReplyBox
+                key={current.id}
+                message={current}
+                sender={sender}
+                onSent={(r) => {
+                  setItems((all) => all.map((x) => (x.id === current.id ? { ...x, read: true, replies: [...x.replies, r] } : x)));
+                  router.refresh();
+                }}
+              />
 
-              <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
+              <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
                 <div className="flex gap-2">
-                  <button onClick={() => markUnread(current)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-3.5 text-sm text-dim hover:text-paper">
+                  <button onClick={() => markUnread(current)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-dim hover:text-paper">
                     <MailOpen className="size-4" /> Mark unread
                   </button>
-                  <button onClick={() => remove(current)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-red-500/30 px-3.5 text-sm text-red-400 hover:bg-red-500/10">
+                  <button onClick={() => remove(current)} className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-500/30 px-3 text-sm text-red-400 hover:bg-red-500/10">
                     <Trash2 className="size-4" /> Delete
                   </button>
                 </div>
-                <a href={replyHref(current)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-volt px-5 text-sm font-medium text-ink">
-                  <Reply className="size-4" /> Reply
+                <a href={replyHref(current)} className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm text-dim hover:bg-ink-3 hover:text-paper">
+                  <Reply className="size-4" /> Open in email app <ExternalLink className="size-3.5" />
                 </a>
               </footer>
             </motion.div>

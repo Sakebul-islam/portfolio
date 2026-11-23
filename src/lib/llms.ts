@@ -52,7 +52,7 @@ export async function buildLlmsTxt(full: boolean) {
 
   L.push("## Projects", "");
   for (const p of projects) {
-    L.push(`- [${p.title}](${p.live || u + "/#work"}): ${p.tag}. ${p.desc} Stack: ${p.stack.join(", ")}.${p.client ? ` Code: ${p.client}` : ""}`);
+    L.push(`- [${p.title}](${p.live || u + "/work"}): ${p.tag}. ${p.desc} Stack: ${p.stack.join(", ")}.${p.hasCaseStudy ? ` Case study: ${u}/work/${p.slug}` : ` Details: ${u}/work/${p.slug}`}${p.preview ? ` Live preview: ${p.preview}` : ""}${p.client ? ` Code: ${p.client}` : ""}`);
   }
   L.push("");
 
@@ -61,6 +61,7 @@ export async function buildLlmsTxt(full: boolean) {
 
   L.push("## Pages", "");
   L.push(`- [Home](${u}/): portfolio, projects, experience and skills`);
+  L.push(`- [Work](${u}/work): every project — web apps, plus my HTML and Next.js templates on ThemeForest`);
   L.push(`- [Experience](${u}/experience): roles, tools and what I'm learning`);
   L.push(`- [Blog](${u}/blog): articles on frontend craft, Next.js and AI-driven engineering`);
   L.push(`- [Contact](${u}/contact): hire or collaborate`);

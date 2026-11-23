@@ -1,11 +1,12 @@
 "use server";
-import { eq } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { updateTag } from "next/cache";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { db, schema } from "@/db";
 import { createSession, destroySession, endAllSessions, isAdmin, passwordMatches, requireAdmin } from "@/lib/auth";
-import { TAGS } from "@/lib/content";
+import { FEATURED_MAX, TAGS } from "@/lib/content";
 import { slugify } from "@/lib/slug";
 import { formId } from "@/lib/ids";
 import { destroyAsset, ownImagesIn, uploadSignature } from "@/lib/cloudinary";
@@ -194,9 +195,13 @@ export async function saveProject(_: FormState, form: FormData): Promise<FormSta
       liveUrl: safeUrl(str(form, "liveUrl"), "Live URL"),
       clientUrl: safeUrl(str(form, "clientUrl"), "Client repo URL"),
       serverUrl: safeUrl(str(form, "serverUrl"), "Server repo URL"),
+      previewUrl: safeUrl(str(form, "previewUrl"), "Live preview URL"),
+      caseStudy: maxLen(String(form.get("caseStudy") ?? "").replace(/\r\n?/g, "\n").trim(), 40000, "Case study"),
       accent: /^#[0-9a-f]{6}$/i.test(accent) ? accent : "#d4ff3f",
       sortOrder: Math.max(-999, Math.min(999, Number(form.get("sortOrder")) || 0)),
+      sales: Math.max(0, Math.min(1_000_000, Math.round(Number(form.get("sales")) || 0))),
       visible: form.get("visible") === "on",
+      featured: form.get("featured") === "on",
       updatedAt: new Date(),
     };
   } catch (err) {
@@ -206,6 +211,20 @@ export async function saveProject(_: FormState, form: FormData): Promise<FormSta
   let oldImage: string | null = null;
   try {
     const d = needDb();
+    if (values.featured) {
+      // The home page shows at most 5 — say which ones hold the slots instead of silently dropping one.
+      const others = await d
+        .select({ title: schema.projects.title })
+        .from(schema.projects)
+        .where(id ? and(eq(schema.projects.featured, true), ne(schema.projects.id, id)) : eq(schema.projects.featured, true))
+        .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));
+      if (others.length >= FEATURED_MAX)
+        return {
+          error: `Only ${FEATURED_MAX} projects can be pinned to the home page, and ${others.length} already are (${others
+            .map((o) => o.title)
+            .join(", ")}). Unpin one of them first, or save this one without "Pin to home page".`,
+        };
+    }
     if (id) {
       const [current] = await d.select({ imageUrl: schema.projects.imageUrl }).from(schema.projects).where(eq(schema.projects.id, id));
       oldImage = current?.imageUrl ?? null;
@@ -217,9 +236,61 @@ export async function saveProject(_: FormState, form: FormData): Promise<FormSta
   // Screenshot replaced or removed → delete the old file from Cloudinary.
   if (oldImage && oldImage !== values.imageUrl) await destroyAsset(oldImage);
   updateTag(TAGS.projects);
-  after(() => announcePages(["/"]).catch(() => {})); // projects are on the home page
+  // Home shows the top projects, /work lists them all, and each visible project has its own page.
+  after(() => announcePages(["/", "/work", ...(values.visible ? [`/work/${values.slug}`] : [])]).catch(() => {}));
   if (!id) redirect(`/admin/projects/${savedId}?saved=1`);
   return { ok: true };
+}
+
+/** Quick actions on Admin → Projects: show / hide a project, or put it on / take it off the home page. */
+export async function toggleProject(_: FormState, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const pid = formId(form);
+  const field = str(form, "field");
+  if (!pid || (field !== "visible" && field !== "featured")) return { error: "Invalid request." };
+  try {
+    const d = needDb();
+    const [row] = await d
+      .select({ visible: schema.projects.visible, featured: schema.projects.featured })
+      .from(schema.projects)
+      .where(eq(schema.projects.id, pid));
+    if (!row) return { error: "That project no longer exists." };
+    const next = !row[field];
+    if (field === "featured" && next) {
+      const others = await d
+        .select({ title: schema.projects.title })
+        .from(schema.projects)
+        .where(and(eq(schema.projects.featured, true), ne(schema.projects.id, pid)))
+        .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));
+      if (others.length >= FEATURED_MAX)
+        return {
+          error: `Only ${FEATURED_MAX} projects can be pinned to the home page, and ${others.length} already are (${others
+            .map((o) => o.title)
+            .join(", ")}). Unpin one first.`,
+        };
+    }
+    await d
+      .update(schema.projects)
+      .set({ [field]: next, updatedAt: new Date() })
+      .where(eq(schema.projects.id, pid));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  updateTag(TAGS.projects);
+  after(() => announcePages(["/", "/work"]).catch(() => {}));
+  return { ok: true };
+}
+
+/** Grid or list layout for Admin → Projects (kept in a cookie for the next visit). */
+export async function setProjectsView(view: "grid" | "list") {
+  await requireAdmin();
+  (await cookies()).set("admin_projects_view", view === "list" ? "list" : "grid", {
+    path: "/admin",
+    maxAge: 31536000,
+    sameSite: "lax",
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+  });
 }
 
 export async function deleteProject(form: FormData) {
@@ -232,7 +303,7 @@ export async function deleteProject(form: FormData) {
     .returning({ imageUrl: schema.projects.imageUrl });
   await destroyAsset(row?.imageUrl);
   updateTag(TAGS.projects);
-  after(() => announcePages(["/"]).catch(() => {}));
+  after(() => announcePages(["/", "/work"]).catch(() => {}));
   redirect("/admin/projects");
 }
 

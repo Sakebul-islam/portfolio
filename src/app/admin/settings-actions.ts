@@ -124,14 +124,29 @@ export async function testIntegration(group: "ai" | "email" | "media"): Promise<
       }
     }
     if (group === "email") {
-      const s = await getSettings(["email.gmailUser", "email.gmailAppPassword"]);
-      if (!s["email.gmailUser"] || !s["email.gmailAppPassword"]) return { error: "Gmail address and app password are required." };
-      const t = nodemailer.createTransport({
-        service: "gmail",
-        auth: { user: s["email.gmailUser"], pass: s["email.gmailAppPassword"].replace(/\s+/g, "") },
-      });
-      await t.verify(); // logs in to Gmail SMTP without sending anything
-      return { ok: true, message: `Signed in to Gmail as ${s["email.gmailUser"]}` };
+      const s = await getSettings(["email.gmailUser", "email.gmailAppPassword", "email.smtpHost", "email.smtpPort", "email.smtpUser", "email.smtpPassword"]);
+      const hasDomain = Boolean(s["email.smtpHost"] && s["email.smtpUser"] && s["email.smtpPassword"]);
+      if (!hasDomain && (!s["email.gmailUser"] || !s["email.gmailAppPassword"])) return { error: "Gmail address and app password are required." };
+      const done: string[] = [];
+      // Each check logs in to the SMTP server without sending anything.
+      if (s["email.gmailUser"] && s["email.gmailAppPassword"]) {
+        await nodemailer
+          .createTransport({ service: "gmail", auth: { user: s["email.gmailUser"], pass: s["email.gmailAppPassword"].replace(/\s+/g, "") } })
+          .verify();
+        done.push(`Gmail as ${s["email.gmailUser"]}`);
+      }
+      if (hasDomain) {
+        const port = Number(s["email.smtpPort"]) || 465;
+        try {
+          await nodemailer
+            .createTransport({ host: s["email.smtpHost"], port, secure: port === 465, auth: { user: s["email.smtpUser"], pass: s["email.smtpPassword"].replace(/\s+/g, "") } })
+            .verify();
+        } catch (err) {
+          return { error: `${done.length ? `Signed in to ${done.join(", ")}, but the` : "The"} domain mailbox login failed: ${(err as Error).message}` };
+        }
+        done.push(`${s["email.smtpUser"]} (${s["email.smtpHost"]})`);
+      }
+      return { ok: true, message: `Signed in to ${done.join(" and ")}` };
     }
     if (group === "media") {
       const c = await cloudinaryCreds();

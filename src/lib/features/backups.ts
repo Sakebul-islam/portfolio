@@ -75,6 +75,8 @@ const TABLES = {
   projects: schema.projects,
   jobs: schema.jobs,
   messages: schema.messages,
+  messageReplies: schema.messageReplies,
+  sentEmails: schema.sentEmails,
   settings: schema.settings,
   testimonials: schema.testimonials,
   subscribers: schema.subscribers,
@@ -211,18 +213,20 @@ export const backupFileName = (d = new Date()) => `sakebul-backup-${stamp(d)}.js
 
 export async function createBackup(): Promise<BackupFile> {
   if (!db) throw new Error("Database not connected.");
-  const [posts, projects, jobs, messages, settings, testimonials, subscribers, autoblogRuns, site] = await Promise.all([
+  const [posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers, autoblogRuns, site] = await Promise.all([
     db.select().from(schema.posts),
     db.select().from(schema.projects),
     db.select().from(schema.jobs),
     db.select().from(schema.messages),
+    db.select().from(schema.messageReplies),
+    db.select().from(schema.sentEmails),
     db.select().from(schema.settings), // AS STORED — encrypted values stay encrypted
     db.select().from(schema.testimonials),
     db.select().from(schema.subscribers),
     db.select().from(schema.autoblogRuns),
     getSetting("seo.siteUrl"),
   ]);
-  const tables = { posts, projects, jobs, messages, settings, testimonials, subscribers, autoblogRuns };
+  const tables = { posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers, autoblogRuns };
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
