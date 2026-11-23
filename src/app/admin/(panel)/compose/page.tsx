@@ -5,7 +5,8 @@ import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import ComposeForm from "@/components/admin/ComposeForm";
 import { requireAdmin } from "@/lib/auth";
-import { mailSenders } from "@/lib/mailer";
+import { mailSenders, signatureFromProfile } from "@/lib/mailer";
+import { getProfile } from "@/lib/settings";
 
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
@@ -19,7 +20,11 @@ export default async function ComposePage({ searchParams }: PageProps<"/admin/co
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Send email" /><NoDb /></>);
   const q = await searchParams;
-  const [senders, sent] = await Promise.all([mailSenders(), db.select().from(schema.sentEmails).orderBy(desc(schema.sentEmails.sentAt)).limit(50)]);
+  const [senders, sent, profile] = await Promise.all([
+    mailSenders(),
+    db.select().from(schema.sentEmails).orderBy(desc(schema.sentEmails.sentAt)).limit(50),
+    getProfile(),
+  ]);
 
   return (
     <>
@@ -30,7 +35,7 @@ export default async function ComposePage({ searchParams }: PageProps<"/admin/co
       </p>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <ComposeForm senders={senders} initial={{ to: one(q.to), subject: one(q.subject) }} />
+        <ComposeForm senders={senders} initial={{ to: one(q.to), subject: one(q.subject) }} signature={signatureFromProfile(profile)} />
 
         <section aria-labelledby="sent-title" className="rounded-xl border border-line bg-ink-2 p-5 xl:self-start">
           <h2 id="sent-title" className="mb-3 flex items-center gap-2 text-sm font-medium">

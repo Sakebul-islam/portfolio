@@ -4,7 +4,7 @@ import { useFormStatus } from "react-dom";
 import toast from "react-hot-toast";
 import { History, LoaderCircle, Send } from "lucide-react";
 import { sendEmail } from "@/app/admin/compose-actions";
-import type { MailSender } from "@/lib/mailer";
+import type { EmailSignature, MailSender } from "@/lib/mailer";
 import { inputCls } from "./fields";
 import SenderPicker, { useSenderChoice } from "./SenderPicker";
 
@@ -56,8 +56,41 @@ function SendButton({ disabled }: { disabled: boolean }) {
   );
 }
 
+/** Your email signature, shown under the message exactly as it's sent (see signatureParts in lib/mailer). */
+function EmailSignaturePreview({ sig }: { sig: EmailSignature }) {
+  const phone = sig.phone?.replace(/[^\d+]/g, "");
+  const links = (
+    [
+      ["My Resume", "Resume", sig.resume],
+      ["My Portfolio", "Portfolio", sig.portfolio],
+      ["LinkedIn Portfolio", "LinkedIn", sig.linkedin],
+      ["Github Profile", "Github", sig.github],
+    ] as const
+  ).filter(([, , href]) => href && /^https?:\/\//.test(href));
+  return (
+    <div aria-label="Email signature" className="border-t border-dashed border-line px-3.5 py-3 text-sm leading-relaxed text-paper/85 select-text">
+      <p>--</p>
+      <p>Sincerely,</p>
+      <p>{sig.name}</p>
+      {phone && <p>Phone: {phone}</p>}
+      {links.length > 0 && (
+        <div className="mt-[1.6em]">
+          {links.map(([label, text, href]) => (
+            <p key={label}>
+              {label}:{" "}
+              <a href={href} target="_blank" rel="noopener noreferrer" className="text-sky-400 underline underline-offset-2 hover:text-sky-300">
+                {text}
+              </a>
+            </p>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Admin → Send email: To / Cc / Subject / message, sent from your own address. The draft is kept in this browser. */
-export default function ComposeForm({ senders, initial }: { senders: MailSender[]; initial: Partial<Draft> }) {
+export default function ComposeForm({ senders, initial, signature }: { senders: MailSender[]; initial: Partial<Draft>; signature: EmailSignature }) {
   const [sender, setVia] = useSenderChoice(senders);
   const [draft, setDraft] = useState<Draft>({ ...empty, ...initial });
   const [showCc, setShowCc] = useState(Boolean(initial.cc));
@@ -132,21 +165,28 @@ export default function ComposeForm({ senders, initial }: { senders: MailSender[
         <span className="mb-1.5 block text-xs text-dim">Subject</span>
         <input name="subject" value={draft.subject} onChange={set("subject")} required maxLength={200} className={inputCls} />
       </label>
-      <label className="block">
-        <span className="mb-1.5 block text-xs text-dim">Message</span>
-        <textarea
-          name="body"
-          value={draft.body}
-          onChange={set("body")}
-          required
-          rows={12}
-          maxLength={20000}
-          placeholder={"Hi …,\n\n"}
-          className={`${inputCls} h-auto resize-y py-2.5 leading-relaxed`}
-        />
-      </label>
+      <div>
+        <label htmlFor="compose-body" className="mb-1.5 block text-xs text-dim">
+          Message
+        </label>
+        {/* One box like Gmail's: you type above, your email signature sits underneath and is added when it's sent. */}
+        <div className="rounded-lg border border-line bg-ink transition focus-within:border-volt/60">
+          <textarea
+            id="compose-body"
+            name="body"
+            value={draft.body}
+            onChange={set("body")}
+            required
+            rows={10}
+            maxLength={20000}
+            placeholder={"Hi …,\n\n"}
+            className="block w-full resize-y bg-transparent px-3.5 py-2.5 text-sm leading-relaxed outline-none placeholder:text-dim/70"
+          />
+          <EmailSignaturePreview sig={signature} />
+        </div>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-dim">{note} · Your signature (name, phone, and resume, portfolio, LinkedIn and GitHub links) is added at the end. Up to 10 recipients.</p>
+        <p className="text-xs text-dim">{note} · Your email signature is added below the message. Up to 10 recipients.</p>
         <SendButton disabled={!sender} />
       </div>
     </form>
