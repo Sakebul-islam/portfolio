@@ -51,7 +51,7 @@ export type SentReply = { id: string; body: string; fromAddress: string; sentAt:
  * set up (Settings → Email), otherwise from Gmail. Later replies thread under the earlier ones; each is kept
  * under the message, and a new lead moves to "Talking".
  */
-export async function replyToMessage(id: string, rawBody: string): Promise<{ ok: true; reply: SentReply } | { error: string }> {
+export async function replyToMessage(id: string, rawBody: string, via?: string): Promise<{ ok: true; reply: SentReply } | { error: string }> {
   await requireAdmin();
   if (!isUuid(id)) return { error: "Invalid message." };
   const body = String(rawBody ?? "").replace(/\r\n?/g, "\n").trim();
@@ -86,7 +86,7 @@ export async function replyToMessage(id: string, rawBody: string): Promise<{ ok:
       html,
       // Thread follow-ups under the previous reply in the client's inbox.
       ...(ids.length > 0 && { headers: { "In-Reply-To": ids[ids.length - 1], References: ids.join(" ") } }),
-    });
+    }, via === "gmail" || via === "domain" ? via : undefined);
   } catch (err) {
     console.error("[inbox] reply failed", (err as Error).message);
     return { error: `Couldn't send: ${(err as Error).message}` };

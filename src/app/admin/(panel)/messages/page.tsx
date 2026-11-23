@@ -6,7 +6,7 @@ import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import InboxList from "@/components/admin/InboxList";
 import { markAllRead } from "@/app/admin/inbox-actions";
-import { replySender } from "@/lib/mailer";
+import { mailSenders } from "@/lib/mailer";
 
 import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
@@ -26,7 +26,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
     .limit(200);
   const unread = unreadOnly ? rows.length : rows.filter((r) => !r.read).length;
   // Replies sent from here, shown as a thread under each message; and who new replies come from.
-  const [replies, sender] = await Promise.all([
+  const [replies, senders] = await Promise.all([
     rows.length
       ? db
           .select()
@@ -34,7 +34,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
           .where(inArray(schema.messageReplies.messageId, rows.map((r) => r.id)))
           .orderBy(asc(schema.messageReplies.sentAt))
       : Promise.resolve([]),
-    replySender(),
+    mailSenders(),
   ]);
 
   return (
@@ -87,7 +87,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
                 .filter((x) => x.messageId === r.id)
                 .map((x) => ({ id: x.id, body: x.body, fromAddress: x.fromAddress, sentAt: x.sentAt.toISOString() })),
             }))}
-            sender={sender}
+            senders={senders}
           />
           <p className="mt-4 text-xs text-dim">Tip: open a message, then use ↑ / ↓ to move between messages and Esc to close.</p>
         </>

@@ -57,7 +57,8 @@ export async function sendEmail(_: ComposeState, form: FormData): Promise<Compos
   const { html, text } = personalEmail(body, { name: profile.name, role: profile.role, site: "https://sakebul.com" });
   let sent;
   try {
-    sent = await sendReply({ to: to.list.join(", "), ...(cc.list.length > 0 && { cc: cc.list.join(", ") }), subject, html, text });
+    const via = form.get("via") === "gmail" ? "gmail" : form.get("via") === "domain" ? "domain" : undefined;
+    sent = await sendReply({ to: to.list.join(", "), ...(cc.list.length > 0 && { cc: cc.list.join(", ") }), subject, html, text }, via);
   } catch (err) {
     console.error("[compose] send failed", (err as Error).message);
     return { error: `Couldn't send: ${(err as Error).message}` };

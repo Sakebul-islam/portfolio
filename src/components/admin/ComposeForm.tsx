@@ -4,8 +4,9 @@ import { useFormStatus } from "react-dom";
 import toast from "react-hot-toast";
 import { History, LoaderCircle, Send } from "lucide-react";
 import { sendEmail } from "@/app/admin/compose-actions";
-import type { ReplySender } from "@/lib/mailer";
+import type { MailSender } from "@/lib/mailer";
 import { inputCls } from "./fields";
+import SenderPicker, { useSenderChoice } from "./SenderPicker";
 
 const DRAFT_KEY = "admin.compose.draft";
 type Draft = { to: string; cc: string; subject: string; body: string };
@@ -56,7 +57,8 @@ function SendButton({ disabled }: { disabled: boolean }) {
 }
 
 /** Admin → Send email: To / Cc / Subject / message, sent from your own address. The draft is kept in this browser. */
-export default function ComposeForm({ sender, initial }: { sender: ReplySender; initial: Partial<Draft> }) {
+export default function ComposeForm({ senders, initial }: { senders: MailSender[]; initial: Partial<Draft> }) {
+  const [sender, setVia] = useSenderChoice(senders);
   const [draft, setDraft] = useState<Draft>({ ...empty, ...initial });
   const [showCc, setShowCc] = useState(Boolean(initial.cc));
   const savedRaw = useSyncExternalStore(subscribe, readRaw, () => null);
@@ -88,11 +90,13 @@ export default function ComposeForm({ sender, initial }: { sender: ReplySender; 
         ? `Sends via Gmail (${sender.from}); replies go to ${sender.replyTo}`
         : `Sends from ${sender.from} (Gmail)`;
 
+
   return (
     <form action={send} className="space-y-4 rounded-xl border border-line bg-ink-2 p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-ink px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-ink px-3 py-2 text-sm">
         <span className="text-dim">From</span>
-        <span className="truncate font-medium">{sender?.from ?? "—"}</span>
+        <SenderPicker senders={senders} value={sender} onChange={setVia} />
+        {sender && <input type="hidden" name="via" value={sender.via} />}
       </div>
       {saved && isEmpty && (
         <button

@@ -5,7 +5,7 @@ import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import ComposeForm from "@/components/admin/ComposeForm";
 import { requireAdmin } from "@/lib/auth";
-import { replySender } from "@/lib/mailer";
+import { mailSenders } from "@/lib/mailer";
 
 // Admin data is always live, so this route renders per request (no instant-navigation shell).
 export const instant = false;
@@ -19,18 +19,18 @@ export default async function ComposePage({ searchParams }: PageProps<"/admin/co
   await connection(); // admin is always live data (request-time)
   if (!db) return (<><PageHead title="Send email" /><NoDb /></>);
   const q = await searchParams;
-  const [sender, sent] = await Promise.all([replySender(), db.select().from(schema.sentEmails).orderBy(desc(schema.sentEmails.sentAt)).limit(50)]);
+  const [senders, sent] = await Promise.all([mailSenders(), db.select().from(schema.sentEmails).orderBy(desc(schema.sentEmails.sentAt)).limit(50)]);
 
   return (
     <>
       <PageHead title="Send email" />
       <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Email anyone — a client, a recruiter, a follow-up — from your own address. To send from your @sakebul.com mailbox, add its SMTP login in Settings →
-        Email; until then it goes out through Gmail.
+        Email anyone — a client, a recruiter, a follow-up — from your own address. Pick <strong className="text-paper">From</strong>: your domain mailbox or
+        Gmail (your last choice is remembered). The domain mailbox is set up in Settings → Email.
       </p>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <ComposeForm sender={sender} initial={{ to: one(q.to), subject: one(q.subject) }} />
+        <ComposeForm senders={senders} initial={{ to: one(q.to), subject: one(q.subject) }} />
 
         <section aria-labelledby="sent-title" className="rounded-xl border border-line bg-ink-2 p-5 xl:self-start">
           <h2 id="sent-title" className="mb-3 flex items-center gap-2 text-sm font-medium">

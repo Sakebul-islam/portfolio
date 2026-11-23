@@ -6,7 +6,8 @@ import { AnimatePresence, motion } from "motion/react";
 import toast from "react-hot-toast";
 import { ChevronLeft, ChevronRight, Copy, CornerDownRight, ExternalLink, LoaderCircle, MailOpen, MailWarning, Reply, Send, Trash2, X } from "lucide-react";
 import { deleteMessage, replyToMessage, setMessageRead, type SentReply } from "@/app/admin/inbox-actions";
-import type { ReplySender } from "@/lib/mailer";
+import type { MailSender, ReplySender } from "@/lib/mailer";
+import SenderPicker, { useSenderChoice } from "./SenderPicker";
 import { queryLabel } from "@/lib/query-types";
 
 export type InboxMessage = {
@@ -41,7 +42,8 @@ function senderNote(sender: ReplySender) {
 }
 
 /** Reply box for the open message: writes an email, sends it, and adds it to the thread. Ctrl/⌘ + Enter sends. */
-function ReplyBox({ message, sender, onSent }: { message: InboxMessage; sender: ReplySender; onSent: (r: SentReply) => void }) {
+function ReplyBox({ message, senders, onSent }: { message: InboxMessage; senders: MailSender[]; onSent: (r: SentReply) => void }) {
+  const [sender, setVia] = useSenderChoice(senders);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const firstName = message.name.split(" ")[0];
@@ -50,7 +52,7 @@ function ReplyBox({ message, sender, onSent }: { message: InboxMessage; sender: 
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
-    const r = await replyToMessage(message.id, body);
+    const r = await replyToMessage(message.id, body, sender?.via);
     setSending(false);
     if ("error" in r) return void toast.error(r.error, { duration: 8000 });
     setDraft("");
@@ -80,7 +82,10 @@ function ReplyBox({ message, sender, onSent }: { message: InboxMessage; sender: 
         className="w-full resize-y rounded-lg border border-line bg-ink px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:border-volt/60 disabled:opacity-60"
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-dim">{senderNote(sender)} · Ctrl/⌘ + Enter to send</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-dim">
+          {senders.length > 1 && <SenderPicker compact senders={senders} value={sender} onChange={setVia} />}
+          <span>{senderNote(sender)} · Ctrl/⌘ + Enter to send</span>
+        </div>
         <button
           type="button"
           onClick={send}
@@ -95,7 +100,7 @@ function ReplyBox({ message, sender, onSent }: { message: InboxMessage; sender: 
   );
 }
 
-export default function InboxList({ messages, sender }: { messages: InboxMessage[]; sender: ReplySender }) {
+export default function InboxList({ messages, senders }: { messages: InboxMessage[]; senders: MailSender[] }) {
   const router = useRouter();
   const [items, setItems] = useState(messages);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -286,7 +291,7 @@ export default function InboxList({ messages, sender }: { messages: InboxMessage
               <ReplyBox
                 key={current.id}
                 message={current}
-                sender={sender}
+                senders={senders}
                 onSent={(r) => {
                   setItems((all) => all.map((x) => (x.id === current.id ? { ...x, read: true, replies: [...x.replies, r] } : x)));
                   router.refresh();

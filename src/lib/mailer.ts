@@ -81,30 +81,45 @@ ${quote}
   return { html, text };
 }
 
-export type ReplySender = { via: "domain" | "gmail"; from: string; replyTo?: string } | null;
+export type SenderVia = "domain" | "gmail";
+export type MailSender = { via: SenderVia; from: string; replyTo?: string };
+export type ReplySender = MailSender | null;
 
 let replyCached: { id: string; t: Transporter } | null = null;
 
 /**
- * Who inbox replies come from: the domain mailbox (Settings → Email → Domain SMTP, e.g. Zoho Mail) when its
- * login is saved, otherwise Gmail — with the domain address as reply-to, so answers still reach it.
+ * Every address you can send as, best first: the domain mailbox (Settings → Email → Domain SMTP, e.g. Zoho
+ * Mail) when its login is saved, then Gmail. When the domain mailbox isn't set up yet, Gmail mail carries the
+ * domain address as reply-to, so answers still reach it.
  */
-export async function replySender(): Promise<ReplySender> {
+export async function mailSenders(): Promise<MailSender[]> {
   const s = await getSettings(["email.replyFrom", "email.smtpHost", "email.smtpUser", "email.smtpPassword", "email.gmailUser", "email.gmailAppPassword"]);
   const domainFrom = s["email.replyFrom"] || s["email.smtpUser"];
-  if (s["email.smtpHost"] && s["email.smtpUser"] && s["email.smtpPassword"]) return { via: "domain", from: domainFrom };
+  const hasDomain = Boolean(s["email.smtpHost"] && s["email.smtpUser"] && s["email.smtpPassword"]);
+  const out: MailSender[] = [];
+  if (hasDomain) out.push({ via: "domain", from: domainFrom });
   if (s["email.gmailUser"] && s["email.gmailAppPassword"])
-    return { via: "gmail", from: s["email.gmailUser"], ...(domainFrom && domainFrom !== s["email.gmailUser"] && { replyTo: domainFrom }) };
-  return null;
+    out.push({ via: "gmail", from: s["email.gmailUser"], ...(!hasDomain && domainFrom && domainFrom !== s["email.gmailUser"] && { replyTo: domainFrom }) });
+  return out;
+}
+
+/** The default sender (domain mailbox if set up, else Gmail), or null when no email is configured. */
+export async function replySender(): Promise<ReplySender> {
+  return (await mailSenders())[0] ?? null;
 }
 
 /**
- * Sends an email as you (inbox replies and Admin → Send email): from the domain mailbox when it's set up,
- * otherwise from Gmail. Returns the address it went from and its Message-ID (for threading later replies).
+ * Sends an email as you (inbox replies and Admin → Send email), from the address you picked (`via`) or the
+ * default one. Returns the address it went from and its Message-ID (for threading later replies).
  */
-export async function sendReply(opts: { to: string; cc?: string; subject: string; html: string; text: string; headers?: Record<string, string> }) {
-  const sender = await replySender();
+export async function sendReply(
+  opts: { to: string; cc?: string; subject: string; html: string; text: string; headers?: Record<string, string> },
+  via?: SenderVia,
+) {
+  const senders = await mailSenders();
+  const sender = (via && senders.find((x) => x.via === via)) || senders[0];
   if (!sender) throw new Error("Email isn't set up — add Gmail or your domain mailbox in Admin → Settings → Email.");
+  if (via && sender.via !== via) throw new Error(via === "domain" ? "Your domain mailbox isn't set up (Settings → Email)." : "Gmail isn't set up (Settings → Email).");
   const { name } = await mailConfig();
   if (sender.via === "gmail") {
     const info = await sendMail({ ...opts, fromName: name, replyTo: sender.replyTo });
