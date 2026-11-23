@@ -84,7 +84,7 @@ export const SETTINGS: SettingDef[] = [
 
   // AI (Gemini)
   { key: "ai.geminiKey", label: "Gemini API key", group: "ai", secret: true, env: "PORTFOLIO_GEMINI_API_KEY", hint: "From aistudio.google.com/apikey" },
-  { key: "ai.model", label: "Gemini model", group: "ai", env: "GEMINI_MODEL", default: "gemini-3.5-flash-lite", placeholder: "gemini-3.5-flash-lite", hint: "Tried first. Falls back to 3.1-flash-lite → 3.5-flash → 3.8-flash; a model that's busy or slow to start is skipped for a few minutes. Flash-lite is the fastest (≈1 s)." },
+  { key: "ai.model", label: "Gemini model", group: "ai", env: "GEMINI_MODEL", default: "gemini-3.5-flash-lite", placeholder: "gemini-3.5-flash-lite", hint: "Tried first. Falls back to 3.1-flash-lite → 3.5-flash → 3.6-flash → 3.7-flash → 3.8-flash; a model that's busy or slow to start is tried last for a few minutes, and if Google has every model overloaded the chain is retried twice more. Flash-lite is the fastest (≈1 s)." },
 
   // Email (Gmail SMTP)
   { key: "email.gmailUser", label: "Gmail address", group: "email", type: "email", env: "GMAIL_USER" },

@@ -21,9 +21,15 @@ function parseJson(text: string): Partial<Draft> {
   try {
     return JSON.parse(cleaned);
   } catch {
+    // AiError, so the admin sees this message instead of the generic "AI is busy".
+    const bad = new AiError("The AI's reply came back cut off or malformed — please try again (a shorter length helps).");
     const m = cleaned.match(/\{[\s\S]*\}/);
-    if (m) return JSON.parse(m[0]);
-    throw new Error("The AI returned an unexpected format — please try again.");
+    if (!m) throw bad;
+    try {
+      return JSON.parse(m[0]);
+    } catch {
+      throw bad;
+    }
   }
 }
 
