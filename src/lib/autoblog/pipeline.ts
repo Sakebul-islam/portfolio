@@ -1338,7 +1338,14 @@ export async function todayStatus(cfg: AutoblogConfig) {
 }
 
 /** For the admin page. */
-export async function recentRuns(limit = 20) {
+export async function recentRuns(limit = 20, offset = 0) {
   if (!db) return [];
-  return db.select().from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(limit);
+  return db.select().from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(limit).offset(offset);
+}
+
+/** How many runs there are in total (for the run history's pages). */
+export async function countRuns() {
+  if (!db) return 0;
+  const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.autoblogRuns);
+  return row?.n ?? 0;
 }

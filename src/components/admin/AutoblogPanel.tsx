@@ -70,12 +70,14 @@ type Props = {
   checks: { gemini: boolean; gmail: boolean; cloudinary: boolean };
   runs: RunView[];
   posts: Record<string, { id: string; title: string; slug: string; published: boolean }>;
+  /** Which page of the run history is shown (5 runs per page, newest first). */
+  runPage: { page: number; pages: number; total: number; perPage: number };
 };
 
 const card = "rounded-2xl border border-line bg-ink-2 p-5 sm:p-6";
 const h2 = "flex items-center gap-2 text-base font-medium";
 
-export default function AutoblogPanel({ config, covers, aiImage, linkedin, timezones, heartbeat, today, next, checks, runs, posts }: Props) {
+export default function AutoblogPanel({ config, covers, aiImage, linkedin, timezones, heartbeat, today, next, checks, runs, posts, runPage }: Props) {
   const router = useRouter();
   const [cfg, setCfg] = useState(config);
   const [saving, startSaving] = useTransition();
@@ -330,7 +332,7 @@ export default function AutoblogPanel({ config, covers, aiImage, linkedin, timez
       {/* ───────── Right column: run now + history ───────── */}
       <div className="min-w-0 space-y-6 xl:sticky xl:top-6 xl:self-start">
         <RunNow onDone={() => router.refresh()} />
-        <History runs={runs} posts={posts} fmt={fmt} />
+        <History runs={runs} posts={posts} fmt={fmt} runPage={runPage} />
       </div>
 
       {/* Save bar */}
@@ -838,7 +840,17 @@ function RunNow({ onDone }: { onDone: () => void }) {
   );
 }
 
-function History({ runs, posts, fmt }: { runs: RunView[]; posts: Props["posts"]; fmt: (iso: string, withDate?: boolean) => string }) {
+function History({
+  runs,
+  posts,
+  fmt,
+  runPage,
+}: {
+  runs: RunView[];
+  posts: Props["posts"];
+  fmt: (iso: string, withDate?: boolean) => string;
+  runPage: Props["runPage"];
+}) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [, start] = useTransition();
@@ -848,6 +860,7 @@ function History({ runs, posts, fmt }: { runs: RunView[]; posts: Props["posts"];
     <section className={card}>
       <h2 className={h2}>
         <Newspaper className="size-4 text-volt" /> Run history
+        {runPage.total > 0 && <span className="ml-auto text-xs font-normal text-dim">{runPage.total} runs</span>}
       </h2>
       {list.length === 0 ? (
         <p className="mt-3 text-sm text-dim">No runs yet.</p>
@@ -912,7 +925,54 @@ function History({ runs, posts, fmt }: { runs: RunView[]; posts: Props["posts"];
           })}
         </ul>
       )}
+      {runPage.pages > 1 && <RunPager {...runPage} />}
     </section>
+  );
+}
+
+/** Page links for the run history: ‹ 1 2 3 … › (the URL keeps the page, e.g. ?runs=2). */
+function RunPager({ page, pages, total, perPage }: Props["runPage"]) {
+  const href = (n: number) => (n <= 1 ? "/admin/autoblog" : `/admin/autoblog?runs=${n}`);
+  // First, last, and the pages next to the current one; gaps become "…".
+  const shown = [...new Set([1, page - 1, page, page + 1, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const first = (page - 1) * perPage + 1;
+  const last = Math.min(page * perPage, total);
+  const btn = "grid h-8 min-w-8 place-items-center rounded-lg border px-2 text-xs transition";
+  return (
+    <nav aria-label="Run history pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+      <span className="text-xs text-dim">
+        {first}–{last} of {total}
+      </span>
+      <div className="flex items-center gap-1">
+        {page > 1 ? (
+          <Link href={href(page - 1)} scroll={false} aria-label="Newer runs" className={`${btn} border-line hover:border-paper/30`}>
+            ‹
+          </Link>
+        ) : (
+          <span className={`${btn} border-line opacity-40`}>‹</span>
+        )}
+        {shown.map((n, i) => (
+          <span key={n} className="flex items-center gap-1">
+            {i > 0 && n - shown[i - 1] > 1 && <span className="px-1 text-xs text-dim">…</span>}
+            <Link
+              href={href(n)}
+              scroll={false}
+              aria-current={n === page ? "page" : undefined}
+              className={`${btn} ${n === page ? "border-volt bg-volt font-semibold text-ink" : "border-line hover:border-paper/30"}`}
+            >
+              {n}
+            </Link>
+          </span>
+        ))}
+        {page < pages ? (
+          <Link href={href(page + 1)} scroll={false} aria-label="Older runs" className={`${btn} border-line hover:border-paper/30`}>
+            ›
+          </Link>
+        ) : (
+          <span className={`${btn} border-line opacity-40`}>›</span>
+        )}
+      </div>
+    </nav>
   );
 }
 

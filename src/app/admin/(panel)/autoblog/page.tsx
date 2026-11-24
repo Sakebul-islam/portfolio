@@ -4,7 +4,7 @@ import { db, schema } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import AutoblogPanel from "@/components/admin/AutoblogPanel";
 import { TIMEZONES, getAiImageStatus, getConfig, getCovers, getHeartbeat } from "@/lib/autoblog/config";
-import { recentRuns, todayStatus, upcomingRun } from "@/lib/autoblog/pipeline";
+import { countRuns, recentRuns, todayStatus, upcomingRun } from "@/lib/autoblog/pipeline";
 import { getSetting } from "@/lib/settings";
 import { linkedinStatus } from "@/lib/linkedin";
 
@@ -12,17 +12,25 @@ import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
-export default async function AutoblogPage() {
+/** Run history: the newest runs on page 1, older ones on the next pages (?runs=2, ?runs=3 …). */
+const RUNS_PER_PAGE = 5;
+
+export default async function AutoblogPage({ searchParams }: { searchParams: Promise<{ runs?: string | string[] }> }) {
   await requireAdmin(); // full session check (signature, expiry, sign-out epoch) — never rely on the proxy alone
   await connection(); // live data
   if (!db) return (<><PageHead title="Auto-blog" /><NoDb /></>);
+
+  const totalRuns = await countRuns();
+  const pages = Math.max(1, Math.ceil(totalRuns / RUNS_PER_PAGE));
+  const asked = Number([(await searchParams).runs].flat()[0]);
+  const runPage = Number.isInteger(asked) && asked >= 1 ? Math.min(asked, pages) : 1;
 
   const cfg = await getConfig();
   const [today, covers, heartbeat, runs, geminiKey, gmail, cloud, aiImage, linkedin] = await Promise.all([
     todayStatus(cfg),
     getCovers(),
     getHeartbeat(),
-    recentRuns(20),
+    recentRuns(RUNS_PER_PAGE, (runPage - 1) * RUNS_PER_PAGE),
     getSetting("ai.geminiKey"),
     getSetting("email.gmailUser"),
     getSetting("media.cloudName"),
@@ -74,6 +82,7 @@ export default async function AutoblogPage() {
           publishAt: r.publishAt.toISOString(),
         }))}
         posts={Object.fromEntries(posts.map((p) => [p.id, p]))}
+        runPage={{ page: runPage, pages, total: totalRuns, perPage: RUNS_PER_PAGE }}
       />
     </>
   );
