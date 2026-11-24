@@ -222,3 +222,49 @@ export async function shareArticleOnLinkedin(a: LinkedinArticle) {
   const urn = res.headers.get("x-restli-id") ?? res.headers.get("x-linkedin-id") ?? "";
   return { urn, url: urn ? `https://www.linkedin.com/feed/update/${urn}/` : "https://www.linkedin.com/in/me/recent-activity/all/" };
 }
+
+
+/* ───────── reconnect reminder ───────── */
+
+const REMINDER_KEY = "linkedin.reminderSent"; // "<expiresAt>:soon" / "<expiresAt>:expired" — each email once per connection
+const SOON_MS = 26 * 3_600_000; // "a day before", with room for the scheduler's timing
+
+/**
+ * Runs with the 2-minute maintenance job. About a day before the 60-day LinkedIn connection runs out it
+ * emails you (Settings → LinkedIn → Reminder email, default mdsakebul66@gmail.com) to reconnect; if it does
+ * run out, one more email says sharing has paused. Reconnecting gives a new expiry, so the next 60 days
+ * get their own reminder.
+ */
+export async function linkedinExpiryReminder(now = new Date()): Promise<string> {
+  const token = await readToken();
+  if (!token?.accessToken) return "linkedin: not connected";
+  const left = Date.parse(token.expiresAt) - now.getTime();
+  const stage = left <= 0 ? "expired" : left <= SOON_MS ? "soon" : null;
+  if (!stage) return `linkedin: connected, ${Math.ceil(left / 86_400_000)} day(s) left`;
+  const mark = `${token.expiresAt}:${stage}`;
+  if ((await getSetting(REMINDER_KEY)) === mark) return `linkedin: ${stage} reminder already sent`;
+
+  const { emailShell, escapeHtml, sendMail } = await import("./mailer");
+  const [to, site] = await Promise.all([getSetting("linkedin.reminderEmail"), getSetting("seo.siteUrl")]);
+  const admin = `${(site || "https://sakebul.com").replace(/\/$/, "")}/admin/autoblog`;
+  const when = new Date(token.expiresAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "full", timeStyle: "short" });
+  const subject =
+    stage === "soon" ? "Reconnect LinkedIn today — auto-sharing stops tomorrow" : "LinkedIn auto-sharing has paused — reconnect to turn it back on";
+  const body =
+    `<p style="font-size:15px;line-height:1.6">${
+      stage === "soon"
+        ? `Your LinkedIn connection for auto-sharing blog posts runs out on <strong>${escapeHtml(when)}</strong> (Dhaka time). LinkedIn only allows 60 days at a time.`
+        : `Your LinkedIn connection ran out on <strong>${escapeHtml(when)}</strong> (Dhaka time), so new blog posts are <strong>not</strong> being shared on LinkedIn right now. Your blog keeps publishing as usual.`
+    }</p>
+<p style="font-size:15px;line-height:1.6">To keep it going: sign in to your admin, open <strong>Auto-blog → Share on LinkedIn</strong> and click <strong>Reconnect LinkedIn</strong> (LinkedIn may ask for your password). That's all — it's good for another 60 days.</p>
+<p style="margin-top:22px"><a href="${admin}" style="background:#d4ff3f;color:#0a0a0b;padding:11px 18px;border-radius:8px;text-decoration:none;font-weight:600">Open Auto-blog</a></p>`;
+  await sendMail({ to: to || "mdsakebul66@gmail.com", subject, html: emailShell(subject, body), fromName: "sakebul.com" });
+  if (db) {
+    await db
+      .insert(schema.settings)
+      .values({ key: REMINDER_KEY, value: mark, encrypted: false, updatedAt: now })
+      .onConflictDoUpdate({ target: schema.settings.key, set: { value: mark, updatedAt: now } });
+    clearSettingsMemo();
+  }
+  return `linkedin: ${stage} reminder emailed`;
+}

@@ -10,6 +10,7 @@ import { pruneMonitor, recordUptime, type Ping } from "./features/monitor";
 import { scheduledBackupIfDue } from "./features/backups";
 import { pruneChatLogs } from "./features/ai-insights";
 import { dailySearchRefresh, pingNewPosts } from "./indexnow";
+import { linkedinExpiryReminder } from "./linkedin";
 
 const LAST_RUN_KEY = "maintenance.lastRun";
 const LAST_PRUNE_KEY = "maintenance.lastPrune";
@@ -74,6 +75,7 @@ async function runTasks(now: Date, pings: Ping[], run: (name: string, fn: () => 
   await run("newsletter", sendNewsletterBatch);
   await run("leads", sendFollowUpReminders);
   await run("backups", scheduledBackupIfDue);
+  await run("linkedin", () => linkedinExpiryReminder(now)); // email a day before the 60-day LinkedIn connection runs out
 
   // Once a day: drop old analytics / logs / pings.
   const lastPrune = Date.parse((await getSetting(LAST_PRUNE_KEY)) || "0");

@@ -126,6 +126,7 @@ export const SETTINGS: SettingDef[] = [
   // LinkedIn (auto-share new auto-blog posts on your profile)
   { key: "linkedin.clientId", label: "LinkedIn app Client ID", group: "linkedin", max: 100, hint: "From your app at linkedin.com/developers → Auth. The app needs the “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect” products." },
   { key: "linkedin.clientSecret", label: "LinkedIn app Client Secret", group: "linkedin", secret: true, max: 200 },
+  { key: "linkedin.reminderEmail", label: "Reconnect reminder email", group: "linkedin", type: "email", default: "mdsakebul66@gmail.com", max: 200, hint: "Gets an email a day before the 60-day LinkedIn connection runs out, so auto-sharing never stops by surprise." },
   { key: "linkedin.hashtags", label: "Hashtags on every post", group: "linkedin", default: "SakebulIslam, sakebulcom", max: 200, hint: "Comma-separated, without #. Added to every LinkedIn post after the topic hashtags." },
 ];
 
