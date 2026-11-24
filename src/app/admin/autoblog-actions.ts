@@ -71,6 +71,7 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
     freshHours: Math.min(24, Math.max(6, Math.round(Number(c.freshHours) || 24))),
     coverMode: (["source", "web", "ai", "library"] as const).includes(c.coverMode) ? c.coverMode : "source",
     notifyEmail: Boolean(c.notifyEmail),
+    shareLinkedIn: Boolean(c.shareLinkedIn),
     feeds: feeds.map((f) => ({ ...f, label: f.label || new URL(f.url).hostname.replace(/^www\./, "") })),
     feedsVersion: FEEDS_VERSION,
   };
@@ -189,6 +190,62 @@ export async function addCover(c: Cover): Promise<Result> {
 export async function removeCover(url: string): Promise<Result> {
   await requireAdmin();
   await saveCovers((await getCovers()).filter((x) => x.url !== url));
+  revalidatePath("/admin/autoblog");
+  return { ok: true };
+}
+
+
+/* ───────── LinkedIn ───────── */
+
+async function latestPublished() {
+  const { and, desc, lte } = await import("drizzle-orm");
+  const [post] = await db!
+    .select()
+    .from(schema.posts)
+    .where(and(eq(schema.posts.published, true), lte(schema.posts.publishedAt, new Date())))
+    .orderBy(desc(schema.posts.publishedAt))
+    .limit(1);
+  return post ?? null;
+}
+
+/** Writes the LinkedIn text for the newest published post WITHOUT posting it (to check the style). */
+export async function previewLinkedinPost(): Promise<Result & { preview?: string; title?: string }> {
+  await requireAdmin();
+  if (!db) return { error: "Database not connected." };
+  const post = await latestPublished();
+  if (!post) return { error: "No published post yet." };
+  const { writeLinkedinPost } = await import("@/lib/autoblog/linkedin-post");
+  const d = await writeLinkedinPost(post);
+  return { ok: true, title: post.title, preview: `${d.text}\n\n${d.hashtags.map((t) => `#${t}`).join(" ")}` };
+}
+
+/** Shares the newest published post on LinkedIn now (the admin clicked "Share latest post now"). */
+export async function shareLatestOnLinkedin(): Promise<Result> {
+  await requireAdmin();
+  if (!db) return { error: "Database not connected." };
+  const { ip } = await clientInfo();
+  const rl = await rateLimit(`linkedin-share:${ip}`, 5, 3600);
+  if (!rl.ok) return { error: `Too many shares — try again in ${waitText(rl.retryAfterSec)}.` };
+  const post = await latestPublished();
+  if (!post) return { error: "No published post yet." };
+  try {
+    const { sharePostOnLinkedin } = await import("@/lib/autoblog/linkedin-post");
+    const r = await sharePostOnLinkedin(post);
+    await audit("linkedin_shared", true, post.slug);
+    return { ok: true, message: r.url };
+  } catch (err) {
+    await audit("linkedin_shared", false, (err as Error).message.slice(0, 200));
+    return { error: (err as Error).message };
+  }
+}
+
+export async function disconnectLinkedin(): Promise<Result> {
+  await requireAdmin();
+  const { linkedinDisconnect } = await import("@/lib/linkedin");
+  await linkedinDisconnect();
+  const cfg = await getConfig();
+  if (cfg.shareLinkedIn) await saveConfig({ ...cfg, shareLinkedIn: false });
+  await audit("linkedin_disconnected", true, "");
   revalidatePath("/admin/autoblog");
   return { ok: true };
 }

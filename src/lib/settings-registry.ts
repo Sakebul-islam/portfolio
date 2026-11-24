@@ -6,7 +6,7 @@
 export type SettingDef = {
   key: string;
   label: string;
-  group: "profile" | "social" | "status" | "features" | "seo" | "ai" | "email" | "media" | "knowledge";
+  group: "profile" | "social" | "status" | "features" | "seo" | "ai" | "email" | "media" | "linkedin" | "knowledge";
   type?: "text" | "email" | "url" | "tel" | "toggle" | "select" | "textarea";
   options?: string[];
   secret?: boolean;
@@ -122,6 +122,11 @@ export const SETTINGS: SettingDef[] = [
   { key: "media.cloudName", label: "Cloudinary cloud name", group: "media", env: "CLOUDINARY_CLOUD_NAME" },
   { key: "media.apiKey", label: "Cloudinary API key", group: "media", secret: true, env: "CLOUDINARY_API_KEY" },
   { key: "media.apiSecret", label: "Cloudinary API secret", group: "media", secret: true, env: "CLOUDINARY_API_SECRET" },
+
+  // LinkedIn (auto-share new auto-blog posts on your profile)
+  { key: "linkedin.clientId", label: "LinkedIn app Client ID", group: "linkedin", max: 100, hint: "From your app at linkedin.com/developers → Auth. The app needs the “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect” products." },
+  { key: "linkedin.clientSecret", label: "LinkedIn app Client Secret", group: "linkedin", secret: true, max: 200 },
+  { key: "linkedin.hashtags", label: "Hashtags on every post", group: "linkedin", default: "SakebulIslam, sakebulcom", max: 200, hint: "Comma-separated, without #. Added to every LinkedIn post after the topic hashtags." },
 ];
 
 export const SETTINGS_BY_KEY = Object.fromEntries(SETTINGS.map((s) => [s.key, s])) as Record<string, SettingDef>;
@@ -135,4 +140,5 @@ export const GROUPS: { id: SettingDef["group"]; title: string; description: stri
   { id: "ai", title: "AI assistant (Google Gemini)", description: "Powers the chat and the AI blog writer." },
   { id: "email", title: "Email", description: "Gmail sends contact-form notifications; your domain mailbox (optional) sends inbox replies from your own address." },
   { id: "media", title: "Image uploads (Cloudinary)", description: "All uploads are stored in the “portfolio” folder." },
+  { id: "linkedin", title: "LinkedIn", description: "Shares each new auto-blog post on your LinkedIn profile. Save the app keys here, then connect your profile in Admin → Auto-blog." },
 ];

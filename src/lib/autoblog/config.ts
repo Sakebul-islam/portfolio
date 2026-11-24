@@ -33,6 +33,8 @@ export type AutoblogConfig = {
    */
   coverMode: "source" | "web" | "ai" | "library";
   notifyEmail: boolean;
+  /** Share each auto-published post on your LinkedIn profile (needs LinkedIn connected). */
+  shareLinkedIn: boolean;
   feeds: Feed[];
   /** Version of the default source list merged into this config (newer defaults are added once). */
   feedsVersion?: number;
@@ -206,6 +208,7 @@ export const DEFAULT_CONFIG: AutoblogConfig = {
   freshHours: 24,
   coverMode: "source",
   notifyEmail: true,
+  shareLinkedIn: false,
   feeds: DEFAULT_FEEDS,
   feedsVersion: FEEDS_VERSION,
 };

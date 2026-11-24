@@ -16,6 +16,7 @@ import { fetchPublicText } from "@/lib/web-source";
 import { getConfig, getCovers, nextSchedule, saveAiImageStatus, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
 import { finalizeItems, pickPool, readFeeds, safeHttpsUrl, type FeedItem, type RawItem } from "./feeds";
 import { allowedLinkHosts, sanitizeArticle } from "./sanitize";
+import { sharePostOnLinkedin } from "./linkedin-post";
 import { creditLine, findWebImages, licenseLabel, type WebImage } from "./images";
 
 /**
@@ -73,6 +74,8 @@ type Research = {
   /** Waiting out a busy AI: how many waits so far for the current stage, and when to try again. */
   aiWaits?: number;
   retryAt?: string;
+  /** Link to the LinkedIn post once this run's post was shared there (never shared twice). */
+  linkedin?: string;
 };
 
 const WORDS = { short: "550–750", medium: "850–1100", long: "1300–1700" } as const;
@@ -1175,13 +1178,28 @@ async function stageFinish(id: string, research: Research, postId: string | null
   await addLog(id, `Published at ${at.toISOString()}.`);
   // Live right now → tell Google, Bing & co. immediately (a later scheduled time is handled by the scheduler).
   if (at <= new Date()) await addLog(id, `Search engines: ${await announcePosts([post.slug]).catch((e) => (e as Error).message)}`);
-  await notify("published", { topic: post.title, postId: pid, slug: post.slug }).catch((e) => addLog(id, `Email failed: ${e.message}`));
+  // Share it on LinkedIn (once per run; a failure never stops the publish — it's logged and emailed).
+  let linkedinNote = "";
+  if (at <= new Date() && !research.linkedin && (await getConfig()).shareLinkedIn) {
+    try {
+      const shared = await sharePostOnLinkedin(post);
+      research.linkedin = shared.url;
+      await saveResearch(id, research);
+      await addLog(id, `LinkedIn: shared on your profile — ${shared.url}`);
+      linkedinNote = `Also shared on LinkedIn: ${shared.url}`;
+    } catch (err) {
+      const why = (err as Error).message;
+      await addLog(id, `LinkedIn: not shared (${why})`);
+      linkedinNote = `Not shared on LinkedIn: ${why}`;
+    }
+  }
+  await notify("published", { topic: post.title, postId: pid, slug: post.slug, note: linkedinNote }).catch((e) => addLog(id, `Email failed: ${e.message}`));
   return "published";
 }
 
 /* ───────── email ───────── */
 
-async function notify(kind: "published" | "draft" | "failed", p: { topic: string; postId?: string; slug?: string; error?: string }) {
+async function notify(kind: "published" | "draft" | "failed", p: { topic: string; postId?: string; slug?: string; error?: string; note?: string }) {
   const cfg = await getConfig();
   if (!cfg.notifyEmail) return;
   const s = await getSettings(["email.gmailUser", "email.gmailAppPassword", "email.contactTo", "profile.email", "seo.siteUrl"]);
@@ -1198,6 +1216,7 @@ async function notify(kind: "published" | "draft" | "failed", p: { topic: string
   <p style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#666">sakebul.com · auto-blog</p>
   <h2 style="margin:8px 0 12px">${esc(subject)}</h2>
   ${p.error ? `<p style="color:#b42318">${esc(p.error)}</p><p>Open Admin → Auto-blog to see the log and run it again.</p>` : `<p>${kind === "published" ? "Today's post was published automatically." : "Today's post is written and waiting for your review."}</p>`}
+  ${p.note ? `<p style="color:#444">${esc(p.note)}</p>` : ""}
   <p style="margin-top:20px">${links}</p></div>`;
   const t = nodemailer.createTransport({ service: "gmail", auth: { user: s["email.gmailUser"], pass: s["email.gmailAppPassword"] } });
   await t.sendMail({ from: { name: "sakebul.com auto-blog", address: s["email.gmailUser"] }, to: s["email.contactTo"] || s["profile.email"], subject, html });

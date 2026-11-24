@@ -27,6 +27,9 @@ import {
 import {
   addCover,
   cancelRun,
+  disconnectLinkedin,
+  previewLinkedinPost,
+  shareLatestOnLinkedin,
   removeCover,
   saveAutoblog,
   setAutoblogEnabled,
@@ -36,6 +39,7 @@ import {
   type RunView,
 } from "@/app/admin/autoblog-actions";
 import type { AiImageStatus, AutoblogConfig, Cover, Feed } from "@/lib/autoblog/config";
+import type { LinkedinStatus } from "@/lib/linkedin";
 import { ImageField, inputCls } from "./fields";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -57,6 +61,7 @@ type Props = {
   covers: Cover[];
   /** Result of the last "Generate with Gemini" attempt (null = never tried). */
   aiImage: AiImageStatus | null;
+  linkedin: LinkedinStatus;
   timezones: string[];
   heartbeat: string | null;
   today: { date: string; human: number; automated: number } | null;
@@ -70,7 +75,7 @@ type Props = {
 const card = "rounded-2xl border border-line bg-ink-2 p-5 sm:p-6";
 const h2 = "flex items-center gap-2 text-base font-medium";
 
-export default function AutoblogPanel({ config, covers, aiImage, timezones, heartbeat, today, next, checks, runs, posts }: Props) {
+export default function AutoblogPanel({ config, covers, aiImage, linkedin, timezones, heartbeat, today, next, checks, runs, posts }: Props) {
   const router = useRouter();
   const [cfg, setCfg] = useState(config);
   const [saving, startSaving] = useTransition();
@@ -275,6 +280,8 @@ export default function AutoblogPanel({ config, covers, aiImage, timezones, hear
             Email me when a post is published, ready for review, or fails
           </label>
         </section>
+
+        <LinkedinCard status={linkedin} on={cfg.shareLinkedIn} setOn={(v) => set("shareLinkedIn", v)} />
 
         {/* ───────── Content ───────── */}
         <section className={card}>
@@ -904,6 +911,118 @@ function History({ runs, posts, fmt }: { runs: RunView[]; posts: Props["posts"];
             );
           })}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/* ───────── LinkedIn ───────── */
+
+function LinkedinCard({ status, on, setOn }: { status: LinkedinStatus; on: boolean; setOn: (v: boolean) => void }) {
+  const router = useRouter();
+  const [busy, startBusy] = useTransition();
+  const [preview, setPreview] = useState<{ title: string; text: string } | null>(null);
+  const live = status.connected && !status.expired;
+  const daysLeft = status.daysLeft ?? 0;
+
+  // Coming back from LinkedIn's sign-in page.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("linkedin") === "connected") toast.success("LinkedIn connected.");
+    const err = q.get("linkedin_error");
+    if (err) toast.error(err, { duration: 8000 });
+    if (q.has("linkedin") || err) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  const doPreview = () =>
+    startBusy(async () => {
+      const r = await previewLinkedinPost();
+      if (r.error) toast.error(r.error);
+      else setPreview({ title: r.title ?? "", text: r.preview ?? "" });
+    });
+  const doShare = () =>
+    startBusy(async () => {
+      const ok = await confirmDialog({
+        title: "Share the latest post on LinkedIn now?",
+        message: "It is posted publicly on your LinkedIn profile right away, written in the same style as the preview.",
+        confirmLabel: "Share now",
+      });
+      if (!ok) return;
+      const r = await shareLatestOnLinkedin();
+      if (r.error) toast.error(r.error, { duration: 8000 });
+      else toast.success("Shared on LinkedIn.");
+    });
+  const doDisconnect = () =>
+    startBusy(async () => {
+      const ok = await confirmDialog({ title: "Disconnect LinkedIn?", message: "New posts stop being shared until you connect again.", confirmLabel: "Disconnect" });
+      if (!ok) return;
+      await disconnectLinkedin();
+      router.refresh();
+    });
+
+  return (
+    <section className={card}>
+      <h2 className={h2}>
+        <Send className="size-4 text-volt" /> Share on LinkedIn
+      </h2>
+      <p className="mt-2 text-sm text-dim">
+        When a post is published here, it is also posted on your LinkedIn profile with a short write-up in your own voice, a link card to the post, and your hashtags.
+      </p>
+
+      {!status.configured ? (
+        <div className="mt-4 space-y-2 rounded-xl border border-line p-4 text-sm">
+          <p>
+            First add your LinkedIn app&apos;s Client ID and Client Secret in{" "}
+            <Link href="/admin/settings#linkedin" className="text-volt underline underline-offset-4">
+              Settings → LinkedIn
+            </Link>
+            .
+          </p>
+          <p className="text-dim">
+            In the app&apos;s <b>Auth</b> tab, add this redirect URL: <code className="break-all text-paper">{status.redirectUri}</code>
+          </p>
+        </div>
+      ) : (
+        <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+          {live ? (
+            <span className="flex items-center gap-2">
+              <Check className="size-4 text-volt" /> Connected{status.name ? ` as ${status.name}` : ""} · {daysLeft} day{daysLeft === 1 ? "" : "s"} until you need to reconnect
+            </span>
+          ) : (
+            <span className="flex items-center gap-2 text-amber-300">
+              <CircleAlert className="size-4" /> {status.connected ? "The connection expired (LinkedIn allows 60 days)." : "Not connected yet."}
+            </span>
+          )}
+          <a href="/admin/linkedin/connect" className="rounded-full border border-line px-4 py-1.5 hover:border-paper/30">
+            {status.connected ? "Reconnect LinkedIn" : "Connect LinkedIn"}
+          </a>
+          {status.connected && (
+            <button type="button" onClick={doDisconnect} disabled={busy} className="text-dim underline underline-offset-4 hover:text-paper">
+              Disconnect
+            </button>
+          )}
+        </div>
+      )}
+
+      <label className={`mt-5 flex items-center gap-3 text-sm select-none ${live ? "cursor-pointer" : "opacity-50"}`}>
+        <input type="checkbox" checked={on && live} disabled={!live} onChange={(e) => setOn(e.target.checked)} className="peer sr-only" />
+        <span className="relative h-6 w-11 rounded-full border border-line bg-ink-3 transition peer-checked:border-volt peer-checked:bg-volt after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-paper after:transition peer-checked:after:translate-x-5 peer-checked:after:bg-ink" />
+        Share every new auto-blog post on LinkedIn when it goes live
+      </label>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button type="button" onClick={doPreview} disabled={busy} className="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm hover:border-paper/30 disabled:opacity-50">
+          {busy ? <LoaderCircle className="size-4 animate-spin" /> : <FileText className="size-4" />} Preview the LinkedIn text
+        </button>
+        <button type="button" onClick={doShare} disabled={busy || !live} className="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm hover:border-paper/30 disabled:opacity-50">
+          <Send className="size-4" /> Share latest post now
+        </button>
+      </div>
+      {preview && (
+        <div className="mt-4 rounded-xl border border-line bg-ink-3 p-4">
+          <p className="label mb-2">Preview · {preview.title} · nothing was posted</p>
+          <pre className="font-sans text-sm whitespace-pre-wrap text-paper">{preview.text}</pre>
+        </div>
       )}
     </section>
   );

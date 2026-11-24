@@ -6,6 +6,7 @@ import AutoblogPanel from "@/components/admin/AutoblogPanel";
 import { TIMEZONES, getAiImageStatus, getConfig, getCovers, getHeartbeat } from "@/lib/autoblog/config";
 import { recentRuns, todayStatus, upcomingRun } from "@/lib/autoblog/pipeline";
 import { getSetting } from "@/lib/settings";
+import { linkedinStatus } from "@/lib/linkedin";
 
 import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
@@ -17,7 +18,7 @@ export default async function AutoblogPage() {
   if (!db) return (<><PageHead title="Auto-blog" /><NoDb /></>);
 
   const cfg = await getConfig();
-  const [today, covers, heartbeat, runs, geminiKey, gmail, cloud, aiImage] = await Promise.all([
+  const [today, covers, heartbeat, runs, geminiKey, gmail, cloud, aiImage, linkedin] = await Promise.all([
     todayStatus(cfg),
     getCovers(),
     getHeartbeat(),
@@ -26,6 +27,7 @@ export default async function AutoblogPage() {
     getSetting("email.gmailUser"),
     getSetting("media.cloudName"),
     getAiImageStatus(),
+    linkedinStatus(),
   ]);
   const postIds = runs.map((r) => r.postId).filter(Boolean) as string[];
   const posts = postIds.length
@@ -44,6 +46,7 @@ export default async function AutoblogPage() {
         config={cfg}
         covers={covers}
         aiImage={aiImage}
+        linkedin={linkedin}
         timezones={TIMEZONES}
         heartbeat={heartbeat}
         today={today}
