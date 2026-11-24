@@ -936,7 +936,7 @@ function LinkedinCard({ status, on, setOn }: { status: LinkedinStatus; on: boole
 
   const doPreview = () =>
     startBusy(async () => {
-      const r = await previewLinkedinPost();
+      const r = await previewLinkedinPost().catch(() => ({ error: "The server took too long — please try again.", preview: undefined, title: undefined }));
       if (r.error) toast.error(r.error);
       else setPreview({ title: r.title ?? "", text: r.preview ?? "" });
     });
@@ -948,7 +948,7 @@ function LinkedinCard({ status, on, setOn }: { status: LinkedinStatus; on: boole
         confirmLabel: "Share now",
       });
       if (!ok) return;
-      const r = await shareLatestOnLinkedin();
+      const r = await shareLatestOnLinkedin().catch(() => ({ error: "The server took too long — check your LinkedIn profile before trying again." }));
       if (r.error) toast.error(r.error, { duration: 8000 });
       else toast.success("Shared on LinkedIn.");
     });
@@ -956,7 +956,7 @@ function LinkedinCard({ status, on, setOn }: { status: LinkedinStatus; on: boole
     startBusy(async () => {
       const ok = await confirmDialog({ title: "Disconnect LinkedIn?", message: "New posts stop being shared until you connect again.", confirmLabel: "Disconnect" });
       if (!ok) return;
-      await disconnectLinkedin();
+      await disconnectLinkedin().catch(() => toast.error("Couldn't disconnect — please try again."));
       router.refresh();
     });
 

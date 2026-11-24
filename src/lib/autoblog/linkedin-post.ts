@@ -81,7 +81,7 @@ Return ONLY JSON:
 }`,
       },
       firstTokenMs: 10_000,
-      totalMs: 40_000,
+      totalMs: 25_000, // the publish step also announces, posts and emails within one server request
     });
     const raw = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")) as Record<string, unknown>;
     const points = (Array.isArray(raw.points) ? raw.points : []).map((p) => human(String(p))).filter(Boolean).slice(0, 4);
