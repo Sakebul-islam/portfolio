@@ -186,8 +186,11 @@ function stripNoise(html: string) {
   return out;
 }
 
-/** Fetches a PUBLIC https page and returns its readable text (title, description, body). */
-export async function fetchPublicText(raw: string) {
+/**
+ * Fetches a PUBLIC https page and returns its readable text (title, description, body), lead image and links.
+ * `allowEmpty`: don't reject pages that render their text with JavaScript (their title / image are still useful).
+ */
+export async function fetchPublicText(raw: string, { allowEmpty = false } = {}) {
   const first = (() => {
     try {
       return new URL(String(raw).trim());
@@ -214,7 +217,7 @@ export async function fetchPublicText(raw: string) {
   const pick = (re: RegExp) => head.match(re)?.[1]?.trim() ?? "";
   const decode = (s: string) =>
     s.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
-  const title = decode(pick(/<title[^>]*>([^<]*)<\/title>/i));
+  const title = decode(pick(/<title[^>]*>([^<]*)<\/title>/i) || pick(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']*)["']/i));
   const description = decode(
     pick(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i) || pick(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']*)["']/i),
   );
@@ -228,7 +231,7 @@ export async function fetchPublicText(raw: string) {
     .trim()
     .slice(0, 20_000);
 
-  if (body.length < 120 && !description)
+  if (body.length < 120 && !description && !allowEmpty)
     throw new SourceError("The page has almost no readable text (it may load content with JavaScript). Paste the details into Quick add instead.");
   // The article's lead image, as it shares it on social media (og:image / twitter:image) — https only.
   const meta = (name: string) =>
@@ -242,5 +245,21 @@ export async function fetchPublicText(raw: string) {
   } catch {
     /* no usable image */
   }
-  return { url: finalUrl, title: title.slice(0, 200), description: description.slice(0, 500), body, image };
+  // Links on the page (https only, resolved, deduped) — lets the auto-blog find a story's official announcement.
+  const links: { url: string; text: string }[] = [];
+  const seen = new Set<string>();
+  for (const m of stripNoise(html.slice(0, 800_000)).matchAll(/<a\s[^<>]{0,500}?href=["']([^"'<>\s]{1,1000})["'][^<>]{0,500}>([^]{0,400}?)<\/a>/gi)) {
+    if (links.length >= 150) break;
+    try {
+      const u = new URL(decode(m[1]), finalUrl);
+      if (u.protocol !== "https:") continue;
+      u.hash = "";
+      if (seen.has(u.href)) continue;
+      seen.add(u.href);
+      links.push({ url: u.href.slice(0, 1000), text: decode(m[2].replace(/<[^<>]*>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 160) });
+    } catch {
+      /* not a usable link */
+    }
+  }
+  return { url: finalUrl, title: title.slice(0, 200), description: description.slice(0, 500), body, image, links };
 }

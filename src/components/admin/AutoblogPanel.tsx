@@ -644,7 +644,7 @@ function Covers({
       <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {(
           [
-            ["source", "Image from the source articles", "The lead image of the articles the post is based on (same story) — credited with a link to each article. Falls back to a public photo, then the library."],
+            ["source", "Image from the source articles", "The official announcement's own image first (e.g. the company's launch banner); if it has none, the lead image of the news articles the post is based on — credited with a link to each. Falls back to a public photo, then the library."],
             ["web", "Public photo for each post", "An openly licensed photo found for the post (CC / public domain, via Openverse) as the cover, plus one inside the article — credited. Falls back to the library."],
             ["ai", "Generate with Gemini", "Needs billing on your Gemini key; falls back to a public photo, then the library."],
             ["library", "Photo library", "One of your photos below (works with the free Gemini key)."],
