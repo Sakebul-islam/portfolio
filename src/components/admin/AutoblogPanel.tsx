@@ -306,9 +306,7 @@ export default function AutoblogPanel({ config, covers, aiImage, timezones, hear
               <LabeledInput label="News freshness">
                 <select value={cfg.freshHours} onChange={(e) => set("freshHours", Number(e.target.value))} className={inputCls}>
                   <option value={24}>Last 24 hours</option>
-                  <option value={48}>Last 2 days</option>
-                  <option value={72}>Last 3 days</option>
-                  <option value={168}>Last 7 days</option>
+                  <option value={12}>Last 12 hours</option>
                 </select>
               </LabeledInput>
             </div>

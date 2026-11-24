@@ -115,8 +115,10 @@ export function parseFeed(xml: string, source: string): Omit<FeedItem, "id">[] {
   return blocks.slice(0, 40).flatMap((b) => {
     const title = decode(tag(b, "title"));
     const link = decode(tag(b, "link")) || linkHref(b) || decode(tag(b, "guid"));
-    const rawDate = decode(tag(b, "pubDate") || tag(b, "published") || tag(b, "updated") || tag(b, "dc:date"));
+    // The ORIGINAL publish date — an "updated" stamp would make an old article look new.
+    const rawDate = decode(tag(b, "pubDate") || tag(b, "published") || tag(b, "dc:date") || tag(b, "updated"));
     const time = Date.parse(rawDate);
+    if (time > Date.now() + 3_600_000) return []; // dated in the future — not trustworthy
     const summary = decode(tag(b, "description") || tag(b, "summary") || tag(b, "content")).slice(0, 400);
     const url = safeHttpsUrl(link);
     if (!title || !url || Number.isNaN(time)) return [];

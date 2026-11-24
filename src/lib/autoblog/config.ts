@@ -22,7 +22,7 @@ export type AutoblogConfig = {
   avoid: string;
   tone: "friendly" | "professional" | "technical";
   length: "short" | "medium" | "long";
-  /** Only use stories published within this many hours (falls back to 7 days if nothing is fresh). */
+  /** Only use stories published within this many hours — at most 24 (the last day's news, nothing older). */
   freshHours: number;
   /**
    * Post images (always stored in your Cloudinary):
@@ -203,7 +203,7 @@ export const DEFAULT_CONFIG: AutoblogConfig = {
   avoid: "Rumours, stock prices, politics, hiring/layoff gossip, and topics already covered in recent posts.",
   tone: "friendly",
   length: "medium",
-  freshHours: 48,
+  freshHours: 24,
   coverMode: "source",
   notifyEmail: true,
   feeds: DEFAULT_FEEDS,
@@ -253,11 +253,17 @@ function upgrade(saved: Partial<AutoblogConfig>): Partial<AutoblogConfig> | null
   };
 }
 
+/** The newest news a post may be based on: the last 24 hours. */
+export const MAX_FRESH_HOURS = 24;
+
 /** The saved config, upgraded in memory (the upgrade is stored the next time the admin saves). */
 export async function getConfig(): Promise<AutoblogConfig> {
   const raw = parse<Partial<AutoblogConfig>>(await getSetting(CONFIG_KEY), {});
   const saved = upgrade(raw) ?? raw;
-  return { ...DEFAULT_CONFIG, ...saved, feeds: saved.feeds?.length ? saved.feeds : DEFAULT_FEEDS };
+  const cfg = { ...DEFAULT_CONFIG, ...saved, feeds: saved.feeds?.length ? saved.feeds : DEFAULT_FEEDS };
+  // Posts are written from the last 24 hours' news only (older saved choices like "2 days" are capped).
+  cfg.freshHours = Math.min(MAX_FRESH_HOURS, Math.max(6, Number(cfg.freshHours) || MAX_FRESH_HOURS));
+  return cfg;
 }
 
 export async function saveConfig(cfg: AutoblogConfig) {

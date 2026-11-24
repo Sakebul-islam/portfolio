@@ -398,8 +398,8 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
   if (g.next < feeds.length) {
     const batch = feeds.slice(g.next, g.next + FEEDS_PER_STEP);
     const { items: read, errors: failed } = await readFeeds(batch);
-    const weekAgo = Date.now() - 7 * 86_400_000; // older stories are never used
-    g.items.push(...read.filter((i) => Date.parse(i.date) > weekAgo).map((i) => ({ ...i, summary: i.summary.slice(0, 240) })));
+    const since = Date.now() - cfg.freshHours * 3_600_000; // only the last 24 hours' news is ever used
+    g.items.push(...read.filter((i) => Date.parse(i.date) > since).map((i) => ({ ...i, summary: i.summary.slice(0, 240) })));
     g.errors.push(...failed);
     g.next += batch.length;
     research.gather = g;
@@ -408,7 +408,7 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
   }
   const items = finalizeItems(g.items);
   const errors = g.errors;
-  await addLog(id, `Read ${feeds.length} sources → ${items.length} articles from the last 7 days${errors.length ? ` (${errors.length} sources failed)` : ""}.`);
+  await addLog(id, `Read ${feeds.length} sources → ${items.length} articles from the last ${cfg.freshHours} hours${errors.length ? ` (${errors.length} sources failed)` : ""}.`);
   if (!items.length) {
     delete research.gather; // read them again on the retry
     await saveResearch(id, research);
@@ -432,16 +432,23 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
     }),
   ]);
   const usable = (i: FeedItem) => !usedUrls.has(normUrl(i.url)) && !similarTo(i.title, existing, 0.7);
-  const fresh = (hours: number) => items.filter((i) => usable(i) && Date.now() - Date.parse(i.date) < hours * 3_600_000);
-  let pool = fresh(cfg.freshHours);
-  if (pool.length < 3) pool = fresh(24 * 7);
-  if (!pool.length) throw new Error("Nothing new in the last 7 days that the blog hasn't covered already.");
+  // Only the last 24 hours' news (or the shorter window chosen in the admin) — never older stories.
+  const windowMs = cfg.freshHours * 3_600_000;
+  const inWindow = items.filter((i) => Date.now() - Date.parse(i.date) < windowMs);
+  let pool = inWindow.filter(usable);
+  if (!pool.length) {
+    throw new Error(
+      inWindow.length
+        ? `All ${inWindow.length} stories from the last ${cfg.freshHours} hours are already covered on the blog — will try again with newer news.`
+        : `No news from the last ${cfg.freshHours} hours in the sources yet — will try again later.`,
+    );
+  }
   const freshCount = pool.length;
   // Shortlist: most relevant to the blog focus first, max 3 stories per source.
   pool = pickPool(pool, cfg.focus);
   await addLog(
     id,
-    `${freshCount} fresh articles after removing anything already covered (checked ${existing.length} existing posts) — shortlisted the ${pool.length} most relevant from ${new Set(pool.map((p) => p.source)).size} sources.`,
+    `${freshCount} articles from the last ${cfg.freshHours} hours after removing anything already covered (checked ${existing.length} existing posts) — shortlisted the ${pool.length} most relevant from ${new Set(pool.map((p) => p.source)).size} sources.`,
   );
 
   const rejectedTopics: string[] = [];
@@ -450,10 +457,10 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
     if (!candidates.length) break;
     const { text } = await generateGemini({
       apiKey: await geminiKey(),
-      contents: `TODAY: ${new Date().toISOString().slice(0, 10)}
+      contents: `NOW: ${new Date().toISOString().slice(0, 16)} UTC — every candidate below was published in the last ${cfg.freshHours} hours.
 
-CANDIDATE ARTICLES (id | source | published | title | summary):
-${candidates.map((i) => `${i.id} | ${i.source} | ${i.date.slice(0, 10)} | ${i.title} | ${i.summary.slice(0, 220)}`).join("\n")}
+CANDIDATE ARTICLES (id | source | published, hours ago | title | summary):
+${candidates.map((i) => `${i.id} | ${i.source} | ${i.date.slice(0, 16)}, ${Math.max(0, Math.round((Date.now() - Date.parse(i.date)) / 3_600_000))}h ago | ${i.title} | ${i.summary.slice(0, 220)}`).join("\n")}
 
 EVERY POST ALREADY ON THE BLOG — never pick the same subject (same product, feature, release, event or main idea):
 ${existing.map((p) => `- ${p.title}${p.tags.length ? ` [${p.tags.join(", ")}]` : ""}`).join("\n") || "(none)"}
@@ -468,7 +475,7 @@ Pick the ONE strongest story for today's post from the candidate articles. It MU
 Blog focus: ${cfg.focus}
 Avoid: ${cfg.avoid}
 
-Prefer: official announcements and releases with real substance (enough detail for a full article), things readers can act on today, the freshest items. Skip tiny changelog entries unless nothing better exists. Use 1 main article plus up to 2 closely related ones (same story) as sources.
+Prefer: official announcements and releases with real substance (enough detail for a full article), things readers can act on today, and among similar stories the most recent one. The post must be about what happened in these last hours — not a general topic that merely has a new article. Skip tiny changelog entries unless nothing better exists. Use 1 main article plus up to 2 closely related ones (same story) as sources.
 Return ONLY JSON:
 {"skip": false, "ids": ["s3","s7"], "topic": "short topic", "angle": "the practical angle for frontend developers", "keyword": "main SEO keyword phrase", "tags": ["2-4 short tags"]}
 If nothing new fits the focus, return {"skip": true, "reason": "…"}.`,
@@ -669,6 +676,7 @@ async function writeDraft(cfg: AutoblogConfig, pick: NonNullable<Research["pick"
       systemInstruction: `You write blog posts for Sakebul Islam, a Jr. Frontend Developer (React & Next.js) in Dhaka, Bangladesh. Audience: developers, clients and recruiters.
 
 Write ONE SEO-friendly article about: ${pick.topic}
+This is TODAY'S news (now: ${new Date().toISOString().slice(0, 10)}): the SOURCES were published in the last 24 hours. Report what is new in them, with their dates; background is only there to explain the news — never present older events, releases or versions as if they were new, and never use your own (possibly outdated) knowledge for current facts such as versions, prices or dates.
 Angle: ${pick.angle}
 Main keyword: ${pick.keyword}
 Tone: ${cfg.tone}. Length: ${WORDS[cfg.length]} words — this is required, and short articles are rejected. Plan it as ${PLAN[cfg.length]}. If the sources are short (e.g. a changelog), reach the length with widely known, uncontroversial background (what the technology is, how it works, why it matters, how to adopt it step by step, common pitfalls) — never with new "facts" about the news itself.

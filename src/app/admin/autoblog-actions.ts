@@ -68,7 +68,7 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
     avoid: String(c.avoid).trim().slice(0, 800),
     tone: (["friendly", "professional", "technical"] as const).includes(c.tone) ? c.tone : "friendly",
     length: (["short", "medium", "long"] as const).includes(c.length) ? c.length : "medium",
-    freshHours: Math.min(168, Math.max(6, Math.round(Number(c.freshHours) || 48))),
+    freshHours: Math.min(24, Math.max(6, Math.round(Number(c.freshHours) || 24))),
     coverMode: (["source", "web", "ai", "library"] as const).includes(c.coverMode) ? c.coverMode : "source",
     notifyEmail: Boolean(c.notifyEmail),
     feeds: feeds.map((f) => ({ ...f, label: f.label || new URL(f.url).hostname.replace(/^www\./, "") })),
