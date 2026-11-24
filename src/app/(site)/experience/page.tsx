@@ -13,7 +13,7 @@ import { stack } from "@/lib/data";
 export const metadata: Metadata = {
   title: "Experience",
   description:
-    "Work experience of Sakebul Islam — Jr. Frontend Developer at Unlocklive IT Limited (Dhaka), building React & Next.js interfaces and ThemeForest templates, plus full-stack MERN projects.",
+    "Work experience of Sakebul Islam — Mid-level Frontend Developer at Unlocklive IT Limited (Dhaka), building React & Next.js interfaces and ThemeForest templates, plus full-stack MERN projects.",
   alternates: { canonical: "/experience" },
 };
 

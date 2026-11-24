@@ -24,7 +24,7 @@ const local: { keys: string[]; text: string; link: Link }[] = [
   },
   {
     keys: ["experience", "job", "work", "unlocklive", "themeforest", "envato", "template", "company", "currently"],
-    text: "I'm a Jr. Frontend Developer at Unlocklive IT Limited in Mirpur, Dhaka — full-time since April 2024. I build production React and Next.js interfaces, including premium website templates for ThemeForest.",
+    text: "I'm a Mid-level Frontend Developer at Unlocklive IT Limited in Mirpur, Dhaka — full-time since April 2024. I build production React and Next.js interfaces, including premium website templates for ThemeForest.",
     link: { label: "See my experience", href: "/#experience" },
   },
   {
@@ -62,7 +62,7 @@ function localAnswer(q: string): Msg {
 /** Pick a "jump to section" link based on what the reply talks about. */
 function linkFor(text: string): Link | undefined {
   const t = text.toLowerCase();
-  if (/unlocklive|themeforest|experience section|jr\. frontend/.test(t)) return { label: "See my experience", href: "/#experience" };
+  if (/unlocklive|themeforest|experience section|(jr\.|mid-level) frontend/.test(t)) return { label: "See my experience", href: "/#experience" };
   if (/skillup|kola|martaxo|work section|project/.test(t)) return { label: "See the work", href: "/work" };
   if (/bootcamp|learning section|langchain|rag\b/.test(t)) return { label: "What I'm learning", href: "/#learning" };
   if (/email|hire|contact|opportunit/.test(t)) return { label: "Get in touch", href: "/#contact" };

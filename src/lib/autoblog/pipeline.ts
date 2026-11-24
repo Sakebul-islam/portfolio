@@ -792,7 +792,7 @@ async function writeDraft(cfg: AutoblogConfig, pick: NonNullable<Research["pick"
       temperature: 0.6,
       maxOutputTokens: 8192,
       responseMimeType: "application/json",
-      systemInstruction: `You write blog posts for Sakebul Islam, a Jr. Frontend Developer (React & Next.js) in Dhaka, Bangladesh. Audience: developers, clients and recruiters.
+      systemInstruction: `You write blog posts for Sakebul Islam, a Mid-level Frontend Developer (React & Next.js) in Dhaka, Bangladesh. Audience: developers, clients and recruiters.
 
 Write ONE SEO-friendly article about: ${pick.topic}
 This is TODAY'S news (now: ${new Date().toISOString().slice(0, 10)}): the SOURCES were published in the last 24 hours. Report what is new in them, with their dates; background is only there to explain the news — never present older events, releases or versions as if they were new, and never use your own (possibly outdated) knowledge for current facts such as versions, prices or dates.
@@ -853,7 +853,7 @@ async function expandDraft(cfg: AutoblogConfig, pick: NonNullable<Research["pick
       temperature: 0.5,
       maxOutputTokens: 8192,
       responseMimeType: "application/json",
-      systemInstruction: `You are editing a blog post by Sakebul Islam (Jr. Frontend Developer, React & Next.js) about: ${pick.topic}.
+      systemInstruction: `You are editing a blog post by Sakebul Islam (Mid-level Frontend Developer, React & Next.js) about: ${pick.topic}.
 The DRAFT is ${words} words, but it must be ${WORDS[cfg.length]} words. Expand it to that length (aim for the middle of the range):
 - Keep every existing heading, fact, link and the author's voice, and keep the order: hook, "## Key takeaways", sections, "## FAQ" (### questions), "## Bottom line". Add any of those that are missing. Deepen the existing sections and add 1–3 new ## sections before the FAQ where useful, such as "How does it work?", "How to try it step by step" or "Common pitfalls" — each answering its heading in the first 1–2 sentences.
 - Add depth only with widely known, uncontroversial background and practical guidance. Facts about the news itself come ONLY from the SOURCES — never invent versions, numbers, dates, quotes, benchmarks, APIs, flags, code or personal experiences.

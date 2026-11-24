@@ -155,7 +155,7 @@ export default function Hero() {
             <div className="absolute right-4 bottom-4 left-4 flex items-center justify-between rounded-2xl border border-white/10 bg-ink/80 px-4 py-3 backdrop-blur-md">
               <div>
                 <p className="text-sm font-medium">{profile.name}</p>
-                <p className="label !text-[0.62rem]">Jr. Frontend Dev @ Unlocklive</p>
+                <p className="label !text-[0.62rem]">Mid-level Frontend Developer</p>
               </div>
               <a
                 href="#work"

@@ -143,7 +143,7 @@ export type Job = {
 // Edit `highlights` to match your real work — they're written from your known skills.
 export const jobs: Job[] = [
   {
-    title: "Jr. Frontend Developer",
+    title: "Mid-level Frontend Developer",
     company: "Unlocklive IT Limited",
     monogram: "UL",
     type: "Full-time",

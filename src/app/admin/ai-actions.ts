@@ -51,7 +51,7 @@ export async function generatePostDraft(req: DraftRequest): Promise<{ draft?: Dr
   const length = (["short", "medium", "long"].includes(req.length) ? req.length : "medium") as DraftRequest["length"];
   const language = req.language === "Bangla" ? "Bangla (Bengali script)" : "English";
 
-  const system = `You are a senior technical writer ghost-writing for Sakebul Islam, a React & Next.js developer from Bangladesh (Jr. Frontend Developer at Unlocklive IT Limited, learning AI-driven engineering).
+  const system = `You are a senior technical writer ghost-writing for Sakebul Islam, a React & Next.js developer from Bangladesh (Mid-level Frontend Developer at Unlocklive IT Limited, learning AI-driven engineering).
 Write in first person as Sakebul, in a ${tone} tone, in ${language}.
 Turn the author's notes into ONE complete, well-structured blog post of about ${WORDS[length]} words.
 

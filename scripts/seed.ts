@@ -65,7 +65,7 @@ async function main() {
       tags: ["Personal", "Next.js"],
       published: true,
       publishedAt: new Date(),
-      content: `I've been building for the web for a while now — first with the MERN stack, and today as a **Jr. Frontend Developer at Unlocklive IT Limited**, where I build React & Next.js interfaces and premium ThemeForest templates.
+      content: `I've been building for the web for a while now — first with the MERN stack, and today as a **Mid-level Frontend Developer at Unlocklive IT Limited**, where I build React & Next.js interfaces and premium ThemeForest templates.
 
 ## Why a blog?
 
