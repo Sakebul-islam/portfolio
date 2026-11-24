@@ -130,8 +130,30 @@ export async function proxy(req: NextRequest) {
     return adminNext();
   }
 
-  if (!(await sessionValid(req.cookies.get("admin_session")?.value))) return hide(req);
+  if (!(await sessionValid(req.cookies.get("admin_session")?.value))) {
+    if (pathname === "/admin/linkedin/callback") return linkedinBounce(req);
+    return hide(req);
+  }
   return adminNext();
+}
+
+/**
+ * Coming back from LinkedIn's sign-in: the admin cookie is SameSite=Strict, so the browser leaves it off
+ * this cross-site arrival. If the one-time state cookie set by /admin/linkedin/connect matches, answer with
+ * a same-site reload of the same address (which does carry the admin cookie). Anything else → plain 404.
+ */
+function linkedinBounce(req: NextRequest) {
+  const q = req.nextUrl.searchParams;
+  const want = Buffer.from(req.cookies.get("li_oauth_state")?.value ?? "");
+  const got = Buffer.from(q.get("state") ?? "");
+  if (q.has("bounce") || !want.length || want.length !== got.length || !timingSafeEqual(want, got)) return hide(req);
+  const next = new URL(req.nextUrl);
+  next.searchParams.set("bounce", "1");
+  const href = `${next.pathname}${next.search}`.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+  return new NextResponse(`<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${href}"><title>Connecting…</title>`, {
+    status: 200,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" },
+  });
 }
 
 export const config = {
