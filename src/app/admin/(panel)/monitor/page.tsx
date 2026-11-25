@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import ResponseChart from "@/components/admin/monitor/ResponseChart";
 import SecurityEvents from "@/components/admin/monitor/SecurityEvents";
-import { MONITOR_TZ, duration, getSecurityOverview, getUptimeOverview } from "@/lib/features/monitor";
+import { MONITOR_TZ, duration, getSecurityOverview, getUptimeOverview, uptimeText } from "@/lib/features/monitor";
 
 import { requireAdmin } from "@/lib/auth";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
@@ -21,7 +21,7 @@ function ago(d: Date, now: number) {
   if (m < 1440) return `${Math.round(m / 60)} h ago`;
   return `${Math.round(m / 1440)} d ago`;
 }
-const pctText = (p: number | null) => (p === null ? "—" : p >= 99.995 ? "100%" : `${p.toFixed(p >= 99 ? 2 : 1)}%`);
+const pctText = uptimeText;
 const msText = (ms: number | null) => (ms === null ? "—" : ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`);
 
 export default async function MonitorPage() {

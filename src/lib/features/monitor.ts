@@ -177,6 +177,10 @@ export type Incident = { start: Date; end: Date | null; checks: number; outage: 
 
 const pct = (ok: number, total: number) => (total ? (ok / total) * 100 : null);
 
+/** An uptime % for display: "99.86%", "100%", or "—" before the first check (never the raw float). */
+export const uptimeText = (p: number | null | undefined) =>
+  p == null ? "—" : p >= 99.995 ? "100%" : `${p.toFixed(p >= 99 ? 2 : 1)}%`;
+
 function toRounds(rows: { createdAt: Date; target: string; ok: boolean; status: number; ms: number }[]): CheckRound[] {
   const map = new Map<number, CheckItem[]>();
   for (const r of rows) {

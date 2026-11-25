@@ -30,7 +30,7 @@ import Sparkline from "@/components/admin/dashboard/Sparkline";
 import { getSetting, getSettings } from "@/lib/settings";
 import { getAnalytics } from "@/lib/features/analytics";
 import { getInsights } from "@/lib/features/ai-insights";
-import { getSecurityOverview, getUptimeOverview } from "@/lib/features/monitor";
+import { getSecurityOverview, getUptimeOverview, uptimeText } from "@/lib/features/monitor";
 import { backupStatus } from "@/lib/features/backups";
 import { getNewsletterHistory } from "@/lib/features/newsletter";
 import { getConfig } from "@/lib/autoblog/config";
@@ -232,7 +232,7 @@ export default async function Dashboard() {
     {
       href: "/admin/monitor",
       label: "Uptime · 7 days",
-      value: uptime?.uptime.week == null ? "—" : `${uptime.uptime.week}%`,
+      value: uptimeText(uptime?.uptime.week),
       icon: Activity,
       sub: uptime?.avgMs ? `avg ${n(uptime.avgMs)} ms response` : "no checks yet (live site)",
     },
@@ -523,8 +523,8 @@ export default async function Dashboard() {
         <section className="rounded-xl border border-line bg-ink-2 p-5">
           <Head title="Site health" href="/admin/monitor" link="Monitor" />
           <div className="grid grid-cols-3 gap-2 text-center">
-            <Stat label="Uptime 24h" value={uptime?.uptime.day == null ? "—" : `${uptime.uptime.day}%`} />
-            <Stat label="Uptime 30d" value={uptime?.uptime.month == null ? "—" : `${uptime.uptime.month}%`} />
+            <Stat label="Uptime 24h" value={uptimeText(uptime?.uptime.day)} />
+            <Stat label="Uptime 30d" value={uptimeText(uptime?.uptime.month)} />
             <Stat label="p95 speed" value={uptime?.p95Ms ? `${n(uptime.p95Ms)}ms` : "—"} />
           </div>
           <div className="mt-4 space-y-3 text-sm">
