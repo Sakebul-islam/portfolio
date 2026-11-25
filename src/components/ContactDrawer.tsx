@@ -132,12 +132,18 @@ export default function ContactDrawer() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 20 }}
             transition={{ delay: 0.4 }}
-            className="btn btn-light group fixed bottom-5 left-5 z-[75] h-12 rounded-full pr-5 pl-3 text-sm shadow-[0_14px_40px_-12px_rgba(0,0,0,.8)]"
+            className="btn btn-light group fixed bottom-5 left-5 z-[75] h-12 rounded-full pr-5 pl-2 text-sm shadow-[0_14px_40px_-12px_rgba(0,0,0,.8)]"
             aria-haspopup="dialog"
           >
-            <span className="relative flex size-2.5">
-              {profile.available && <span className="absolute inline-flex size-full animate-ping rounded-full bg-volt opacity-70" />}
-              <span className={`relative inline-flex size-2.5 rounded-full ${profile.available ? "bg-volt" : "bg-dim"}`} />
+            {/* A dark chat badge reads clearly on the light button; the small green dot means "available". */}
+            <span className="relative grid size-8 place-items-center rounded-full bg-ink text-volt">
+              <MessageSquareText aria-hidden className="size-4" />
+              {profile.available && (
+                <span className="absolute -top-0.5 -right-0.5 flex size-3">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#16a34a] opacity-60" />
+                  <span className="relative inline-flex size-3 rounded-full bg-[#16a34a] ring-2 ring-paper" />
+                </span>
+              )}
             </span>
             Message me
           </motion.button>

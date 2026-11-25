@@ -85,7 +85,9 @@ function ProjectCard({
         <motion.div
           ref={shotRef}
           style={on ? { rotateX, rotateY: tilt, scale, y: lift, opacity: fade, clipPath: mask, transformPerspective: 1400 } : undefined}
-          className={`lg:col-span-8 ${i % 2 ? "lg:order-2" : ""} ${on ? "will-change-transform" : ""}`}
+          // Centred next to the text: a project with a longer write-up (more features / stack tags) no longer
+          // leaves an empty gap under its image.
+          className={`lg:col-span-8 lg:self-center ${i % 2 ? "lg:order-2" : ""} ${on ? "will-change-transform" : ""}`}
         >
         <a
           href={shotHref}
