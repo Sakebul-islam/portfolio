@@ -1,10 +1,33 @@
 import { ImageResponse } from "next/og";
 import { getPostBySlug, getPublishedPosts } from "@/lib/content";
 
-// Branded share card for every blog post (title, tags, date).
+/**
+ * The share image for a blog post (og:image / twitter:image), i.e. what LinkedIn, X, Facebook and chat apps
+ * show when the link is pasted. It is the post's COVER (cropped to 1200×630), so a pasted link looks the same
+ * as the auto-blog's LinkedIn post, which uses the cover too. Posts without a cover, or a cover that can't be
+ * loaded, get the branded text card (title, tags, date).
+ *
+ * This file is file-based metadata, so it takes priority over any images set in the page's generateMetadata.
+ */
 export const alt = "Blog post by Sakebul Islam";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+
+/** The cover as a 1200×630 JPEG data URL (Cloudinary crops and converts; WebP isn't supported by next/og). */
+async function coverDataUrl(coverUrl: string | null | undefined) {
+  if (!coverUrl) return null;
+  const url = /res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(coverUrl)
+    ? coverUrl.replace("/image/upload/", `/image/upload/f_jpg,w_${size.width},h_${size.height},c_fill,q_auto/`)
+    : coverUrl;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    const type = res.headers.get("content-type") ?? "";
+    if (!res.ok || !/^image\/(jpeg|png)/.test(type)) return null;
+    return `data:${type.split(";")[0]};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+  } catch {
+    return null;
+  }
+}
 
 export async function generateStaticParams() {
   const posts = await getPublishedPosts();
@@ -17,6 +40,19 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const title = post?.title ?? "Sakebul Islam — Blog";
   const date = post ? new Date(post.publishedAt).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "";
   const fontSize = title.length > 70 ? 56 : title.length > 40 ? 68 : 80;
+
+  const cover = await coverDataUrl(post?.coverUrl);
+  if (cover) {
+    return new ImageResponse(
+      (
+        <div style={{ width: "100%", height: "100%", display: "flex", background: "#0a0a0b" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders plain <img> only */}
+          <img src={cover} alt="" width={size.width} height={size.height} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        </div>
+      ),
+      size,
+    );
+  }
 
   return new ImageResponse(
     (

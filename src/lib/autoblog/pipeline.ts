@@ -1090,9 +1090,10 @@ async function sourceImages(id: string, post: PostRow, research: Research) {
   await saveResearch(id, research);
   await addLog(
     id,
-    `Cover: ${cover.img.official ? `the official announcement image from ${cover.img.publisher}` : `the lead image of “${cover.img.articleTitle}” (${cover.img.publisher})`}${second ? ` + ${second.img.publisher}'s image inside the article` : ""} — saved to Cloudinary, credited and linked.`,
+    `Cover: ${cover.img.official ? `the official announcement image from ${cover.img.publisher}` : `the lead image of “${cover.img.articleTitle}” (${cover.img.publisher})`}${second ? ` + ${second.img.publisher}'s image inside the article` : ""} — saved to Cloudinary.`,
   );
-  return { url: cover.url, credit: credit("Cover image", cover.img), inline };
+  // No "Cover image: from …" line under the post (the owner asked for none); the article is linked in Sources.
+  return { url: cover.url, credit: "", inline };
 }
 
 /** How many meaningful words two texts share. */
