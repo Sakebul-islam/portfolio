@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import type { Post } from "@/lib/content";
+import type { PostSummary } from "@/lib/content";
 import PostCard from "./PostCard";
 import { Reveal, SectionHead } from "./Reveal";
 
 /** Homepage section: the 3 newest articles. Hidden until there's at least one post. */
-export default function LatestPosts({ posts }: { posts: Post[] }) {
+export default function LatestPosts({ posts }: { posts: PostSummary[] }) {
   if (posts.length === 0) return null;
   return (
     <section id="blog" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">

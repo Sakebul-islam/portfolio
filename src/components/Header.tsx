@@ -79,20 +79,25 @@ function HeaderView({ pathname }: { pathname: string | null }) {
           </Link>
 
           <nav className="hidden justify-center md:flex">
-            <ul className="flex items-center gap-1 rounded-full border border-line bg-ink-2/70 p-1 backdrop-blur">
-              {nav.map((n) => (
-                <li key={n.href}>
-                  <Link
-                    href={link(n.href)}
-                    aria-current={isActive(n.href) ? "page" : undefined}
-                    className={`block rounded-full px-4 py-1.5 text-sm transition ${
-                      isActive(n.href) ? "bg-paper font-medium text-ink" : "text-dim hover:bg-ink-3 hover:text-paper"
-                    }`}
-                  >
-                    {n.label}
-                  </Link>
-                </li>
-              ))}
+            {/* Neutral, near-opaque group (so the page's volt glow doesn't tint it); volt is only the active dot. */}
+            <ul className="flex items-center gap-0.5 rounded-full border border-line bg-ink/85 p-1 backdrop-blur-xl">
+              {nav.map((n) => {
+                const active = isActive(n.href);
+                return (
+                  <li key={n.href}>
+                    <Link
+                      href={link(n.href)}
+                      aria-current={active ? "page" : undefined}
+                      className={`relative flex h-8 items-center rounded-full px-4 text-sm transition-colors duration-300 ${
+                        active ? "bg-paper/[0.07] text-paper" : "text-dim hover:bg-paper/[0.04] hover:text-paper"
+                      }`}
+                    >
+                      {n.label}
+                      {active && <span aria-hidden className="absolute bottom-[3px] left-1/2 size-1 -translate-x-1/2 rounded-full bg-volt" />}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           </nav>
 
@@ -129,25 +134,32 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                 <X className="size-4" />
               </button>
             </div>
-            <ul className="mt-16 space-y-2">
-              {[{ label: "Home", href: "/#top" }, ...nav].map((n, i) => (
-                <motion.li
-                  key={n.href}
-                  initial={{ opacity: 0, y: 30 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.25 + i * 0.06 }}
-                >
-                  <Link
-                    onClick={() => setOpen(false)}
-                    href={link(n.href)}
-                    aria-current={isActive(n.href) ? "page" : undefined}
-                    className={`flex items-baseline gap-4 text-5xl font-medium tracking-tight ${isActive(n.href) ? "text-volt" : ""}`}
+            <ul className="mt-12 border-t border-line">
+              {[{ label: "Home", href: "/#top" }, ...nav].map((n, i) => {
+                const active = isActive(n.href);
+                return (
+                  <motion.li
+                    key={n.href}
+                    className="border-b border-line"
+                    initial={{ opacity: 0, y: 30 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.25 + i * 0.06 }}
                   >
-                    <span className="label">0{i + 1}</span>
-                    {n.label}
-                  </Link>
-                </motion.li>
-              ))}
+                    <Link
+                      onClick={() => setOpen(false)}
+                      href={link(n.href)}
+                      aria-current={active ? "page" : undefined}
+                      className={`flex items-center gap-5 py-4 text-4xl font-medium tracking-tight transition-colors ${
+                        active ? "text-paper" : "text-paper/55 hover:text-paper"
+                      }`}
+                    >
+                      <span className="label w-6">0{i + 1}</span>
+                      {n.label}
+                      {active && <span aria-hidden className="ml-auto size-2 rounded-full bg-volt" />}
+                    </Link>
+                  </motion.li>
+                );
+              })}
             </ul>
             <div className="mt-auto space-y-1 text-sm text-dim">
               <a href={`mailto:${profile.email}`} className="block text-paper">{profile.email}</a>

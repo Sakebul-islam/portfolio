@@ -152,7 +152,7 @@ export default function AutoblogPanel({ config, covers, aiImage, linkedin, timez
                     </>
                   ) : next.startsNow ? (
                     <>
-                      {next.retry ? "New try for today" : "Today's run"} starts within <span className="text-paper">2 minutes</span> → publish{" "}
+                      {next.retry ? "New try for today" : "Today's run"} starts within <span className="text-paper">5 minutes</span> → publish{" "}
                       <span className="text-paper">{Date.parse(next.publish) > (now ?? 0) ? fmt(next.publish, false) : "as soon as it's ready"}</span>
                     </>
                   ) : (
@@ -203,7 +203,7 @@ export default function AutoblogPanel({ config, covers, aiImage, linkedin, timez
           {!alive && (
             <p className="relative mt-4 flex gap-2 rounded-lg border border-line bg-ink/60 p-3 text-xs leading-relaxed text-dim">
               <Radio className="mt-0.5 size-3.5 shrink-0 text-volt" />
-              The clock runs on the live site (a Netlify scheduled function that checks every 2 minutes). It starts after you deploy; on your
+              The clock runs on the live site (a Netlify scheduled function that checks every 5 minutes). It starts after you deploy; on your
               computer, use “Run now” to test.
             </p>
           )}

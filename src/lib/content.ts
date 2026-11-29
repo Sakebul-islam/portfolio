@@ -24,20 +24,60 @@ export type Post = {
   readingMinutes: number;
 };
 
+/**
+ * A post WITHOUT its Markdown body — everything a card, list, feed, sitemap or "not found" page needs.
+ * Article bodies are large; only the single-post page (getPostContent) should ever fetch one.
+ */
+export type PostSummary = Omit<Post, "content">;
+
+/** Word count → reading time, cheap enough to run on a summary (uses the stored word count). */
 export const readingMinutes = (md: string) => Math.max(1, Math.round(md.trim().split(/\s+/).length / 220));
 
-function toPost(r: typeof schema.posts.$inferSelect): Post {
+/** Columns every list/card needs — `content` is deliberately absent. */
+const SUMMARY_COLUMNS = {
+  id: schema.posts.id,
+  slug: schema.posts.slug,
+  title: schema.posts.title,
+  excerpt: schema.posts.excerpt,
+  coverUrl: schema.posts.coverUrl,
+  tags: schema.posts.tags,
+  publishedAt: schema.posts.publishedAt,
+  createdAt: schema.posts.createdAt,
+  updatedAt: schema.posts.updatedAt,
+  // Approximate words from the body length, without shipping the body itself.
+  wordCount: sql<number>`array_length(regexp_split_to_array(coalesce(${schema.posts.content}, ''), '\\s+'), 1)`.mapWith(Number),
+};
+
+function toSummary(r: {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string;
+  coverUrl: string | null;
+  tags: string[];
+  publishedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+  wordCount: number | null;
+}): PostSummary {
   return {
     id: r.id,
     slug: r.slug,
     title: r.title,
     excerpt: r.excerpt,
-    content: r.content,
     coverUrl: r.coverUrl,
     tags: r.tags,
     publishedAt: (r.publishedAt ?? r.createdAt).toISOString(),
     updatedAt: new Date(Math.max((r.publishedAt ?? r.createdAt).getTime(), r.updatedAt.getTime())).toISOString(),
+    readingMinutes: Math.max(1, Math.round((r.wordCount ?? 0) / 220)),
+  };
+}
+
+function toPost(r: typeof schema.posts.$inferSelect): Post {
+  return {
+    ...toSummary({ ...r, wordCount: null }),
     readingMinutes: readingMinutes(r.content),
+    content: r.content,
   };
 }
 
@@ -47,7 +87,7 @@ function toPost(r: typeof schema.posts.$inferSelect): Post {
  */
 export async function getSiteUpdatedAt(): Promise<{ home: string | null; experience: string | null; work: string | null }> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(TAGS.projects, TAGS.jobs, "settings");
   if (!db) return { home: null, experience: null, work: null };
   try {
@@ -66,13 +106,42 @@ export async function getSiteUpdatedAt(): Promise<{ home: string | null; experie
     return { home: latest(p?.at, j?.at, s?.at), experience: latest(j?.at, s?.at), work: latest(p?.at, s?.at) };
   } catch (err) {
     console.error("[content] site updated", err);
+    cacheLife("seconds"); // a database error isn't "no dates" — retry soon
     return { home: null, experience: null, work: null };
   }
 }
 
-export async function getPublishedPosts(): Promise<Post[]> {
+/**
+ * Published posts as summaries (no Markdown body) — the default for lists, feeds, the sitemap,
+ * the 404 page and the AI knowledge prompt. Article text is fetched only by getPostContent().
+ */
+export async function getPublishedPosts(): Promise<PostSummary[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("blog");
+  cacheTag(TAGS.posts);
+  if (!db) return [];
+  try {
+    const rows = await db
+      .select(SUMMARY_COLUMNS)
+      .from(schema.posts)
+      .where(and(eq(schema.posts.published, true), lte(schema.posts.publishedAt, new Date())))
+      .orderBy(desc(schema.posts.publishedAt));
+    return rows.map(toSummary);
+  } catch (err) {
+    console.error("[content] posts", err);
+    // A database error isn't "no posts": cache the empty list for seconds only, so the blog and the
+    // home page recover as soon as the database is back instead of staying empty for hours.
+    cacheLife("seconds");
+    return [];
+  }
+}
+
+/**
+ * Every published post WITH its body — only for /llms-full.txt, which deliberately inlines them all.
+ */
+export async function getPostsWithContent(): Promise<Post[]> {
+  "use cache";
+  cacheLife("content");
   cacheTag(TAGS.posts);
   if (!db) return [];
   try {
@@ -83,14 +152,15 @@ export async function getPublishedPosts(): Promise<Post[]> {
       .orderBy(desc(schema.posts.publishedAt));
     return rows.map(toPost);
   } catch (err) {
-    console.error("[content] posts", err);
+    console.error("[content] posts with content", err);
+    cacheLife("seconds");
     return [];
   }
 }
 
 export async function getPostBySlug(slug: string): Promise<Post | null> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("blog");
   cacheTag(TAGS.posts, `post:${slug}`);
   if (!db) return null;
   try {
@@ -104,7 +174,10 @@ export async function getPostBySlug(slug: string): Promise<Post | null> {
     return row ? toPost(row) : null;
   } catch (err) {
     console.error("[content] post", err);
-    return null;
+    // Not "no such post": rethrow, so the last good cached copy keeps being served (stale-while-revalidate)
+    // and, without one, the visitor gets a temporary error page — never a 404 that tells search engines
+    // the article is gone.
+    throw new Error(`Couldn't load the post "${slug}" (database unavailable).`, { cause: err });
   }
 }
 
@@ -114,7 +187,7 @@ export async function getProjects(): Promise<Project[]> {
   // One cacheLife per branch: real data is kept for hours, a fallback (no / failing database) only for
   // seconds — otherwise a brief database error leaves the built-in projects on the site for hours.
   if (!db) {
-    cacheLife("hours");
+    cacheLife("content");
     return staticProjects;
   }
   try {
@@ -125,7 +198,7 @@ export async function getProjects(): Promise<Project[]> {
       .from(schema.projects)
       .where(eq(schema.projects.visible, true))
       .orderBy(asc(schema.projects.sortOrder), asc(schema.projects.id));
-    cacheLife("hours");
+    cacheLife("content");
     if (rows.length === 0) return staticProjects;
     return rows.map((r) => ({
       slug: r.slug,
@@ -159,7 +232,7 @@ export async function getProjectDetail(slug: string): Promise<ProjectDetail | nu
   "use cache";
   cacheTag(TAGS.projects, `project:${slug}`);
   if (!db) {
-    cacheLife("hours");
+    cacheLife("content");
     return null;
   }
   try {
@@ -168,7 +241,7 @@ export async function getProjectDetail(slug: string): Promise<ProjectDetail | nu
       .from(schema.projects)
       .where(and(eq(schema.projects.slug, slug), eq(schema.projects.visible, true)))
       .limit(1);
-    cacheLife("hours");
+    cacheLife("content");
     if (!r) return null;
     const project = (await getProjects()).find((p) => p.slug === slug);
     if (!project) return null;
@@ -203,7 +276,7 @@ export async function getFeaturedProjects(): Promise<Project[]> {
 
 export async function getJobs(): Promise<Job[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(TAGS.jobs);
   if (!db) return staticJobs;
   try {
@@ -224,6 +297,7 @@ export async function getJobs(): Promise<Job[]> {
     }));
   } catch (err) {
     console.error("[content] jobs", err);
+    cacheLife("seconds");
     return staticJobs;
   }
 }

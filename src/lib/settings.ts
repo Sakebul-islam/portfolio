@@ -1,7 +1,7 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { cacheLife, cacheTag } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { SETTINGS, SETTINGS_BY_KEY } from "./settings-registry";
 
@@ -37,11 +37,16 @@ function decrypt(blob: string) {
 /* ───────── reading ───────── */
 
 type Row = { value: string; updatedAt: Date };
-let memo: { at: number; rows: Map<string, Row> } | null = null;
 
-/** Saved settings (decrypted). Memoized for 30 s per server instance; cleared on save. A failed read isn't memoized. */
-async function savedRows(): Promise<Map<string, Row>> {
-  if (memo && Date.now() - memo.at < 30_000) return memo.rows;
+/**
+ * The admin Settings page needs EVERY saved value (to show "Saved here / From .env" badges).
+ * That's the only caller allowed to read the whole table — it runs when the owner opens that page,
+ * never on the public site, a cron tick or a page-view beacon.
+ */
+let adminMemo: { at: number; rows: Map<string, Row> } | null = null;
+
+async function allSavedRows(): Promise<Map<string, Row>> {
+  if (adminMemo && Date.now() - adminMemo.at < 30_000) return adminMemo.rows;
   const rows = new Map<string, Row>();
   if (db) {
     try {
@@ -57,12 +62,49 @@ async function savedRows(): Promise<Map<string, Row>> {
       return rows; // don't remember a failed read for 30 s
     }
   }
-  memo = { at: Date.now(), rows };
+  adminMemo = { at: Date.now(), rows };
   return rows;
 }
 
 export function clearSettingsMemo() {
-  memo = null;
+  adminMemo = null;
+}
+
+/**
+ * ONE saved row, by key — the only DB read the rest of the app needs for a setting.
+ * Wrapped in "use cache" + SETTINGS_TAG, so a warm request (or a shared cache handler) costs zero
+ * network transfer; saving in Admin → Settings calls updateTag(SETTINGS_TAG) to refresh it.
+ * Never used for secrets (see getSetting) so decrypted keys aren't written into a cache store.
+ */
+async function cachedSettingValue(key: string): Promise<string> {
+  "use cache";
+  cacheTag(SETTINGS_TAG);
+  const { value, ok } = await querySettingValue(key);
+  // A failed read falls back to the default; keep that for seconds only, not hours.
+  if (ok) cacheLife("content");
+  else cacheLife("seconds");
+  return value;
+}
+
+/** A direct, always-fresh single-row read (no cache, no memo). */
+async function readSettingValue(key: string): Promise<string> {
+  return (await querySettingValue(key)).value;
+}
+
+async function querySettingValue(key: string): Promise<{ value: string; ok: boolean }> {
+  if (!db) return { value: "", ok: true };
+  try {
+    const [r] = await db
+      .select({ value: schema.settings.value, encrypted: schema.settings.encrypted })
+      .from(schema.settings)
+      .where(eq(schema.settings.key, key))
+      .limit(1);
+    if (!r) return { value: "", ok: true };
+    return { value: r.encrypted ? decrypt(r.value) : r.value, ok: true };
+  } catch (err) {
+    console.warn(`[settings] "${key}" unreadable`, (err as Error).message);
+    return { value: "", ok: false };
+  }
 }
 
 /**
@@ -74,7 +116,11 @@ export function clearSettingsMemo() {
 export async function getSettingStrict(key: string): Promise<{ ok: true; value: string } | { ok: false }> {
   if (!db) return { ok: true, value: "" };
   try {
-    const [r] = await db.select().from(schema.settings).where(eq(schema.settings.key, key)).limit(1);
+    const [r] = await db
+      .select({ value: schema.settings.value, encrypted: schema.settings.encrypted })
+      .from(schema.settings)
+      .where(eq(schema.settings.key, key))
+      .limit(1);
     if (!r) return { ok: true, value: "" };
     return { ok: true, value: r.encrypted ? decrypt(r.value) : r.value };
   } catch (err) {
@@ -83,20 +129,101 @@ export async function getSettingStrict(key: string): Promise<{ ok: true; value: 
   }
 }
 
+/**
+ * Settings whose values are public/content and change only when you save Settings. These are read
+ * on every request and every beacon, so they're cached by tag — a warm hit costs zero DB transfer.
+ * Everything else (secrets, and runtime/feature state like autoblog/newsletter/backup/monitor keys and
+ * the auth keys) takes the direct single-row path, so a change is seen immediately and secrets never
+ * land in a cache store.
+ */
+const CACHED_GROUPS = new Set(["profile", "social", "status", "features", "seo"]);
+
+function isCacheableSetting(key: string) {
+  const def = SETTINGS_BY_KEY[key];
+  return Boolean(def && !def.secret && CACHED_GROUPS.has(def.group));
+}
+
 /** Admin value → .env fallback → registry default. */
 export async function getSetting(key: string): Promise<string> {
   const def = SETTINGS_BY_KEY[key];
-  const saved = (await savedRows()).get(key)?.value;
-  if (saved !== undefined && saved !== "") return saved;
+  const saved = isCacheableSetting(key) ? await cachedSettingValue(key) : await readSettingValue(key);
+  if (saved !== "") return saved;
   if (def?.env && process.env[def.env]) return process.env[def.env]!;
   // Legacy env name for the Gemini key.
   if (key === "ai.geminiKey" && process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY;
   return def?.default ?? "";
 }
 
-export async function getSettings<K extends string>(keys: K[]) {
+/**
+ * Several CACHEABLE settings in ONE cached query (used by getProfile/getSettings), so a cold miss costs
+ * one round-trip instead of one per key. Secrets never pass through here.
+ */
+async function cachedSettingsBatch(keys: string[]): Promise<Record<string, string>> {
+  "use cache";
+  cacheTag(SETTINGS_TAG);
+  const out: Record<string, string> = {};
+  if (!db || !keys.length) {
+    cacheLife("content");
+    return out;
+  }
+  try {
+    const rows = await db
+      .select({ key: schema.settings.key, value: schema.settings.value, encrypted: schema.settings.encrypted })
+      .from(schema.settings)
+      .where(inArray(schema.settings.key, keys));
+    for (const r of rows) out[r.key] = r.encrypted ? decrypt(r.value) : r.value;
+    cacheLife("content");
+  } catch (err) {
+    console.warn("[settings] batch read failed", (err as Error).message);
+    cacheLife("seconds"); // defaults stand in for a failed read — retry soon instead of for hours
+  }
+  return out;
+}
+
+/**
+ * Several settings at once. Cacheable keys are read in one cached query (zero transfer on a warm hit);
+ * the rest are fetched together in one direct query. .env / default fallback is applied per key.
+ */
+export async function getSettings<K extends string>(keys: K[]): Promise<Record<K, string>> {
   const out = {} as Record<K, string>;
-  await Promise.all(keys.map(async (k) => (out[k] = await getSetting(k))));
+  const cacheable = keys.filter((k) => isCacheableSetting(k));
+  const direct = keys.filter((k) => !isCacheableSetting(k));
+
+  const [cachedValues, fresh] = await Promise.all([
+    cacheable.length ? cachedSettingsBatch(cacheable) : Promise.resolve({} as Record<string, string>),
+    (async () => {
+      const map = new Map<string, string>();
+      if (!direct.length || !db) return map;
+      try {
+        const rows = await db
+          .select({ key: schema.settings.key, value: schema.settings.value, encrypted: schema.settings.encrypted })
+          .from(schema.settings)
+          .where(inArray(schema.settings.key, direct as string[]));
+        for (const r of rows) {
+          try {
+            map.set(r.key, r.encrypted ? decrypt(r.value) : r.value);
+          } catch {
+            console.warn(`[settings] could not decrypt "${r.key}" — was SETTINGS_ENCRYPTION_KEY changed?`);
+          }
+        }
+      } catch (err) {
+        console.warn("[settings] read failed", (err as Error).message);
+      }
+      return map;
+    })(),
+  ]);
+
+  for (const k of keys) {
+    const def = SETTINGS_BY_KEY[k];
+    const saved = isCacheableSetting(k) ? cachedValues[k] : fresh.get(k);
+    if (saved !== undefined && saved !== "") {
+      out[k] = saved;
+      continue;
+    }
+    if (def?.env && process.env[def.env]) out[k] = process.env[def.env]!;
+    else if (k === "ai.geminiKey" && process.env.GEMINI_API_KEY) out[k] = process.env.GEMINI_API_KEY;
+    else out[k] = def?.default ?? "";
+  }
   return out;
 }
 
@@ -116,7 +243,7 @@ function maskSecret(value: string) {
 
 /** For the admin page: where each value currently comes from, with secrets masked. */
 export async function settingsForAdmin() {
-  const rows = await savedRows();
+  const rows = await allSavedRows();
   return SETTINGS.map((d) => {
     const saved = rows.get(d.key);
     const envVal = d.env ? process.env[d.env] : undefined;
@@ -153,7 +280,7 @@ export type SiteProfile = {
 
 export async function getProfile(): Promise<SiteProfile> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(SETTINGS_TAG);
   const s = await getSettings(SETTINGS.filter((d) => d.public).map((d) => d.key));
   const on = (k: string) => s[k] !== "false";

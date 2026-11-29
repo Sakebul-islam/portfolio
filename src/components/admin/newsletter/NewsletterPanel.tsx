@@ -317,7 +317,7 @@ export default function NewsletterPanel({ counts, autoSend, enabledAt, mailReady
           <h2 className={`${h2} text-paper`}>How it works</h2>
           <ul className="mt-3 list-disc space-y-1.5 pl-5">
             <li>Visitors subscribe on the blog and are added right away — no confirmation email.</li>
-            <li>Each new post goes out in batches of up to 20 every 2 minutes, max 300 a day (Gmail&apos;s limit is ~500 for everything).</li>
+            <li>Each new post goes out in batches of up to 20 every 5 minutes, max 300 a day (Gmail&apos;s limit is ~500 for everything).</li>
             <li>Every email has a personal unsubscribe link and one-click unsubscribe for Gmail / Apple Mail.</li>
             <li>Turning auto-send on never emails posts from before — use “Send an older post” for that.</li>
           </ul>

@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import type { LastResult } from "@/lib/features/backups";
 
 const POLL_MS = 20_000;
-/** The scheduler runs every 2 minutes, so the backup lands within 2 minutes of its time — watch for 10 to be safe. */
+/** The scheduler runs every 5 minutes, so the backup lands within 5 minutes of its time — watch for 10 to be safe. */
 const WINDOW_MS = 10 * 60_000;
 
 /**

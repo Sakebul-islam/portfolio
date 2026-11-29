@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { stack } from "@/lib/data";
 import { getProfile } from "@/lib/settings";
@@ -14,6 +15,13 @@ export default async function About() {
 
       <div className="mb-24 md:ml-[25%] md:max-w-4xl">
         <TextReveal text="I started with React and fell in love with the craft of interfaces — the timing of an animation, the rhythm of a layout, the speed of a page. Today I build full-stack products with the MERN stack and I'm leveling up into TypeScript, PostgreSQL, Docker and AI systems." />
+        <Link
+          href="/about"
+          className="group mt-8 inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm text-dim transition hover:border-paper/25 hover:text-paper"
+        >
+          Read my full story
+          <ArrowUpRight className="size-4 transition-transform duration-500 group-hover:rotate-45 group-hover:text-volt" />
+        </Link>
       </div>
 
       <div className="grid auto-rows-[minmax(180px,auto)] gap-4 md:grid-cols-4">

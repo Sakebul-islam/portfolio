@@ -26,9 +26,9 @@ export const stackIcons: Record<string, { Icon: IconType; color: string }> = {
   Vercel: { Icon: SiVercel, color: "#ffffff" },
 };
 
-export function StackIcon({ name, className }: { name: string; className?: string }) {
+export function StackIcon({ name, className, style }: { name: string; className?: string; style?: React.CSSProperties }) {
   const entry = stackIcons[name];
   if (!entry) return null;
   const { Icon } = entry;
-  return <Icon aria-hidden className={className} />;
+  return <Icon aria-hidden className={className} style={style} />;
 }

@@ -2,7 +2,7 @@ import { cronKeyValid } from "@/lib/security";
 import { tick } from "@/lib/autoblog/pipeline";
 
 /**
- * Called by the Netlify scheduled function (netlify/functions/autoblog-cron.mts) every 2 minutes.
+ * Called by the Netlify scheduled function (netlify/functions/autoblog-cron.mts) every 5 minutes.
  * Auth: header `x-cron-key` = HMAC-SHA256(ADMIN_SECRET, "autoblog-cron") — no extra env var needed.
  * Each call advances the auto-blog by at most one stage, so it always finishes quickly.
  */

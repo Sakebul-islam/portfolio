@@ -12,7 +12,11 @@ import { db, schema } from "@/db";
  * - Rows older than RETENTION_DAYS are deleted by the daily maintenance job.
  */
 
-export const RETENTION_DAYS = 180;
+/**
+ * Page views are kept for 90 days. Long enough for a quarter-over-quarter view; short enough that the
+ * `page_views` table (and the dashboard's aggregate scans over it) stay small on the free tier.
+ */
+export const RETENTION_DAYS = 90;
 /** Days are bucketed in the owner's time zone. Asia/Dhaka is UTC+6 all year (no DST). */
 export const ANALYTICS_TZ = "Asia/Dhaka";
 const TZ_OFFSET = "+06:00";

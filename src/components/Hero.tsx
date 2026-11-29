@@ -1,24 +1,52 @@
 "use client";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { motion, useScroll, useTransform } from "motion/react";
+import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { ArrowDownRight, ArrowUpRight, Sparkles } from "lucide-react";
 import me from "../../public/me.png";
 import { openChat } from "./ChatWidget";
+import { StackIcon, stackIcons } from "./StackIcon";
 import { useProfile } from "./SiteProvider";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
+// Floating tech chips around the portrait, each with its brand logo in the brand colour.
+// A fixed pattern, not scattered: frontend on the left, backend on the right. Each side is evenly spaced
+// (18% steps) and the right side sits half a step lower, so the chips zig-zag down the portrait and all
+// stay above the name card at the bottom.
+const LEFT = ["React", "Next.js", "TypeScript", "Tailwind"];
+const RIGHT = ["Node.js", "Express", "PostgreSQL", "MongoDB"];
+const CHIP_LABEL: Record<string, string> = { Tailwind: "Tailwind CSS" };
+const TOPS_LEFT = ["top-[3%]", "top-[21%]", "top-[39%]", "top-[57%]"];
+const TOPS_RIGHT = ["top-[12%]", "top-[30%]", "top-[48%]", "top-[66%]"];
 const floatChips = [
-  { t: "React", c: "top-[12%] -left-3 sm:-left-6", d: 0 },
-  { t: "Next.js", c: "top-[46%] -right-3 sm:-right-5", d: 0.6 },
-  { t: "Node · Mongo", c: "bottom-[24%] -left-3 sm:-left-8", d: 1.2 },
+  ...LEFT.map((name, i) => ({ name, c: `${TOPS_LEFT[i]} -left-3 sm:-left-6`, d: i * 0.5 })),
+  ...RIGHT.map((name, i) => ({ name, c: `${TOPS_RIGHT[i]} -right-3 sm:-right-6`, d: i * 0.5 + 0.25 })),
 ];
 
 export default function Hero() {
   const profile = useProfile();
   const { scrollY } = useScroll();
-  const imgY = useTransform(scrollY, [0, 800], [0, 120]);
   const textY = useTransform(scrollY, [0, 800], [0, -60]);
+  // Portrait parallax follows the portrait's OWN position on screen (not the page's scroll), so it looks
+  // the same on desktop (portrait beside the text) and on phones (portrait far below it). A small range
+  // that stays inside the image's 24 px bleed: the face never slides behind the name card or leaves a gap.
+  const portraitRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: portraitProgress } = useScroll({ target: portraitRef, offset: ["start end", "end start"] });
+  const reduceMotion = useReducedMotion();
+  // Desktop (≥ 1024 px, portrait beside the text) keeps the original page-scroll parallax; smaller screens
+  // (portrait below the text) use the portrait-relative one.
+  const [desktop, setDesktop] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const sync = () => setDesktop(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+  const desktopY = useTransform(scrollY, [0, 800], [0, 120]);
+  const mobileY = useTransform(portraitProgress, [0, 1], [-20, 20]);
+  const imgY = reduceMotion ? 0 : desktop ? desktopY : mobileY;
 
   return (
     <section id="top" className="hero-glow relative overflow-hidden pt-28 pb-20 sm:pt-36">
@@ -114,7 +142,7 @@ export default function Hero() {
           </motion.div>
         </motion.div>
 
-        <div className="relative lg:col-span-5">
+        <div ref={portraitRef} className="relative lg:col-span-5">
           <motion.div
             initial={{ opacity: 0, scale: 0.94, rotate: -2 }}
             animate={{ opacity: 1, scale: 1, rotate: 0 }}
@@ -138,8 +166,8 @@ export default function Hero() {
 
             {floatChips.map((c) => (
               <motion.span
-                key={c.t}
-                className={`absolute ${c.c} rounded-full border border-line bg-ink/85 px-3.5 py-2 font-mono text-xs backdrop-blur-md`}
+                key={c.name}
+                className={`absolute ${c.c} inline-flex items-center gap-1.5 rounded-full border border-line bg-ink/85 py-1.5 pr-2.5 pl-2 font-mono text-[10px] backdrop-blur-md sm:gap-2 sm:py-2 sm:pr-3.5 sm:pl-2.5 sm:text-xs`}
                 initial={{ opacity: 0, scale: 0.8 }}
                 animate={{ opacity: 1, scale: 1, y: [0, -8, 0] }}
                 transition={{
@@ -148,7 +176,8 @@ export default function Hero() {
                   y: { duration: 4, repeat: Infinity, ease: "easeInOut", delay: c.d },
                 }}
               >
-                {c.t}
+                <StackIcon name={c.name} className="size-3 sm:size-3.5" style={{ color: stackIcons[c.name]?.color }} />
+                {CHIP_LABEL[c.name] ?? c.name}
               </motion.span>
             ))}
 

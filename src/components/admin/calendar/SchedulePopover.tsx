@@ -137,7 +137,7 @@ export default function SchedulePopover({
             <input type="time" required value={t} onChange={(e) => setT(e.target.value)} className={inputCls} data-autofocus={pickDate ? undefined : true} />
           </label>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-dim">It goes live on the blog — and is sent to search engines — within 2 minutes of this time.</p>
+        <p className="mt-2 text-[11px] leading-relaxed text-dim">It goes live on the blog — and is sent to search engines — within 5 minutes of this time.</p>
 
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-9 rounded-lg px-3 text-sm text-dim hover:text-paper">

@@ -1,11 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
-import type { Post } from "@/lib/content";
+import type { PostSummary } from "@/lib/content";
 import PostCard from "./PostCard";
 
 /** Client-side tag filter + search over the (already cached) list of published posts. */
-export default function BlogIndex({ posts }: { posts: Post[] }) {
+export default function BlogIndex({ posts }: { posts: PostSummary[] }) {
   const [tag, setTag] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [showAll, setShowAll] = useState(false);

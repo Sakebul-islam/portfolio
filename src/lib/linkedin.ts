@@ -230,7 +230,7 @@ const REMINDER_KEY = "linkedin.reminderSent"; // "<expiresAt>:soon" / "<expiresA
 const SOON_MS = 26 * 3_600_000; // "a day before", with room for the scheduler's timing
 
 /**
- * Runs with the 2-minute maintenance job. About a day before the 60-day LinkedIn connection runs out it
+ * Runs with the 5-minute maintenance job. About a day before the 60-day LinkedIn connection runs out it
  * emails you (Settings → LinkedIn → Reminder email, default mdsakebul66@gmail.com) to reconnect; if it does
  * run out, one more email says sharing has paused. Reconnecting gives a new expiry, so the next 60 days
  * get their own reminder.

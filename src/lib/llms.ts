@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { getJobs, getProjects, getPublishedPosts, TAGS } from "./content";
+import { getJobs, getPostsWithContent, getProjects, getPublishedPosts, TAGS } from "./content";
 import { SETTINGS_TAG, getProfile } from "./settings";
 import { getSeo } from "./seo";
 import { extraTracks, missions, stack } from "./data";
@@ -18,9 +18,18 @@ const month = (iso: string | null) => {
  */
 export async function buildLlmsTxt(full: boolean) {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(SETTINGS_TAG, TAGS.posts, TAGS.projects, TAGS.jobs);
-  const [seo, profile, jobs, projects, posts] = await Promise.all([getSeo(), getProfile(), getJobs(), getProjects(), getPublishedPosts()]);
+  // Summaries for the index; the full bodies are only loaded for /llms-full.txt.
+  const [seo, profile, jobs, projects, summaries, fullPosts] = await Promise.all([
+    getSeo(),
+    getProfile(),
+    getJobs(),
+    getProjects(),
+    getPublishedPosts(),
+    full ? getPostsWithContent() : Promise.resolve([]),
+  ]);
+  const posts = full ? fullPosts : summaries;
   const u = seo.siteUrl;
   const L: string[] = [];
 
@@ -61,6 +70,7 @@ export async function buildLlmsTxt(full: boolean) {
 
   L.push("## Pages", "");
   L.push(`- [Home](${u}/): portfolio, projects, experience and skills`);
+  L.push(`- [About](${u}/about): who I am, what I do, highlights, stack, values and education`);
   L.push(`- [Work](${u}/work): every project — web apps, plus my HTML and Next.js templates on ThemeForest`);
   L.push(`- [Experience](${u}/experience): roles, tools and what I'm learning`);
   L.push(`- [Blog](${u}/blog): articles on frontend craft, Next.js and AI-driven engineering`);
@@ -77,7 +87,8 @@ export async function buildLlmsTxt(full: boolean) {
   }
 
   if (full) {
-    for (const p of posts) {
+    // Only /llms-full.txt inlines bodies; `fullPosts` is that list (empty for the normal /llms.txt).
+    for (const p of fullPosts as Awaited<ReturnType<typeof getPostsWithContent>>) {
       L.push("---", "", `# ${p.title}`, "", `URL: ${u}/blog/${p.slug} · Published ${p.publishedAt.slice(0, 10)} · Tags: ${p.tags.join(", ") || "—"}`, "");
       if (p.excerpt) L.push(`> ${p.excerpt}`, "");
       L.push(p.content.trim(), "");

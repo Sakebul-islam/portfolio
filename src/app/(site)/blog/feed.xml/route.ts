@@ -14,7 +14,7 @@ export async function GET() {
       <guid isPermaLink="true">${siteUrl}/blog/${p.slug}</guid>
       <pubDate>${new Date(p.publishedAt).toUTCString()}</pubDate>
       <dc:creator>Sakebul Islam</dc:creator>
-      <description>${esc(p.excerpt || p.content.slice(0, 280))}</description>${p.coverUrl ? `
+      <description>${esc(p.excerpt)}</description>${p.coverUrl ? `
       <media:content url="${esc(p.coverUrl)}" medium="image" />` : ""}
 ${p.tags.map((t) => `      <category>${esc(t)}</category>`).join("\n")}
     </item>`,

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleDashed,
+  Database,
   DatabaseBackup,
   ExternalLink,
   Eye,
@@ -32,10 +33,12 @@ import { getAnalytics } from "@/lib/features/analytics";
 import { getInsights } from "@/lib/features/ai-insights";
 import { getSecurityOverview, getUptimeOverview, uptimeText } from "@/lib/features/monitor";
 import { backupStatus } from "@/lib/features/backups";
+import { DB_ALERT_AT, formatBytes, getDbUsage } from "@/lib/features/db-usage";
 import { getNewsletterHistory } from "@/lib/features/newsletter";
 import { getConfig } from "@/lib/autoblog/config";
 import { recentRuns, upcomingRun } from "@/lib/autoblog/pipeline";
-import { auditPosts, summarize } from "@/lib/seo-audit";
+import { summarize } from "@/lib/seo-audit";
+import { getPostAudits } from "@/lib/seo-audit-cache";
 import { queryLabel } from "@/lib/query-types";
 
 import { requireAdmin } from "@/lib/auth";
@@ -106,7 +109,7 @@ export default async function Dashboard() {
 
   const cfg = await getSettings(["ai.geminiKey", "email.gmailUser", "email.gmailAppPassword", "media.cloudName", "media.apiKey", "media.apiSecret", "profile.name", "seo.siteUrl"]);
 
-  const [analytics, insights, uptime, security, backup, newsletterHistory, autoCfg, runs, counts, leads, subs, scheduled, recentPosts, seoRows, activity, pendingTestimonials] =
+  const [analytics, insights, uptime, security, backup, newsletterHistory, autoCfg, runs, counts, leads, subs, scheduled, recentPosts, seoAudits, activity, pendingTestimonials] =
     await Promise.all([
       safe(getAnalytics(30), null),
       safe(getInsights(7), null),
@@ -174,24 +177,8 @@ export default async function Dashboard() {
             [],
           )
         : [],
-      db
-        ? safe(
-            db
-              .select({
-                id: schema.posts.id,
-                slug: schema.posts.slug,
-                title: schema.posts.title,
-                excerpt: schema.posts.excerpt,
-                content: schema.posts.content,
-                coverUrl: schema.posts.coverUrl,
-                tags: schema.posts.tags,
-                published: schema.posts.published,
-                publishedAt: schema.posts.publishedAt,
-              })
-              .from(schema.posts),
-            [],
-          )
-        : [],
+      // The SEO audit needs every post's Markdown — cached under the `posts` tag instead of re-read here.
+      safe(getPostAudits(), []),
       db
         ? safe(
             db
@@ -205,7 +192,8 @@ export default async function Dashboard() {
       db ? safe(db.select({ n: count() }).from(schema.testimonials).where(eq(schema.testimonials.status, "pending")).then(([r]) => r.n), 0) : 0,
     ]);
 
-  const seo = seoRows.length ? summarize(auditPosts(seoRows, { siteUrl: cfg["seo.siteUrl"] })) : null;
+  const seo = seoAudits.length ? summarize(seoAudits) : null;
+  const dbUsage = await safe(getDbUsage(), null);
   const next = autoCfg?.enabled ? await safe(upcomingRun(autoCfg), null) : null;
   const lastRun = runs[0];
   const lastNewsletter = newsletterHistory[0];
@@ -538,6 +526,18 @@ export default async function Dashboard() {
                 </>
               ) : (
                 <span className="text-amber-300">none yet</span>
+              )}
+            </Row>
+            <Row icon={Database} label="DB transfer">
+              {dbUsage ? (
+                <span
+                  className={`whitespace-nowrap ${dbUsage.share >= DB_ALERT_AT ? "text-red-300" : dbUsage.share >= 0.5 ? "text-amber-300" : ""}`}
+                  title="Data sent from the database to the site this month (Neon free plan: 5 GB; past it every query is refused)."
+                >
+                  {formatBytes(dbUsage.bytes)} <span className="text-dim">/ {formatBytes(dbUsage.limit)} this month</span>
+                </span>
+              ) : (
+                "—"
               )}
             </Row>
             <Row icon={security && security.failed7 > 0 ? ShieldAlert : ShieldCheck} label="Sign-ins">

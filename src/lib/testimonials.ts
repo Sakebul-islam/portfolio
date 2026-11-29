@@ -21,7 +21,7 @@ export type Testimonial = {
 /** Up to 9 approved testimonials: featured first, then newest. */
 export async function getApprovedTestimonials(): Promise<Testimonial[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(TESTIMONIALS_TAG);
   if (!db) return [];
   try {
@@ -41,6 +41,7 @@ export async function getApprovedTestimonials(): Promise<Testimonial[]> {
       .limit(9);
   } catch (err) {
     console.error("[testimonials]", err);
+    cacheLife("seconds"); // a database error isn't "no testimonials" — retry soon
     return [];
   }
 }

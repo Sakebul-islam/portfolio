@@ -30,7 +30,7 @@ const local: { keys: string[]; text: string; link: Link }[] = [
   {
     keys: ["stack", "tech", "tool", "skill", "language", "react", "next"],
     text: "Day to day I use React, Next.js, Tailwind, Node, Express and MongoDB. I'm currently adding TypeScript, PostgreSQL with Drizzle, Docker and LangChain.",
-    link: { label: "About me", href: "/#about" },
+    link: { label: "About me", href: "/about" },
   },
   {
     keys: ["learn", "ai", "bootcamp", "study"],

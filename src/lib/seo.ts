@@ -16,7 +16,7 @@ export type Seo = {
 /** SEO settings from Admin → Settings → SEO (cached; refreshed on save). */
 export async function getSeo(): Promise<Seo> {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(SETTINGS_TAG);
   const s = await getSettings(["seo.siteUrl", "seo.title", "seo.description", "seo.keywords", "seo.googleVerification", "seo.bingVerification"]);
   return {
@@ -35,7 +35,7 @@ export async function getSeo(): Promise<Seo> {
  */
 export async function siteJsonLd() {
   "use cache";
-  cacheLife("hours");
+  cacheLife("content");
   cacheTag(SETTINGS_TAG, TAGS.jobs, TAGS.projects);
   const [seo, profile, jobs, projects, site] = await Promise.all([getSeo(), getProfile(), getJobs(), getFeaturedProjects(), getSiteUpdatedAt()]);
   return buildGraph(seo, profile, jobs, projects, site.home);

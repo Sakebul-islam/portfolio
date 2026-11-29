@@ -62,6 +62,20 @@ const nextConfig: NextConfig = {
     ];
   },
   cacheComponents: true,
+  // Cache profiles for site content (posts, projects, jobs, profile/settings, testimonials).
+  // Every change already refreshes its cache the moment it happens — admin saves (updateTag), auto-blog
+  // publishes, scheduled releases and restores (revalidateTag) — so content is kept until it CHANGES, not
+  // re-read on a timer. The daily background refresh is only a safety net for a change made outside the
+  // app; the 30-day expiry means a database outage keeps serving the last good copy instead of failing.
+  cacheLife: {
+    content: {
+      stale: 300, // a browser may reuse a page for 5 minutes
+      revalidate: 86_400, // background refresh at most once a day (safety net only)
+      expire: 2_592_000, // keep serving the last good copy for up to 30 days if refreshing fails
+    },
+    // Kept as an alias: blog posts use the same rules.
+    blog: { stale: 300, revalidate: 86_400, expire: 2_592_000 },
+  },
   experimental: {
     // Tailwind CSS is small (~25 KB): inlining it removes the render-blocking stylesheet requests
     // (faster First Contentful Paint / LCP, especially on mobile).

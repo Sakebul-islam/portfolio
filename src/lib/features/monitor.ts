@@ -229,7 +229,7 @@ export async function getUptimeOverview() {
       .from(u)
       .where(gte(u.createdAt, since24))
       .orderBy(u.createdAt)
-      .limit(3000),
+      .limit(1200), // ~288 rounds/day × 2 targets at the 5-minute tick; a hard cap for the chart
     db
       .select({ createdAt: u.createdAt, target: u.target, ok: u.ok, status: u.status, ms: u.ms })
       .from(u)

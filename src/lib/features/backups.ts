@@ -131,7 +131,8 @@ export type BackupFile = {
   createdAt: string;
   site: string;
   counts: Record<BackupTable, number>;
-  tables: Record<BackupTable, Record<string, unknown>[]>;
+  /** `autoblog_runs` is intentionally omitted (operational log data, not content) — hence Partial. */
+  tables: Partial<Record<BackupTable, Record<string, unknown>[]>>;
 };
 
 export type LastResult = {
@@ -213,7 +214,10 @@ export const backupFileName = (d = new Date()) => `sakebul-backup-${stamp(d)}.js
 
 export async function createBackup(): Promise<BackupFile> {
   if (!db) throw new Error("Database not connected.");
-  const [posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers, autoblogRuns, site] = await Promise.all([
+  // NOTE: `autoblog_runs` is deliberately NOT backed up. It's operational log data (each row carries a
+  // multi-hundred-KB `research` JSON + a log), not content — and it was the bulk of every backup's bytes
+  // (and of the DB read to produce it). Blog posts, projects, jobs and the rest are what a restore needs.
+  const [posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers, site] = await Promise.all([
     db.select().from(schema.posts),
     db.select().from(schema.projects),
     db.select().from(schema.jobs),
@@ -223,16 +227,15 @@ export async function createBackup(): Promise<BackupFile> {
     db.select().from(schema.settings), // AS STORED — encrypted values stay encrypted
     db.select().from(schema.testimonials),
     db.select().from(schema.subscribers),
-    db.select().from(schema.autoblogRuns),
     getSetting("seo.siteUrl"),
   ]);
-  const tables = { posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers, autoblogRuns };
+  const tables = { posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers };
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
     createdAt: new Date().toISOString(),
     site,
-    counts: Object.fromEntries(BACKUP_TABLES.map((t) => [t, tables[t].length])) as Record<BackupTable, number>,
+    counts: Object.fromEntries(BACKUP_TABLES.map((t) => [t, (tables as Record<string, unknown[]>)[t]?.length ?? 0])) as Record<BackupTable, number>,
     // Round-trip through JSON so the in-memory object matches the file exactly (Dates → ISO strings).
     tables: JSON.parse(JSON.stringify(tables)),
   };
@@ -416,7 +419,7 @@ export async function backupStatus() {
 export type BackupStatus = Awaited<ReturnType<typeof backupStatus>>;
 
 /**
- * Called by the scheduler every ~2 minutes. Makes the daily cloud backup once its scheduled time has passed.
+ * Called by the scheduler every ~5 minutes. Makes the daily cloud backup once its scheduled time has passed.
  * If an automatic backup fails, it retries hourly and emails the owner once (until a backup succeeds again).
  */
 export async function scheduledBackupIfDue(): Promise<string> {

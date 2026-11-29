@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gt, gte, inArray, isNull, like, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import nodemailer from "nodemailer";
 import { GoogleGenAI } from "@google/genai";
@@ -362,9 +362,25 @@ const similarTo = (text: string, existing: Existing[], threshold = 0.6) => exist
 
 /** Every post on the blog (published or draft) + every source URL they already cite. */
 async function existingCoverage() {
-  const rows = await db!.select({ title: schema.posts.title, tags: schema.posts.tags, content: schema.posts.content }).from(schema.posts).orderBy(desc(schema.posts.createdAt)).limit(500);
+  // Only titles/tags (for the duplicate check) and the http(s) URLs cited in the body are needed. The body
+  // itself is 100s of KB across the blog — extract the URLs in Postgres (`regexp_matches` + array_agg) so
+  // the article text never crosses the wire.
+  const rows = await db!
+    .select({
+      title: schema.posts.title,
+      tags: schema.posts.tags,
+      // array_agg gives text[] directly (Postgres has no jsonb -> text[] cast).
+      urls: sql<string[]>`coalesce(
+        (select array_agg(distinct m[1])
+         from regexp_matches(coalesce(${schema.posts.content}, ''), '\\]\\((https://[^)\\s]+)\\)', 'g') as m),
+        '{}'::text[]
+      )`,
+    })
+    .from(schema.posts)
+    .orderBy(desc(schema.posts.createdAt))
+    .limit(500);
   const urls = new Set<string>();
-  for (const r of rows) for (const m of r.content.matchAll(/\]\((https:\/\/[^)\s]+)\)/g)) urls.add(m[1].replace(/[#?].*$/, "").replace(/\/$/, ""));
+  for (const r of rows) for (const u of r.urls ?? []) urls.add(u.replace(/[#?].*$/, "").replace(/\/$/, ""));
   return { posts: rows.map((r) => ({ title: r.title, tags: r.tags })), urls };
 }
 const normUrl = (u: string) => u.replace(/[#?].*$/, "").replace(/\/$/, "");
@@ -395,8 +411,14 @@ async function geminiDuplicateCheck(topic: string, existing: Existing[]) {
 /* ───────── stage 1: research ───────── */
 
 /** Sources read per call. With 100+ sources the research stage repeats (same stage) until all are read,
- *  so every request stays short. */
-const FEEDS_PER_STEP = 24;
+ *  so every request stays short. 40 keeps batches few (fewer re-writes of the accumulated list). */
+const FEEDS_PER_STEP = 40;
+
+/**
+ * What's kept for each candidate story while the research stage works through the sources. Deliberately
+ * minimal — this list is re-saved and re-read on every batch, so a fat summary multiplies the traffic.
+ */
+const compactItem = (i: RawItem): RawItem => ({ ...i, summary: i.summary.slice(0, 160) });
 
 async function stageResearch(id: string, cfg: AutoblogConfig, research: Research): Promise<Stage> {
   const feeds = cfg.feeds.filter((f) => f.enabled);
@@ -405,7 +427,9 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
     const batch = feeds.slice(g.next, g.next + FEEDS_PER_STEP);
     const { items: read, errors: failed } = await readFeeds(batch);
     const since = Date.now() - cfg.freshHours * 3_600_000; // only the last 24 hours' news is ever used
-    g.items.push(...read.filter((i) => Date.parse(i.date) > since).map((i) => ({ ...i, summary: i.summary.slice(0, 240) })));
+    // Dedupe by URL while accumulating, so the list (re-saved every batch) doesn't grow with repeats.
+    const seen = new Set(g.items.map((i) => i.url));
+    for (const i of read) if (Date.parse(i.date) > since && !seen.has(i.url)) g.items.push(compactItem(i));
     g.errors.push(...failed);
     g.next += batch.length;
     research.gather = g;
@@ -423,7 +447,9 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
 
   // Never reuse a source article or repeat a subject the blog already covers.
   const { posts: existing, urls: citedUrls } = await existingCoverage();
-  const recentRuns = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(120);
+  // Recent runs only contribute the URLs they used/rejected. Reading 120 fat research JSONs was several
+  // MB per research stage; 40 recent runs is plenty to avoid repeats and cuts that read ~3×.
+  const recentRuns = await db!.select({ research: schema.autoblogRuns.research }).from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(40);
   const usedUrls = new Set([
     ...citedUrls,
     ...(research.rejected ?? []),
@@ -1338,10 +1364,33 @@ export async function todayStatus(cfg: AutoblogConfig) {
   return { date: z.date, human: todays.length - automated, automated };
 }
 
-/** For the admin page. */
+/**
+ * For the admin page: the run's summary fields plus the LAST ~40 log lines — never the full `log` or the
+ * big `research` JSON (the page doesn't show them, and shipping them is pure transfer).
+ */
 export async function recentRuns(limit = 20, offset = 0) {
   if (!db) return [];
-  return db.select().from(schema.autoblogRuns).orderBy(desc(schema.autoblogRuns.createdAt)).limit(limit).offset(offset);
+  const rows = await db
+    .select({
+      id: schema.autoblogRuns.id,
+      key: schema.autoblogRuns.key,
+      trigger: schema.autoblogRuns.trigger,
+      stage: schema.autoblogRuns.stage,
+      topic: schema.autoblogRuns.topic,
+      postId: schema.autoblogRuns.postId,
+      attempts: schema.autoblogRuns.attempts,
+      error: schema.autoblogRuns.error,
+      publishAt: schema.autoblogRuns.publishAt,
+      createdAt: schema.autoblogRuns.createdAt,
+      updatedAt: schema.autoblogRuns.updatedAt,
+      // Only the tail of the log, computed in Postgres so the full text never crosses the wire.
+      log: sql<string>`right(${schema.autoblogRuns.log}, 4000)`,
+    })
+    .from(schema.autoblogRuns)
+    .orderBy(desc(schema.autoblogRuns.createdAt))
+    .limit(limit)
+    .offset(offset);
+  return rows;
 }
 
 /** How many runs there are in total (for the run history's pages). */
@@ -1349,4 +1398,23 @@ export async function countRuns() {
   if (!db) return 0;
   const [row] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.autoblogRuns);
   return row?.n ?? 0;
+}
+
+/**
+ * Daily cleanup: drop runs older than KEEP_RUN_DAYS (finished ones only — never an active run). Each run
+ * carries a big `research` JSON and a `log`, so an unbounded table is one of the larger sources of stored
+ * data and of the 120-run scans the research stage does.
+ */
+const KEEP_RUN_DAYS = 60;
+export async function pruneAutoblogRuns(): Promise<string> {
+  if (!db) return "autoblog: no database";
+  const res = await db
+    .delete(schema.autoblogRuns)
+    .where(
+      and(
+        lt(schema.autoblogRuns.createdAt, new Date(Date.now() - KEEP_RUN_DAYS * 86_400_000)),
+        notInArray(schema.autoblogRuns.stage, ACTIVE),
+      ),
+    );
+  return `autoblog: removed ${res.rowCount ?? 0} finished run(s) older than ${KEEP_RUN_DAYS} days`;
 }

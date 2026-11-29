@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, ArrowUpRight, Clock } from "lucide-react";
 import { canOptimize } from "@/lib/images";
-import type { Post } from "@/lib/content";
+import type { PostSummary } from "@/lib/content";
 import AuthorAvatar from "./AuthorAvatar";
 import { LogoMark } from "./Logo";
 
@@ -33,7 +33,7 @@ function CoverFallback({ title, tag }: { title: string; tag?: string }) {
   );
 }
 
-function Cover({ post, sizes, className = "", priority = false }: { post: Post; sizes: string; className?: string; priority?: boolean }) {
+function Cover({ post, sizes, className = "", priority = false }: { post: PostSummary; sizes: string; className?: string; priority?: boolean }) {
   return (
     <div className={`relative overflow-hidden bg-ink-3 ${className}`}>
       {post.coverUrl ? (
@@ -56,7 +56,7 @@ function Cover({ post, sizes, className = "", priority = false }: { post: Post; 
   );
 }
 
-function Meta({ post }: { post: Post }) {
+function Meta({ post }: { post: PostSummary }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.7rem] tracking-wider text-dim uppercase">
       <time dateTime={post.publishedAt}>{fmtDate(post.publishedAt)}</time>
@@ -93,7 +93,7 @@ function Author() {
 const card =
   "group relative flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-ink-2 transition duration-500 hover:-translate-y-1 hover:border-volt/40 hover:shadow-[0_30px_60px_-30px_rgba(212,255,63,.25)]";
 
-export default function PostCard({ post, featured = false }: { post: Post; featured?: boolean }) {
+export default function PostCard({ post, featured = false }: { post: PostSummary; featured?: boolean }) {
   if (featured) {
     return (
       <Link href={`/blog/${post.slug}`} className={`${card} lg:grid lg:grid-cols-[1.2fr_1fr]`}>

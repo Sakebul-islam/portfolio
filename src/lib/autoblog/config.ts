@@ -1,6 +1,10 @@
 import "server-only";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { db, schema } from "@/db";
-import { clearSettingsMemo, getSetting } from "@/lib/settings";
+import { clearSettingsMemo, getSetting, getSettingStrict } from "@/lib/settings";
+
+/** Cache tag for the saved auto-blog config (refreshed by saveConfig). */
+export const AUTOBLOG_CONFIG_TAG = "autoblog-config";
 
 /* ───────── types & defaults ───────── */
 
@@ -260,8 +264,25 @@ function upgrade(saved: Partial<AutoblogConfig>): Partial<AutoblogConfig> | null
 export const MAX_FRESH_HOURS = 24;
 
 /** The saved config, upgraded in memory (the upgrade is stored the next time the admin saves). */
+/**
+ * The saved config as stored. It holds ~130 source feeds, so it isn't re-read from the database on every
+ * scheduler run: it's cached until the admin saves it (saveConfig refreshes the tag). A failed read is
+ * cached for seconds only and treated as "nothing saved" for that one call.
+ */
+async function savedConfigRaw(): Promise<string> {
+  "use cache";
+  cacheTag(AUTOBLOG_CONFIG_TAG);
+  const r = await getSettingStrict(CONFIG_KEY);
+  if (!r.ok) {
+    cacheLife("seconds");
+    return "";
+  }
+  cacheLife("content");
+  return r.value;
+}
+
 export async function getConfig(): Promise<AutoblogConfig> {
-  const raw = parse<Partial<AutoblogConfig>>(await getSetting(CONFIG_KEY), {});
+  const raw = parse<Partial<AutoblogConfig>>(await savedConfigRaw(), {});
   const saved = upgrade(raw) ?? raw;
   const cfg = { ...DEFAULT_CONFIG, ...saved, feeds: saved.feeds?.length ? saved.feeds : DEFAULT_FEEDS };
   // Posts are written from the last 24 hours' news only (older saved choices like "2 days" are capped).
@@ -271,6 +292,7 @@ export async function getConfig(): Promise<AutoblogConfig> {
 
 export async function saveConfig(cfg: AutoblogConfig) {
   await put(CONFIG_KEY, JSON.stringify(cfg));
+  revalidateTag(AUTOBLOG_CONFIG_TAG, { expire: 0 }); // the next getConfig() reads the new config
 }
 
 /** Result of the last "Generate with Gemini" attempt, shown in Admin → Auto-blog. */

@@ -1,8 +1,9 @@
 import { connection } from "next/server";
-import { db, schema } from "@/db";
+import { db } from "@/db";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import SeoDoctor from "@/components/admin/seo/SeoDoctor";
-import { auditPosts, summarize } from "@/lib/seo-audit";
+import { summarize } from "@/lib/seo-audit";
+import { getPostAudits } from "@/lib/seo-audit-cache";
 import { getSetting } from "@/lib/settings";
 
 import { requireAdmin } from "@/lib/auth";
@@ -14,24 +15,8 @@ export default async function SeoPage() {
   await connection(); // live data
   if (!db) return (<><PageHead title="SEO Doctor" /><NoDb /></>);
 
-  const [rows, siteUrl, geminiKey] = await Promise.all([
-    db
-      .select({
-        id: schema.posts.id,
-        slug: schema.posts.slug,
-        title: schema.posts.title,
-        excerpt: schema.posts.excerpt,
-        content: schema.posts.content,
-        coverUrl: schema.posts.coverUrl,
-        tags: schema.posts.tags,
-        published: schema.posts.published,
-        publishedAt: schema.posts.publishedAt,
-      })
-      .from(schema.posts),
-    getSetting("seo.siteUrl"),
-    getSetting("ai.geminiKey"),
-  ]);
-  const audits = auditPosts(rows, { siteUrl });
+  // Cached under the `posts` tag: the blog's Markdown is read once per cache window, not per visit.
+  const [audits, geminiKey] = await Promise.all([getPostAudits(), getSetting("ai.geminiKey")]);
 
   return (
     <>

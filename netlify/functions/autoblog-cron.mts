@@ -84,6 +84,7 @@ export default async function autoblogCron() {
   return new Response("ok");
 }
 
-// Every 2 minutes (UTC): scheduled posts go live — and reach search engines — within 2 minutes.
-// The actual times are set in the admin.
-export const config = { schedule: "*/2 * * * *" };
+// Every 5 minutes (UTC). Each run is a serverless invocation, and each one re-reads settings — so this
+// is deliberately not every minute. 5 min keeps scheduled posts, newsletters and the autoblog responsive
+// while cutting the per-tick database traffic to well under a third.
+export const config = { schedule: "*/5 * * * *" };
