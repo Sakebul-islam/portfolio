@@ -236,17 +236,21 @@ const hostOf = (site: string) => {
  * opted out is never re-added just because someone typed their address — they get this link to confirm.
  * `origin` is only used in development (so the link opens the local server).
  */
-export async function sendResubscribeEmail(email: string, token: string, origin?: string) {
+export async function sendResubscribeEmail(email: string, token: string, origin?: string, fresh = false) {
   const c = await mailConfig();
   const base = process.env.NODE_ENV === "development" && origin ? origin.replace(/\/$/, "") : c.site;
   const link = `${base}/api/newsletter/confirm?token=${encodeURIComponent(token)}`;
   const html = emailShell(
-    "Confirm you want new articles again",
-    `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333">This address unsubscribed from new articles by <strong>${escapeHtml(c.name)}</strong> earlier, and someone just asked to subscribe it again.</p>
+    fresh ? "Confirm your subscription" : "Confirm you want new articles again",
+    `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#333">${
+      fresh
+        ? `Someone (hopefully you) asked to get new articles by <strong>${escapeHtml(c.name)}</strong> at this address.`
+        : `This address unsubscribed from new articles by <strong>${escapeHtml(c.name)}</strong> earlier, and someone just asked to subscribe it again.`
+    }</p>
 <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#333">If that was you, confirm below. You'll get <strong>one email per new post</strong> and can unsubscribe anytime.</p>
-<p style="margin:0 0 22px">${button(link, "Yes, subscribe me again")}</p>
+<p style="margin:0 0 22px">${button(link, fresh ? "Yes, subscribe me" : "Yes, subscribe me again")}</p>
 <p style="margin:0;font-size:13px;line-height:1.6;color:#777">Button not working? Paste this link into your browser:<br><a href="${escapeHtml(link)}" style="color:#555;word-break:break-all">${escapeHtml(link)}</a></p>`,
-    `Wasn't you? Just ignore this email — you'll stay unsubscribed and won't hear from us again.`,
+    `Wasn't you? Just ignore this email — you won't be subscribed and won't hear from us again.`,
   );
   const text = `Confirm you want new articles from ${c.name} again:\n\n${link}\n\nWasn't you? Ignore this email — you'll stay unsubscribed.`;
   await sendMail({ to: email, subject: `Confirm your subscription — ${hostOf(c.site)}`, html, text });

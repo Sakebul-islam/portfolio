@@ -19,7 +19,7 @@ export async function GET(req: Request) {
   if (id !== null) {
     if (!isBackupId(id)) return notFound();
     try {
-      const url = await signedDownloadUrl(id);
+      const url = await signedDownloadUrl(id, 120); // short-lived: it passes through the browser's history
       await audit("backup_downloaded", true, id);
       return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
     } catch (err) {

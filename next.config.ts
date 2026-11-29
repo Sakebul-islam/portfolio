@@ -13,7 +13,7 @@ const cspFor = ({ wasm = false, frames = "'none'" } = {}) => [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${wasm ? " 'wasm-unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https:", // covers on Cloudinary + images pasted into posts
+  "img-src 'self' data: blob: https:", // covers on Cloudinary + image URLs pasted into posts (https only)
   "font-src 'self' data:",
   "connect-src 'self' https://api.cloudinary.com",
   "media-src 'self' https://res.cloudinary.com",
@@ -57,6 +57,8 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Same key later in the list wins, so this replaces the policy on viewer pages only.
       ...(isProd ? [{ source: "/files/:type/:name", headers: [{ key: "Content-Security-Policy", value: viewerCsp }] }] : []),
+      // Shared files can't be embedded by other websites (they open through their own viewer page).
+      { source: "/files/:type/:name/raw", headers: [{ key: "Cross-Origin-Resource-Policy", value: "same-origin" }] },
       // Admin no-store / noindex headers are added by src/proxy.ts ONLY for signed-in admin responses,
       // so strangers probing /admin get a response identical to any unknown URL.
     ];

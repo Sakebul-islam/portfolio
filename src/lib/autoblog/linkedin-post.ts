@@ -94,7 +94,7 @@ Return ONLY JSON:
       hashtags: (Array.isArray(raw.hashtags) ? raw.hashtags : []).map(String).slice(0, 3),
     };
     const all = Object.values(parts).flat().join(" ");
-    if (!parts.hook || !parts.summary || points.length < 2 || BANNED.test(all) || /https?:\/\//i.test(all)) parts = null; // off-style → plain version
+    if (!parts.hook || !parts.summary || points.length < 2 || BANNED.test(all) || /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|dev|app|co|xyz|me|info|link|ly|gg|sh|site|online|top)\/\S/i.test(all)) parts = null; // off-style or a link LinkedIn would auto-link (bare domains too) → plain version
   } catch {
     parts = null;
   }

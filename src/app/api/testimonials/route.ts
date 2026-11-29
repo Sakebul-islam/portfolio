@@ -1,6 +1,6 @@
 import { db, schema } from "@/db";
 import { escapeHtml, mailConfig, notifyOwner } from "@/lib/mailer";
-import { EMAIL_RE, checkLimits, cleanText, ipFromRequest, readJsonBody, waitText } from "@/lib/security";
+import { EMAIL_RE, checkLimits, cleanText, ipFromRequest, rateLimit, readJsonBody, waitText } from "@/lib/security";
 
 /**
  * Public testimonial form (/testimonial). Saves as "pending" — nothing is shown on the site until approved
@@ -33,6 +33,8 @@ export async function POST(req: Request) {
   if (data.consent !== true) return json({ error: "Please tick the box so I can show it on the site." }, 400);
 
   const ip = ipFromRequest(req);
+  const daily = await rateLimit(`testimonial:day:${ip}`, 5, 86_400);
+  if (!daily.ok) return json({ error: `Too many submissions today — please try again in ${waitText(daily.retryAfterSec)}.` }, 429);
   const hit = await checkLimits([`testimonial:${ip}`, 3, 3600], ["testimonial:global:day", 50, 86_400]);
   if (hit?.which === "own") return json({ error: `Too many submissions — please try again in ${waitText(hit.retryAfterSec)}.` }, 429);
   if (hit) return json({ error: "The form is busy today — please try again tomorrow." }, 429);

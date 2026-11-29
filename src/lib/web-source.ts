@@ -1,6 +1,8 @@
 import "server-only";
 import { lookup } from "node:dns/promises";
-import { BlockList, isIP } from "node:net";
+import dns from "node:dns";
+import { BlockList, isIP, type LookupFunction } from "node:net";
+import { Agent, fetch as pinnedFetch } from "undici";
 
 /** Sites that block automated reading (or require login) — suggest pasting into Quick add instead. */
 export const BLOCKED_HOSTS: Record<string, string> = {
@@ -78,6 +80,24 @@ async function assertPublicHost(url: URL) {
   if (addrs.some((a) => privateIp(a.address))) throw new SourceError("That address isn't a public website.");
 }
 
+/**
+ * DNS-rebinding guard: the address checked above and the address actually connected to could differ if the
+ * DNS answer changes in between. This agent re-checks the IP at connect time (the lookup the socket really
+ * uses), so a host that first answers with a public IP and then with 127.0.0.1 / 169.254.169.254 is refused.
+ */
+const guardedLookup: LookupFunction = (hostname, options, callback) => {
+  dns.lookup(hostname, { ...options, verbatim: true }, (err, address, family) => {
+    if (err) return callback(err, address as string, family as number);
+    const list = Array.isArray(address) ? address : [{ address, family }];
+    if (!list.length || list.some((a) => privateIp(a.address))) {
+      return callback(new SourceError("That address isn't a public website."), "", 4);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- dns.lookup's overloads (all / single)
+    (callback as any)(null, address, family);
+  });
+};
+const PUBLIC_ONLY = new Agent({ connect: { lookup: guardedLookup } });
+
 /** Reads a response body as text, at most `maxBytes`; the request's deadline (signal) also covers this. */
 async function readBody(res: Response, maxBytes: number) {
   const reader = res.body?.getReader();
@@ -129,8 +149,15 @@ async function safeFetch(raw: string, accept: string, signal: AbortSignal, userA
     onHop?.(url);
     await assertPublicHost(url);
     try {
-      res = await fetch(url, { signal, redirect: "manual", cache: "no-store", headers: { "User-Agent": userAgent, Accept: accept } });
-    } catch {
+      res = (await pinnedFetch(url, {
+        signal,
+        redirect: "manual",
+        dispatcher: PUBLIC_ONLY,
+        headers: { "User-Agent": userAgent, Accept: accept },
+      })) as unknown as Response;
+    } catch (err) {
+      const cause = (err as { cause?: unknown }).cause;
+      if (cause instanceof SourceError) throw cause; // blocked by the public-address guard
       throw new SourceError("The site didn't respond in time.");
     }
     const location = res.headers.get("location");

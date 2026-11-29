@@ -26,6 +26,7 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function add() {
@@ -35,7 +36,7 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
     }
     setBusy(true);
     try {
-      const r = await passkeyRegisterOptions();
+      const r = await passkeyRegisterOptions(password);
       if (!r.options) throw new Error(r.error ?? "Couldn't start.");
       // Chrome asks where to save it (this device with Windows Hello / fingerprint, Google Password Manager,
       // or a phone via QR code), then for the fingerprint, face or PIN.
@@ -45,6 +46,7 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
       toast.success(`Passkey "${out.passkey.name}" added`);
       setAdding(false);
       setName("");
+      setPassword("");
       router.refresh();
     } catch (err) {
       const n = (err as Error).name;
@@ -105,9 +107,19 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
                 className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-volt/60"
               />
             </label>
+            <label className="block min-w-48 flex-1 space-y-1.5">
+              <span className="text-xs font-medium text-paper/80">Your admin password</span>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-volt/60"
+              />
+            </label>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || !password}
               onClick={add}
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-volt px-4 text-sm font-medium text-ink disabled:opacity-60"
             >

@@ -28,6 +28,7 @@ export default function PdfReader({ src }: { src: string }) {
   useEffect(() => {
     let cancelled = false;
     let loaded: PDFDocumentProxy | null = null;
+    let destroyTask: (() => unknown) | null = null; // pdf.js 6: the loading task owns the document's lifetime
     (async () => {
       try {
         const pdfjs = await import("pdfjs-dist");
@@ -41,9 +42,10 @@ export default function PdfReader({ src }: { src: string }) {
           wasmUrl: `${base}wasm/`,
           enableXfa: false,
         });
+        destroyTask = () => task.destroy();
         task.onProgress = ({ loaded: l, total }: { loaded: number; total: number }) => total && setProgress(Math.round((l / total) * 100));
         loaded = await task.promise;
-        if (cancelled) return void loaded.destroy();
+        if (cancelled) return void destroyTask();
         const s: { w: number; h: number }[] = [];
         for (let i = 1; i <= loaded.numPages; i++) {
           const vp = (await loaded.getPage(i)).getViewport({ scale: 1 });
@@ -58,7 +60,7 @@ export default function PdfReader({ src }: { src: string }) {
     })();
     return () => {
       cancelled = true;
-      loaded?.destroy();
+      destroyTask?.();
     };
   }, [src]);
 

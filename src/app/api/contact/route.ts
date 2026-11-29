@@ -1,7 +1,7 @@
 import nodemailer, { type Transporter } from "nodemailer";
 import { profile } from "@/lib/data";
 import { contactEmailHtml } from "@/lib/email-template";
-import { EMAIL_RE, checkLimits, cleanText, ipFromRequest, readJsonBody, waitText } from "@/lib/security";
+import { EMAIL_RE, checkLimits, cleanText, ipFromRequest, rateLimit, readJsonBody, waitText } from "@/lib/security";
 import { getSetting, getSettings } from "@/lib/settings";
 import { isQueryType, queryLabel } from "@/lib/query-types";
 import { eq } from "drizzle-orm";
@@ -48,9 +48,16 @@ export async function POST(req: Request) {
   if ((await getSetting("feature.contactForm")) === "false") return json({ error: "The contact form is switched off — please email me directly.", fallback: true }, 503);
 
   const ip = ipFromRequest(req);
+  const daily = await rateLimit(`contact:day:${ip}`, 6, 86_400);
+  if (!daily.ok) return json({ error: `Too many messages today — please try again in ${waitText(daily.retryAfterSec)}.` }, 429);
   const hit = await checkLimits([`contact:${ip}`, 3, 600], ["contact:global:day", 50, 86_400]);
   if (hit?.which === "own") return json({ error: `Too many messages — please try again in ${waitText(hit.retryAfterSec)}.` }, 429);
-  if (hit) return json({ error: "The contact form is busy today — please email me directly.", fallback: true }, 429);
+  // Over the site-wide daily cap (e.g. a spam wave): still save the message to the Inbox, just skip the email —
+  // up to a second, higher cap, so a distributed flood can't fill the database.
+  const skipEmail = hit?.which === "shared";
+  if (skipEmail && !(await rateLimit("contact:global:saved", 300, 86_400)).ok) {
+    return json({ error: "The contact form is busy today — please email me directly.", fallback: true }, 429);
+  }
 
   // 1) Always save to the admin Inbox first, so no message is ever lost.
   let savedId: string | null = null;
@@ -65,6 +72,8 @@ export async function POST(req: Request) {
       console.error("[contact] save failed", (err as Error).message);
     }
   }
+
+  if (skipEmail) return savedId ? json({ ok: true }) : json({ error: "The contact form is busy today — please email me directly.", fallback: true }, 429);
 
   // 2) Then notify by email (if Gmail is configured).
   const m = await mailer();

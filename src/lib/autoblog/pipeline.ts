@@ -15,7 +15,7 @@ import { slugify } from "@/lib/slug";
 import { fetchPublicText } from "@/lib/web-source";
 import { getConfig, getCovers, nextSchedule, saveAiImageStatus, toMinutes, touchHeartbeat, zonedInstant, zonedNow, type AutoblogConfig, type Cover } from "./config";
 import { finalizeItems, pickPool, readFeeds, safeHttpsUrl, type FeedItem, type RawItem } from "./feeds";
-import { allowedLinkHosts, sanitizeArticle } from "./sanitize";
+import { allowedLinkHosts, sanitizeArticle, trustedOfficial } from "./sanitize";
 import { sharePostOnLinkedin } from "./linkedin-post";
 import { creditLine, findWebImages, licenseLabel, type WebImage } from "./images";
 
@@ -722,7 +722,11 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
   // The article was written from third-party pages: strip images and any link that doesn't go to a source
   // or official documentation, so nothing planted in a source page can end up published under your name.
   // (Links to the blog's own posts are allowed too — internal links help readers and search engines.)
-  const { content: body, report } = sanitizeArticle(draft.content, allowedLinkHosts([...pages.map((p) => p.url), siteUrl]));
+  // An official page found through a link inside a news article only counts if it is on a trusted host or the
+  // same site as one of the feed's own articles — never a domain a source page planted.
+  const feedUrls = pages.filter((p) => p.id !== "official").map((p) => p.url);
+  const linkable = pages.filter((p) => p.id !== "official" || trustedOfficial(p.url, feedUrls));
+  const { content: body, report } = sanitizeArticle(draft.content, allowedLinkHosts([...linkable.map((p) => p.url), siteUrl]));
   if (report.removedImages || report.unlinked) {
     await addLog(id, `Cleaned the article: removed ${report.removedImages} image(s) and ${report.unlinked} link(s) to unknown sites.`);
   }
@@ -741,7 +745,7 @@ async function stageWrite(id: string, cfg: AutoblogConfig, research: Research, p
   }
 
   const mdText = (s: string) => s.replace(/[[\]()*_`<>|\\]/g, "").replace(/\s+/g, " ").trim(); // no Markdown injection
-  const sources = pages
+  const sources = linkable
     .flatMap((p) => {
       const url = safeHttpsUrl(p.url);
       const label = p.official ? `${mdText(p.source)} (official announcement)` : mdText(p.source);

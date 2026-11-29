@@ -1,4 +1,5 @@
 import "server-only";
+import { fetchCloudinaryImage } from "./safe-image";
 import { db, schema } from "@/db";
 import { clearSettingsMemo, encrypt, getSetting } from "./settings";
 
@@ -158,12 +159,23 @@ async function uploadImage(token: string, owner: string, imageUrl: string) {
   const { json } = await rest("images?action=initializeUpload", token, { initializeUploadRequest: { owner } });
   const value = json.value as { uploadUrl?: string; image?: string } | undefined;
   if (!value?.uploadUrl || !value.image) throw new Error("LinkedIn didn't return an image upload address.");
-  const img = await fetch(imageUrl, { signal: AbortSignal.timeout(20_000) });
-  if (!img.ok) throw new Error(`Couldn't read the cover image (HTTP ${img.status}).`);
+  // Only our own Cloudinary images, no redirects, image types only, at most 10 MB.
+  const img = await fetchCloudinaryImage(imageUrl, { timeoutMs: 20_000 });
+  if (!img) throw new Error("Couldn't read the cover image (only the site's Cloudinary images can be shared).");
+  // The access token is sent with the upload, so only ever to LinkedIn's own servers.
+  const uploadHost = (() => {
+    try {
+      const u = new URL(value.uploadUrl);
+      return u.protocol === "https:" ? u.hostname : "";
+    } catch {
+      return "";
+    }
+  })();
+  if (!(uploadHost === "linkedin.com" || uploadHost.endsWith(".linkedin.com"))) throw new Error("LinkedIn returned an unexpected upload address.");
   const put = await fetch(value.uploadUrl, {
     method: "PUT",
-    headers: { Authorization: `Bearer ${token}`, "Content-Type": img.headers.get("content-type") ?? "image/jpeg" },
-    body: Buffer.from(await img.arrayBuffer()),
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": img.type },
+    body: new Uint8Array(img.bytes),
     signal: AbortSignal.timeout(30_000),
   });
   if (!put.ok) throw new Error(`LinkedIn image upload failed (HTTP ${put.status}).`);

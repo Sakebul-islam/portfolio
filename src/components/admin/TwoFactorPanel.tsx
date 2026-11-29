@@ -85,15 +85,40 @@ function SetupFlow({ onCancel }: { onCancel: () => void }) {
   const router = useRouter();
   const [setup, setSetup] = useState<TwoFactorState>(undefined);
   const [starting, startTransition] = useTransition();
+  const [password, setPassword] = useState("");
   const [state, action, pending] = useActionState(confirmTwoFactor, undefined);
 
-  useEffect(() => {
-    startTransition(async () => {
-      const r = await startTwoFactor();
-      if (r?.error) toast.error(r.error);
-      setSetup(r);
-    });
-  }, []);
+  // Step 0: confirm the password, so a stolen session can't plant its own 2FA secret.
+  if (!setup?.setup && !state?.recoveryCodes) {
+    return (
+      <form
+        className="max-w-sm space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          startTransition(async () => {
+            const r = await startTwoFactor(password);
+            if (r?.error) toast.error(r.error);
+            setSetup(r);
+            setPassword("");
+          });
+        }}
+      >
+        <label className="block space-y-1.5">
+          <span className="text-xs font-medium text-paper/80">Confirm your admin password</span>
+          <input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={input} />
+        </label>
+        {setup?.error && <p className="text-sm text-red-300">{setup.error}</p>}
+        <div className="flex gap-2">
+          <button disabled={starting} className={primary}>
+            {starting ? <LoaderCircle className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} Continue
+          </button>
+          <button type="button" onClick={onCancel} className={ghost}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
 
   if (state?.recoveryCodes) {
     return (
@@ -106,8 +131,7 @@ function SetupFlow({ onCancel }: { onCancel: () => void }) {
       />
     );
   }
-  if (starting || !setup) return <p className="flex items-center gap-2 text-sm text-dim"><LoaderCircle className="size-4 animate-spin" /> Creating a secret…</p>;
-  if (!setup.setup) return <p className="text-sm text-red-300">{setup.error ?? "Couldn't start the setup."}</p>;
+  if (!setup?.setup) return null;
 
   return (
     <div className="grid gap-6 md:grid-cols-[200px_minmax(0,1fr)]">

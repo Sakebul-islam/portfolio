@@ -118,6 +118,13 @@ const CODE_GLOBAL = 20;
 
 /** Second step of sign-in: the 6-digit authenticator code, or a recovery code. */
 export async function loginTwoFactor(_: FormState, form: FormData): Promise<FormState> {
+  // Only a browser that already passed the password may spend code attempts — strangers can't fill the
+  // counters (and lock the real admin out) without knowing the password.
+  const waiting = await pendingTwoFactor();
+  if (!waiting) {
+    await clearPendingTwoFactor();
+    return { error: "This sign-in timed out — enter your password again." };
+  }
   const { ip } = await clientInfo();
   const ipKey = `login2fa:ip:${ip}`;
   const hit = await checkLimits([ipKey, CODE_PER_IP, LOGIN_WINDOW], ["login2fa:global", CODE_GLOBAL, LOGIN_WINDOW]);
@@ -127,12 +134,6 @@ export async function loginTwoFactor(_: FormState, form: FormData): Promise<Form
     await pause(800);
     return { locked: true, error: `Too many wrong codes. For your security, sign-in is locked for ${waitText(hit.retryAfterSec)}.` };
   }
-  const waiting = await pendingTwoFactor();
-  if (!waiting) {
-    await clearPendingTwoFactor();
-    return { error: "This sign-in timed out — enter your password again." };
-  }
-
   const raw = form.get("code");
   const code = typeof raw === "string" ? raw : "";
   let how: Awaited<ReturnType<typeof verifySecondFactor>> = null;
@@ -176,7 +177,8 @@ export async function passkeyLoginOptions(): Promise<{ options?: Awaited<ReturnT
 /** A verified passkey (with its biometric/PIN check) is a full two-factor sign-in, so no password or code. */
 export async function passkeyLogin(response: AuthenticationResponseJSON, remember: boolean): Promise<FormState> {
   const { ip } = await clientInfo();
-  const hit = await checkLimits([`passkey-fail:ip:${ip}`, LOGIN_PER_IP, LOGIN_WINDOW], ["login:global", LOGIN_GLOBAL, LOGIN_WINDOW]);
+  // Own counters: a passkey can't be guessed, so password-guessing floods (login:global) never block it.
+  const hit = await checkLimits([`passkey-fail:ip:${ip}`, LOGIN_PER_IP, LOGIN_WINDOW], ["passkey:global", LOGIN_GLOBAL, LOGIN_WINDOW]);
   if (hit) {
     await pause(800);
     return { locked: true, error: `Too many sign-in attempts. For your security, login is locked for ${waitText(hit.retryAfterSec)}.` };

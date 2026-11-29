@@ -107,8 +107,7 @@ export const RESTORABLE_TABLES = [
   "pageViews",
   "chatLogs",
   "uptimeChecks",
-  "auditLog",
-] as const;
+] as const; // the security log (auditLog) is backed up but never restored — a file must not be able to forge it
 export type RestorableTable = (typeof RESTORABLE_TABLES)[number];
 
 /** Runtime/state settings that must never be brought back from an old file. */
@@ -139,7 +138,16 @@ function restorableSetting(c: Record<string, unknown>) {
   }
   if (!RESTORABLE_CONFIG.has(key) || encrypted) return false;
   try {
-    JSON.parse(value);
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return false;
+    // A backup file must not be able to turn on unattended publishing or LinkedIn sharing (or slip in its
+    // own news feeds): a restored auto-blog config always comes back as "draft for review", sharing off.
+    if (key === "autoblog.config") {
+      const cfg = parsed as Record<string, unknown>;
+      cfg.mode = "draft";
+      cfg.shareLinkedIn = false;
+      c.value = JSON.stringify(cfg);
+    }
     return true;
   } catch {
     return false;
@@ -530,6 +538,9 @@ function coerce(col: PgColumn, v: unknown): { ok: true; value: unknown } | { ok:
 }
 
 /** Validates a row against the table's columns. Unknown keys are dropped. Returns null when the row is unusable. */
+/** Script-like link schemes a crafted backup could hide in a URL field. */
+const UNSAFE_SCHEME = /^\s*(javascript|vbscript|data|file):/i;
+
 function cleanRow(table: PgTable, row: unknown): Record<string, unknown> | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const src = row as Record<string, unknown>;
@@ -538,6 +549,14 @@ function cleanRow(table: PgTable, row: unknown): Record<string, unknown> | null 
     const r = coerce(col, src[prop]);
     if (!r.ok) return null;
     if (r.value !== undefined) out[prop] = r.value;
+  }
+  // Same rules as the editors for anything that becomes a link or an image: no script/data schemes, and
+  // fields named *Url / *url / link / live / href must be https:// (or a path on this site).
+  for (const [prop, v] of Object.entries(out)) {
+    if (typeof v !== "string" || !v) continue;
+    const urlish = /url$|^(link|live|href|website)$/i.test(prop);
+    if (urlish && UNSAFE_SCHEME.test(v)) return null;
+    if (urlish && !/^(https?:\/\/|\/(?!\/))/i.test(v.trim())) return null;
   }
   return out;
 }

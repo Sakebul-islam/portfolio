@@ -26,7 +26,6 @@ const OPTIONS = [
   { key: "pageViews", label: "Analytics (page views)", on: true },
   { key: "chatLogs", label: "AI chat questions", on: true },
   { key: "uptimeChecks", label: "Uptime history", on: true },
-  { key: "auditLog", label: "Security log", on: true },
 ] as const;
 type Key = (typeof OPTIONS)[number]["key"];
 

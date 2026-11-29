@@ -9,13 +9,24 @@
  *  - fenced code blocks are left exactly as written.
  */
 
+import { fromMarkdown } from "mdast-util-from-markdown";
+import { gfmFromMarkdown } from "mdast-util-gfm";
+import { toString } from "mdast-util-to-string";
+import { gfm } from "micromark-extension-gfm";
+import { visit } from "unist-util-visit";
+
 /** Official docs / project sites an article may link to besides its own sources. */
 const TRUSTED_HOSTS = [
   "developer.mozilla.org", "web.dev", "developer.chrome.com", "chromestatus.com", "webkit.org", "w3.org", "whatwg.org",
   "nextjs.org", "react.dev", "vercel.com", "nodejs.org", "typescriptlang.org", "github.com", "npmjs.com", "vite.dev",
   "tailwindcss.com", "deno.com", "bun.sh", "svelte.dev", "vuejs.org", "angular.dev", "astro.build", "caniuse.com",
-  "tc39.es", "ecma-international.org", "web.archive.org",
+  "tc39.es", "ecma-international.org",
 ];
+/**
+ * Hosts where anyone can publish (a blanket allow would let a planted page through): links there are kept
+ * only inside the same repository / path as one of the article's own sources.
+ */
+const OPEN_HOSTS = new Set(["github.com", "gist.github.com", "web.archive.org"]);
 
 const hostOf = (url: string) => {
   try {
@@ -26,15 +37,101 @@ const hostOf = (url: string) => {
   }
 };
 
+/** "github.com/owner/repo" prefixes taken from source URLs on open hosts (stored in the host set). */
+const prefixOf = (url: string) => {
+  const h = hostOf(url);
+  if (!h || !OPEN_HOSTS.has(h)) return null;
+  const path = new URL(url).pathname.split("/").filter(Boolean).slice(0, 2).join("/").toLowerCase();
+  return path ? `${h}/${path}` : null;
+};
+
+/** Rough registrable domain: "blog.vercel.com" → "vercel.com", "news.bbc.co.uk" → "bbc.co.uk". */
+export function siteOf(url: string) {
+  const h = hostOf(url);
+  if (!h) return null;
+  const parts = h.split(".");
+  const n = parts.length >= 3 && /^(co|com|org|net|ac|gov|edu)$/.test(parts[parts.length - 2]) ? 3 : 2;
+  return parts.slice(-n).join(".");
+}
+
+/**
+ * Whether an "official announcement" page found through links inside third-party articles can be trusted
+ * as a link target: it must be on a well-known official host, or on the same site as one of the feed's own
+ * articles. Otherwise a planted link could get an attacker's domain onto the allow-list.
+ */
+export function trustedOfficial(url: string, feedUrls: string[]) {
+  const h = hostOf(url);
+  if (!h || OPEN_HOSTS.has(h)) return false;
+  if (TRUSTED_HOSTS.some((t) => h === t || h.endsWith(`.${t}`))) return true;
+  const site = siteOf(url);
+  return Boolean(site) && feedUrls.some((u) => siteOf(u) === site);
+}
+
 export function allowedLinkHosts(sourceUrls: string[]) {
-  return new Set([...TRUSTED_HOSTS, ...(sourceUrls.map(hostOf).filter(Boolean) as string[])]);
+  const hosts = new Set(TRUSTED_HOSTS);
+  for (const u of sourceUrls) {
+    const h = hostOf(u);
+    if (!h) continue;
+    if (OPEN_HOSTS.has(h)) {
+      const prefix = prefixOf(u);
+      if (prefix) hosts.add(prefix);
+    } else hosts.add(h);
+  }
+  return hosts;
 }
 
 function allowed(url: string, hosts: Set<string>) {
   const h = hostOf(url.trim());
   if (!h) return false;
-  for (const a of hosts) if (h === a || h.endsWith(`.${a}`)) return true;
+  if (OPEN_HOSTS.has(h)) {
+    const full = `${h}${new URL(url.trim()).pathname.toLowerCase()}`;
+    for (const a of hosts) if (a.includes("/") && (full === a || full.startsWith(`${a}/`))) return true;
+    return false;
+  }
+  for (const a of hosts) if (!a.includes("/") && (h === a || h.endsWith(`.${a}`))) return true;
   return false;
+}
+
+/**
+ * Final pass on the real Markdown tree, parsed exactly like the site renders it (GFM): every link, link
+ * definition, autolink and image the renderer would produce is checked, so odd fences, nested brackets or
+ * <…> destinations that slip past the text rules can't publish a link.
+ */
+function astPass(markdown: string, hosts: Set<string>, report: SanitizeReport): string {
+  let md = markdown;
+  for (let round = 0; round < 3; round++) {
+    const tree = fromMarkdown(md, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
+    const edits: { start: number; end: number; text: string }[] = [];
+    visit(tree, (node) => {
+      const pos = node.position;
+      if (!pos || pos.start.offset == null || pos.end.offset == null) return;
+      if (node.type === "image" || node.type === "imageReference") {
+        edits.push({ start: pos.start.offset, end: pos.end.offset, text: "" });
+        report.removedImages++;
+        return "skip";
+      }
+      if (node.type === "definition" && !allowed(node.url, hosts)) {
+        edits.push({ start: pos.start.offset, end: pos.end.offset, text: "" });
+        report.unlinked++;
+        return "skip";
+      }
+      if (node.type === "link" && !allowed(node.url, hosts)) {
+        // Keep the words, drop the link (brackets / angle brackets escaped so they can't re-form one).
+        edits.push({ start: pos.start.offset, end: pos.end.offset, text: toString(node).replace(/[[\]<>]/g, "\\$&") });
+        report.unlinked++;
+        return "skip";
+      }
+    });
+    if (!edits.length) break;
+    edits.sort((a, b) => b.start - a.start);
+    let last = Infinity;
+    for (const e of edits) {
+      if (e.end > last) continue; // inside an edit already applied
+      md = md.slice(0, e.start) + e.text + md.slice(e.end);
+      last = e.start;
+    }
+  }
+  return md;
 }
 
 export type SanitizeReport = { removedImages: number; unlinked: number };
@@ -65,5 +162,6 @@ export function sanitizeArticle(markdown: string, hosts: Set<string>): { content
     });
     return s;
   });
-  return { content: clean.join("").replace(/\n{3,}/g, "\n\n").trim(), report };
+  const content = astPass(clean.join(""), hosts, report);
+  return { content: content.replace(/\n{3,}/g, "\n\n").trim(), report };
 }

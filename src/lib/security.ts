@@ -108,7 +108,8 @@ export type JsonBody = { ok: true; data: Record<string, unknown> } | { ok: false
  */
 export async function readJsonBody(req: Request, maxBytes = 16_384): Promise<JsonBody> {
   if (isCrossSite(req)) return { ok: false, status: 403, error: "Forbidden." };
-  if (!(req.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) return { ok: false, status: 415, error: "Please send JSON." };
+  // Exact MIME type (not a substring), so "text/plain; x=application/json" — a CORS "simple" request — is refused.
+  if ((req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase() !== "application/json") return { ok: false, status: 415, error: "Please send JSON." };
   if (Number(req.headers.get("content-length") ?? 0) > maxBytes) return { ok: false, status: 413, error: "That's too much text." };
   let text = "";
   const reader = req.body?.getReader();
@@ -182,8 +183,16 @@ function storedKey(key: string) {
  * Fixed-window counter stored in Postgres, so limits hold across restarts and serverless instances.
  * One atomic upsert per call.
  */
+/**
+ * Per-instance memo of counters the database already reported as over the limit: repeat calls during the
+ * window are refused here without another database write (a flood of refused requests costs nothing).
+ */
+const overLimit = new Map<string, number>();
+
 export async function rateLimit(rawKey: string, limit: number, windowSec: number): Promise<Limit> {
   const key = storedKey(rawKey);
+  const blockedUntil = overLimit.get(key);
+  if (blockedUntil && blockedUntil > Date.now()) return { ok: false, remaining: 0, retryAfterSec: Math.ceil((blockedUntil - Date.now()) / 1000) };
   if (!db) return memoryHit(key, limit, windowSec * 1000);
   try {
     const res = await db.execute<{ count: number; reset_at: string }>(sql`
@@ -196,6 +205,10 @@ export async function rateLimit(rawKey: string, limit: number, windowSec: number
     const row = res.rows[0];
     const count = Number(row.count);
     const retryAfterSec = Math.max(1, Math.ceil((new Date(row.reset_at).getTime() - Date.now()) / 1000));
+    if (count > limit) {
+      overLimit.set(key, Date.now() + retryAfterSec * 1000);
+      if (overLimit.size > 10_000) overLimit.clear();
+    }
     return { ok: count <= limit, remaining: Math.max(0, limit - count), retryAfterSec };
   } catch (err) {
     console.warn("[rate-limit] DB unavailable, using memory", (err as Error).message);
@@ -220,6 +233,7 @@ export async function checkLimits(own: [key: string, limit: number, windowSec: n
 export async function resetLimit(rawKey: string) {
   const key = storedKey(rawKey);
   memory.delete(key);
+  overLimit.delete(key);
   if (!db) return;
   try {
     await db.delete(schema.rateLimits).where(sql`${schema.rateLimits.key} = ${key}`);

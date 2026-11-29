@@ -54,7 +54,7 @@ export default function SubscribeBox({ source = "blog", className = "" }: { sour
       if (res.ok) {
         setStatus("subscribed");
         form.reset();
-        toast.success("You're subscribed — new articles will land in your inbox.");
+        toast.success(out.message || "Almost done — check your inbox and confirm your subscription.");
         return;
       }
       const msg = out.error || "Something went wrong — please try again.";

@@ -49,8 +49,25 @@ export async function POST(req: Request) {
     if (isBot(ua)) return done();
     if (isCrossSite(req)) return done(); // beacons only come from our own pages
 
-    const text = await req.text();
-    if (!text || text.length > 4096) return done();
+    // Read at most 4 KB (streamed), never the whole body first.
+    if (Number(req.headers.get("content-length") ?? 0) > 4096) return done();
+    const reader = req.body?.getReader();
+    if (!reader) return done();
+    const decoder = new TextDecoder();
+    let text = "";
+    let size = 0;
+    for (;;) {
+      const { done: end, value } = await reader.read();
+      if (end) break;
+      size += value.byteLength;
+      if (size > 4096) {
+        await reader.cancel().catch(() => {});
+        return done();
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    if (!text) return done();
     const body = JSON.parse(text) as Body;
     if (!body || typeof body !== "object") return done();
 

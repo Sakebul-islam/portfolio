@@ -73,7 +73,7 @@ export async function changePassword(_: PasswordState, form: FormData): Promise<
 <h2 style="margin:0 0 12px">Admin password changed</h2>
 <p>Your sakebul.com admin password was changed on <b>${when}</b> (Dhaka time).</p>
 <p style="color:#555;font-size:13px">IP: ${ip.replace(/[^0-9a-fA-F:.]/g, "")}<br/>Device: ${userAgent.replace(/[<>&"]/g, "").slice(0, 160)}</p>
-<p>All other devices were signed out. If this wasn't you, sign in and change it again right away, and rotate ADMIN_SECRET on your host.</p></div>`,
+<p>All other devices were signed out. If this wasn't you, sign in and change it again right away, remove any passkey you don't recognise, then use Sign out (it signs out every device).</p></div>`,
       });
     }
   } catch {
@@ -119,12 +119,25 @@ async function securityEmail(subject: string, body: string) {
   }
 }
 
-/** Step 1 of turning 2FA on: a new secret + QR code for the authenticator app (not active until confirmed). */
-export async function startTwoFactor(): Promise<TwoFactorState> {
+/**
+ * Re-authentication for changes that add a way to sign in: a stolen session alone must not be able to plant
+ * its own passkey or 2FA secret.
+ */
+async function confirmPassword(password: unknown, what: string): Promise<string | null> {
+  if (await passwordMatches(typeof password === "string" ? password : "")) return null;
+  await audit(`${what}_reauth_fail`, false, "wrong password");
+  await pause(800);
+  return "Your password is incorrect.";
+}
+
+/** Step 1 of turning 2FA on (needs the password): a new secret + QR code for the authenticator app. */
+export async function startTwoFactor(password: string): Promise<TwoFactorState> {
   await requireAdmin();
   const { ip } = await clientInfo();
   const limited = await tfaLimit(ip);
   if (limited) return { error: limited };
+  const wrong = await confirmPassword(password, "2fa_setup");
+  if (wrong) return { error: wrong };
   try {
     const status = await twoFactorStatus();
     if (status.enabled) return { error: "Two-factor sign-in is already on." };
@@ -202,11 +215,13 @@ export async function turnOffTwoFactor(_: TwoFactorState, form: FormData): Promi
 
 /* ───────── passkeys (fingerprint / face / PIN) ───────── */
 
-export async function passkeyRegisterOptions(): Promise<{ options?: Awaited<ReturnType<typeof registrationOptions>>; error?: string }> {
+export async function passkeyRegisterOptions(password: string): Promise<{ options?: Awaited<ReturnType<typeof registrationOptions>>; error?: string }> {
   await requireAdmin();
   const { ip } = await clientInfo();
   const limited = await tfaLimit(ip);
   if (limited) return { error: limited };
+  const wrong = await confirmPassword(password, "passkey_add");
+  if (wrong) return { error: wrong };
   try {
     return { options: await registrationOptions(await adminEmail()) };
   } catch (err) {

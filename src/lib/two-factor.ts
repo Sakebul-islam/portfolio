@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import QRCode from "qrcode";
+import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { clearSettingsMemo, encrypt, getSettingStrict } from "./settings";
 
@@ -205,12 +206,27 @@ export async function verifySecondFactor(input: string): Promise<"totp" | "recov
   if (/^\d[\d\s]{5,7}$/.test(code)) {
     const step = matchTotp(secret, code);
     if (step === null) return null;
-    const last = Number(await read(LAST_STEP_KEY)) || 0;
-    if (step <= last) return null; // already used (replay)
-    await put(LAST_STEP_KEY, String(step), false);
-    return "totp";
+    // One atomic statement: only advances when this step is newer than the last one used, so two requests
+    // racing with the same code can't both pass (replay guard).
+    if (!db) return null;
+    const res = await db.execute(sql`
+      insert into ${schema.settings} (key, value, encrypted, updated_at)
+      values (${LAST_STEP_KEY}, ${String(step)}, false, now())
+      on conflict (key) do update set value = excluded.value, updated_at = now()
+      where coalesce(nullif(${schema.settings.value}, ''), '-1')::bigint < ${step}
+      returning key`);
+    return res.rows.length ? "totp" : null;
   }
 
+  // Recovery codes: compare-and-swap on the stored (encrypted) value, so a code can be spent only once
+  // even when two requests race.
+  if (!db) return null;
+  const [row] = await db
+    .select({ value: schema.settings.value })
+    .from(schema.settings)
+    .where(eq(schema.settings.key, RECOVERY_KEY))
+    .limit(1);
+  if (!row?.value) return null;
   const raw = await read(RECOVERY_KEY);
   let hashes: string[] = [];
   try {
@@ -222,8 +238,13 @@ export async function verifySecondFactor(input: string): Promise<"totp" | "recov
   const i = hashes.findIndex((x) => x.length === h.length && timingSafeEqual(Buffer.from(x), h));
   if (i < 0) return null;
   hashes.splice(i, 1);
-  await put(RECOVERY_KEY, JSON.stringify(hashes), true);
-  return "recovery";
+  const next = encrypt(JSON.stringify(hashes));
+  const res = await db.execute(sql`
+    update ${schema.settings} set value = ${next}, updated_at = now()
+    where key = ${RECOVERY_KEY} and value = ${row.value}
+    returning key`);
+  clearSettingsMemo();
+  return res.rows.length ? "recovery" : null;
 }
 
 /** New set of recovery codes (the old ones stop working). Needs a valid code first. */

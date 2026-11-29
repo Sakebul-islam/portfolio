@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { fetchCloudinaryImage } from "@/lib/safe-image";
 import { getPostBySlug, getPublishedPosts } from "@/lib/content";
 
 /**
@@ -20,10 +21,9 @@ async function coverDataUrl(coverUrl: string | null | undefined) {
     ? coverUrl.replace("/image/upload/", `/image/upload/f_jpg,w_${size.width},h_${size.height},c_fill,q_auto/`)
     : coverUrl;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
-    const type = res.headers.get("content-type") ?? "";
-    if (!res.ok || !/^image\/(jpeg|png)/.test(type)) return null;
-    return `data:${type.split(";")[0]};base64,${Buffer.from(await res.arrayBuffer()).toString("base64")}`;
+    // Only our own Cloudinary images, no redirects, at most 5 MB (anything else → the text card).
+    const img = await fetchCloudinaryImage(url, { maxBytes: 5 * 1024 * 1024, timeoutMs: 10_000, types: /^image\/(jpeg|png)$/ });
+    return img ? `data:${img.type};base64,${img.bytes.toString("base64")}` : null;
   } catch {
     return null;
   }
