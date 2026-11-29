@@ -51,7 +51,9 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
                 {r?.ok && r.counts && (
                   <p className="mt-2 text-sm text-dim">
                     {kb(r.bytes)} · {r.counts.posts ?? 0} posts · {r.counts.projects ?? 0} projects · {r.counts.messages ?? 0} messages ·{" "}
-                    {r.counts.subscribers ?? 0} subscribers <span className="text-dim/70">({r.trigger === "auto" ? "automatic" : "manual"})</span>
+                    {r.counts.subscribers ?? 0} subscribers
+                    {r.counts.pageViews != null && <> · {r.counts.pageViews} page views · {r.counts.uptimeChecks ?? 0} uptime checks</>}{" "}
+                    <span className="text-dim/70">({r.trigger === "auto" ? "automatic" : "manual"})</span>
                   </p>
                 )}
               </>
@@ -117,7 +119,7 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
         </div>
         <p className="relative mt-4 flex gap-2 text-xs leading-relaxed text-dim">
           <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-volt" />
-          Backup files contain private data (messages, subscriber emails, encrypted keys). Keep downloaded copies somewhere safe.
+          Every backup holds everything in the admin: posts, projects, experience, inbox, settings, auto-blog history, analytics, AI chat questions, uptime and the security log. It includes private data (messages, subscriber emails, encrypted keys), so keep downloaded copies somewhere safe.
         </p>
       </section>
 

@@ -29,8 +29,8 @@ export default async function BackupsPage() {
     <>
       <PageHead title="Backups" />
       <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        A backup is one JSON file with your posts, projects, experience, testimonials, subscribers, inbox messages, auto-blog history and
-        settings (secret settings stay encrypted).{" "}
+        A backup is one JSON file with everything in the admin: posts, projects, experience, testimonials, subscribers, inbox, sent emails,
+        settings (secret settings stay encrypted), auto-blog history, analytics, AI chat questions, uptime and the security log.{" "}
         {status.schedule.enabled
           ? `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}) a copy is saved privately to Cloudinary`
           : "Automatic backups are off; copies you make are saved privately to Cloudinary"}

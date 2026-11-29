@@ -19,7 +19,14 @@ const OPTIONS = [
   { key: "testimonials", label: "Testimonials", on: true },
   { key: "subscribers", label: "Subscribers", on: true },
   { key: "messages", label: "Messages (inbox)", on: false },
+  { key: "messageReplies", label: "Message replies", on: false },
+  { key: "sentEmails", label: "Sent emails", on: false },
   { key: "settings", label: "Settings", on: false },
+  { key: "autoblogRuns", label: "Auto-blog run history", on: true },
+  { key: "pageViews", label: "Analytics (page views)", on: true },
+  { key: "chatLogs", label: "AI chat questions", on: true },
+  { key: "uptimeChecks", label: "Uptime history", on: true },
+  { key: "auditLog", label: "Security log", on: true },
 ] as const;
 type Key = (typeof OPTIONS)[number]["key"];
 
@@ -100,7 +107,7 @@ export default function RestorePanel() {
     setResults(out);
     try {
       for (const o of chosen) {
-        const parts = batches(file.tables[o.key]);
+        const parts = batches(file.tables[o.key] ?? []);
         const sum: Outcome = { inserted: 0, skipped: 0, invalid: 0 };
         for (let i = 0; i < parts.length; i++) {
           setProgress(`${o.label}${parts.length > 1 ? ` (${i + 1}/${parts.length})` : ""}…`);

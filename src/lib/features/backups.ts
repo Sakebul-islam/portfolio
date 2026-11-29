@@ -13,7 +13,9 @@ import { TIMEZONES, zonedInstant, zonedNow } from "@/lib/autoblog/config";
 /**
  * Backups (feature 5).
  *
- * - A backup is one JSON file with every content table exactly as stored (encrypted settings stay encrypted).
+ * - A backup is one JSON file with EVERY table exactly as stored (encrypted settings stay encrypted) — content,
+ *   inbox, settings, auto-blog history, analytics, AI chat logs, uptime history and the security log. Only
+ *   `rate_limits` is left out: short-lived counters that expire within the hour.
  * - Cloud copies go to Cloudinary as PRIVATE raw files in portfolio/backups/ (only signed requests can read them);
  *   the newest `keep` are kept.
  * - Automatic backups run once a day at a set time (default 12:00 am, Asia/Dhaka), made by the 5-minute scheduler.
@@ -81,13 +83,32 @@ const TABLES = {
   testimonials: schema.testimonials,
   subscribers: schema.subscribers,
   autoblogRuns: schema.autoblogRuns,
+  pageViews: schema.pageViews,
+  chatLogs: schema.chatLogs,
+  uptimeChecks: schema.uptimeChecks,
+  auditLog: schema.auditLog,
 } as const;
 
 export type BackupTable = keyof typeof TABLES;
 export const BACKUP_TABLES = Object.keys(TABLES) as BackupTable[];
 
 /** Tables the admin can restore from a file. */
-export const RESTORABLE_TABLES = ["posts", "projects", "jobs", "testimonials", "subscribers", "messages", "settings"] as const;
+export const RESTORABLE_TABLES = [
+  "posts",
+  "projects",
+  "jobs",
+  "testimonials",
+  "subscribers",
+  "messages",
+  "messageReplies",
+  "sentEmails",
+  "settings",
+  "autoblogRuns",
+  "pageViews",
+  "chatLogs",
+  "uptimeChecks",
+  "auditLog",
+] as const;
 export type RestorableTable = (typeof RESTORABLE_TABLES)[number];
 
 /** Runtime/state settings that must never be brought back from an old file. */
@@ -131,7 +152,7 @@ export type BackupFile = {
   createdAt: string;
   site: string;
   counts: Record<BackupTable, number>;
-  /** `autoblog_runs` is intentionally omitted (operational log data, not content) — hence Partial. */
+  /** Older backups may lack some tables (added later) — hence Partial. */
   tables: Partial<Record<BackupTable, Record<string, unknown>[]>>;
 };
 
@@ -214,10 +235,8 @@ export const backupFileName = (d = new Date()) => `sakebul-backup-${stamp(d)}.js
 
 export async function createBackup(): Promise<BackupFile> {
   if (!db) throw new Error("Database not connected.");
-  // NOTE: `autoblog_runs` is deliberately NOT backed up. It's operational log data (each row carries a
-  // multi-hundred-KB `research` JSON + a log), not content — and it was the bulk of every backup's bytes
-  // (and of the DB read to produce it). Blog posts, projects, jobs and the rest are what a restore needs.
-  const [posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers, site] = await Promise.all([
+  // Everything the admin shows is backed up, so a restore into an empty database brings the whole site back.
+  const [posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers] = await Promise.all([
     db.select().from(schema.posts),
     db.select().from(schema.projects),
     db.select().from(schema.jobs),
@@ -227,9 +246,31 @@ export async function createBackup(): Promise<BackupFile> {
     db.select().from(schema.settings), // AS STORED — encrypted values stay encrypted
     db.select().from(schema.testimonials),
     db.select().from(schema.subscribers),
+  ]);
+  const [autoblogRuns, pageViews, chatLogs, uptimeChecks, auditLog, site] = await Promise.all([
+    db.select().from(schema.autoblogRuns),
+    db.select().from(schema.pageViews),
+    db.select().from(schema.chatLogs),
+    db.select().from(schema.uptimeChecks),
+    db.select().from(schema.auditLog),
     getSetting("seo.siteUrl"),
   ]);
-  const tables = { posts, projects, jobs, messages, messageReplies, sentEmails, settings, testimonials, subscribers };
+  const tables = {
+    posts,
+    projects,
+    jobs,
+    messages,
+    messageReplies,
+    sentEmails,
+    settings,
+    testimonials,
+    subscribers,
+    autoblogRuns,
+    pageViews,
+    chatLogs,
+    uptimeChecks,
+    auditLog,
+  };
   return {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
