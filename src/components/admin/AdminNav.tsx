@@ -9,6 +9,7 @@ import {
   BriefcaseBusiness,
   CalendarClock,
   CalendarDays,
+  Database,
   DatabaseBackup,
   FolderKanban,
   FolderOpen,
@@ -67,6 +68,7 @@ const groups: { title: string; items: Item[] }[] = [
   {
     title: "System",
     items: [
+      { href: "/admin/neon", label: "Neon database", icon: Database },
       { href: "/admin/backups", label: "Backups", icon: DatabaseBackup },
       { href: "/admin/settings", label: "Settings", icon: Settings },
     ],

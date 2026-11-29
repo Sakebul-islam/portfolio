@@ -6,7 +6,7 @@
 export type SettingDef = {
   key: string;
   label: string;
-  group: "profile" | "social" | "status" | "features" | "seo" | "ai" | "email" | "media" | "linkedin" | "knowledge";
+  group: "profile" | "social" | "status" | "features" | "seo" | "ai" | "email" | "media" | "linkedin" | "neon" | "knowledge";
   type?: "text" | "email" | "url" | "tel" | "toggle" | "select" | "textarea";
   options?: string[];
   secret?: boolean;
@@ -128,6 +128,10 @@ export const SETTINGS: SettingDef[] = [
   { key: "linkedin.clientSecret", label: "LinkedIn app Client Secret", group: "linkedin", secret: true, max: 200 },
   { key: "linkedin.reminderEmail", label: "Reconnect reminder email", group: "linkedin", type: "email", default: "mdsakebul66@gmail.com", max: 200, hint: "Gets an email a day before the 60-day LinkedIn connection runs out, so auto-sharing never stops by surprise." },
   { key: "linkedin.hashtags", label: "Hashtags on every post", group: "linkedin", default: "SakebulIslam, sakebulcom", max: 200, hint: "Comma-separated, without #. Added to every LinkedIn post after the topic hashtags." },
+
+  // Neon (the database host) — read-only usage and project details for Admin → Neon database
+  { key: "neon.apiKey", label: "Neon API key", group: "neon", secret: true, env: "NEON_API_KEY", max: 200, hint: "Create one at console.neon.tech → Account settings → API keys. Used only to read usage and project details." },
+  { key: "neon.projectId", label: "Neon project ID", group: "neon", max: 80, placeholder: "Found automatically from the database link", hint: "Optional. Leave empty and the site finds the project that matches DATABASE_URL." },
 ];
 
 export const SETTINGS_BY_KEY = Object.fromEntries(SETTINGS.map((s) => [s.key, s])) as Record<string, SettingDef>;
@@ -141,5 +145,6 @@ export const GROUPS: { id: SettingDef["group"]; title: string; description: stri
   { id: "ai", title: "AI assistant (Google Gemini)", description: "Powers the chat and the AI blog writer." },
   { id: "email", title: "Email", description: "Gmail sends contact-form notifications; your domain mailbox (optional) sends inbox replies from your own address." },
   { id: "media", title: "Image uploads (Cloudinary)", description: "All uploads are stored in the “portfolio” folder." },
+  { id: "neon", title: "Neon database", description: "Lets Admin → Neon database show this month's data transfer, compute and storage straight from Neon." },
   { id: "linkedin", title: "LinkedIn", description: "Shares each new auto-blog post on your LinkedIn profile. Save the app keys here, then connect your profile in Admin → Auto-blog." },
 ];

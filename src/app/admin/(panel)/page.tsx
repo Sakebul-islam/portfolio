@@ -530,12 +530,13 @@ export default async function Dashboard() {
             </Row>
             <Row icon={Database} label="DB transfer">
               {dbUsage ? (
-                <span
-                  className={`whitespace-nowrap ${dbUsage.share >= DB_ALERT_AT ? "text-red-300" : dbUsage.share >= 0.5 ? "text-amber-300" : ""}`}
-                  title="Data sent from the database to the site this month (Neon free plan: 5 GB; past it every query is refused)."
+                <Link
+                  href="/admin/neon"
+                  className={`whitespace-nowrap hover:underline ${dbUsage.share >= DB_ALERT_AT ? "text-red-300" : dbUsage.share >= 0.5 ? "text-amber-300" : ""}`}
+                  title={`Data sent from the database to the site this month (Neon free plan: 5 GB; past it every query is refused). ${dbUsage.source === "neon" ? "Exact figure from Neon." : "Measured by the site; add a Neon API key for Neon's exact figure."}`}
                 >
                   {formatBytes(dbUsage.bytes)} <span className="text-dim">/ {formatBytes(dbUsage.limit)} this month</span>
-                </span>
+                </Link>
               ) : (
                 "—"
               )}
