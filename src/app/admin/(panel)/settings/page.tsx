@@ -13,6 +13,7 @@ const ENV_ONLY = [
   ["ADMIN_PASSWORD / ADMIN_PASSWORD_HASH", "First-time login only — once you change the password in the admin, that one is used instead."],
   ["ADMIN_SECRET", "Signs login sessions (and the auto-blog scheduler). Changing it signs out everywhere."],
   ["SETTINGS_ENCRYPTION_KEY", "Encrypts the API keys saved below."],
+  ["ADMIN_2FA_OFF", "Emergency only: set to 1 to skip the two-factor code at sign-in if you lose your phone AND your recovery codes. Remove it afterwards."],
 ];
 
 // Admin data is always live, so this route renders per request (no instant-navigation shell).

@@ -332,8 +332,8 @@ export async function getSecurityOverview() {
   const [[counts], [lastLogin], [lastPassword], events] = await Promise.all([
     db
       .select({
-        fail24: sql<number>`(count(*) filter (where ${a.event} = 'login_fail' and ${in24}))::int`,
-        fail7: sql<number>`(count(*) filter (where ${a.event} = 'login_fail'))::int`,
+        fail24: sql<number>`(count(*) filter (where ${a.event} in ('login_fail', 'login_2fa_fail') and ${in24}))::int`,
+        fail7: sql<number>`(count(*) filter (where ${a.event} in ('login_fail', 'login_2fa_fail')))::int`,
         locked7: sql<number>`(count(*) filter (where ${a.event} = 'login_locked'))::int`,
         pwFail7: sql<number>`(count(*) filter (where ${a.event} in ('password_change_fail', 'password_change_locked')))::int`,
       })

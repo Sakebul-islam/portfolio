@@ -21,6 +21,7 @@ import { clearSettingsMemo, encrypt, getSetting, getSettingStrict } from "./sett
 const COOKIE = "admin_session";
 const COOKIE_PATH = "/admin"; // never sent to the public site or APIs
 const MAX_AGE = 60 * 60 * 12; // 12 hours
+const REMEMBER_AGE = 60 * 60 * 24 * 30; // "Remember me": 30 days (still ended by sign-out everywhere or a password change)
 const BCRYPT_COST = 12;
 
 const HASH_KEY = "auth.passwordHash";
@@ -131,19 +132,75 @@ export async function setAdminPassword(newPassword: string) {
 }
 
 /** Cookie value: v2.<session id>.<issued ms>.<expires ms>.<epoch>.<HMAC> */
-export async function createSession() {
+/** The admin's sign-in email (a username for password managers): ADMIN_EMAIL, else the profile email. */
+export async function adminEmail() {
+  return (process.env.ADMIN_EMAIL || (await getSetting("profile.email")) || "").trim().toLowerCase();
+}
+
+export async function emailMatches(input: string) {
+  const expected = await adminEmail();
+  const given = input.trim().toLowerCase();
+  if (!expected) return true; // no email configured → password only (never lock the admin out)
+  return safeEqual(sign(`em:${given}`), sign(`em:${expected}`));
+}
+
+export async function createSession(remember = false) {
   const epoch = await sessionEpoch();
   if (epoch === null) throw new Error("Sign-in is unavailable right now — please try again in a minute.");
   const now = Date.now();
-  const payload = `v2.${randomBytes(12).toString("base64url")}.${now}.${now + MAX_AGE * 1000}.${epoch}`;
+  const age = remember ? REMEMBER_AGE : MAX_AGE;
+  const payload = `v2.${randomBytes(12).toString("base64url")}.${now}.${now + age * 1000}.${epoch}`;
   (await cookies()).set(COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "strict",
     path: COOKIE_PATH,
-    maxAge: MAX_AGE,
+    maxAge: age,
     priority: "high",
   });
+}
+
+/* ───────── two-factor: the step between the password and the session ───────── */
+
+const PENDING_2FA_COOKIE = "admin_2fa";
+const PENDING_2FA_SEC = 5 * 60;
+/** Site-wide path: the sign-in form can live at a secret address outside /admin (ADMIN_LOGIN_PATH). */
+const SIGNIN_COOKIE_PATH = "/";
+
+/**
+ * After a correct password when 2FA is on: a short-lived signed cookie that says "password OK, waiting for
+ * the code". It is bound to the session epoch, so changing the password or signing out everywhere voids it.
+ */
+export async function startPendingTwoFactor(remember = false) {
+  const epoch = await sessionEpoch();
+  if (epoch === null) throw new Error("Sign-in is unavailable right now — please try again in a minute.");
+  const payload = `p2.${randomBytes(12).toString("base64url")}.${Date.now() + PENDING_2FA_SEC * 1000}.${epoch}.${remember ? 1 : 0}`;
+  (await cookies()).set(PENDING_2FA_COOKIE, `${payload}.${sign(payload)}`, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "strict",
+    path: SIGNIN_COOKIE_PATH,
+    maxAge: PENDING_2FA_SEC,
+  });
+}
+
+/** The waiting sign-in, if its cookie is genuine, unexpired and still for the current epoch. */
+export async function pendingTwoFactor(): Promise<{ remember: boolean } | null> {
+  const raw = (await cookies()).get(PENDING_2FA_COOKIE)?.value;
+  if (!raw || raw.length > 200) return null;
+  const i = raw.lastIndexOf(".");
+  if (i < 0) return null;
+  const payload = raw.slice(0, i);
+  if (!safeEqual(raw.slice(i + 1), sign(payload))) return null;
+  const [version, , expires, epoch, remember] = payload.split(".");
+  if (version !== "p2" || !(Number(expires) > Date.now())) return null;
+  const current = await sessionEpoch();
+  if (current === null || !safeEqual(epoch ?? "", current)) return null;
+  return { remember: remember === "1" };
+}
+
+export async function clearPendingTwoFactor() {
+  (await cookies()).set(PENDING_2FA_COOKIE, "", { path: SIGNIN_COOKIE_PATH, maxAge: 0, httpOnly: true, sameSite: "strict" });
 }
 
 export async function destroySession() {
@@ -174,7 +231,7 @@ export async function isAdmin() {
   const [version, , issued, expires, epoch] = payload.split(".");
   if (version !== "v2") return false; // older cookie formats are no longer accepted
   const now = Date.now();
-  if (!(Number(issued) <= now + 60_000 && Number(expires) > now && Number(expires) - Number(issued) <= MAX_AGE * 1000 + 60_000)) return false;
+  if (!(Number(issued) <= now + 60_000 && Number(expires) > now && Number(expires) - Number(issued) <= REMEMBER_AGE * 1000 + 60_000)) return false;
   const current = await sessionEpoch();
   return current !== null && safeEqual(epoch ?? "", current); // signed out everywhere / password changed → invalid
 }

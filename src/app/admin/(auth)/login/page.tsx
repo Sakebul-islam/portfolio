@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { LogoMark } from "@/components/Logo";
 import { authSetupProblems, isAdmin } from "@/lib/auth";
+import { hasPasskeys } from "@/lib/passkeys";
 import LoginForm from "./LoginForm";
 
 /**
@@ -13,7 +14,7 @@ async function LoginGate() {
   await connection();
   if (await isAdmin()) redirect("/admin");
   const problems = await authSetupProblems();
-  if (problems.length === 0) return <LoginForm />;
+  if (problems.length === 0) return <LoginForm passkeys={await hasPasskeys()} />;
 
   const dev = process.env.NODE_ENV !== "production";
   return (

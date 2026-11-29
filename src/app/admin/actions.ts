@@ -5,7 +5,21 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { db, schema } from "@/db";
-import { createSession, destroySession, endAllSessions, isAdmin, passwordMatches, requireAdmin } from "@/lib/auth";
+import {
+  clearPendingTwoFactor,
+  createSession,
+  destroySession,
+  emailMatches,
+  endAllSessions,
+  isAdmin,
+  passwordMatches,
+  pendingTwoFactor,
+  requireAdmin,
+  startPendingTwoFactor,
+} from "@/lib/auth";
+import { twoFactorRequired, verifySecondFactor } from "@/lib/two-factor";
+import { authenticationOptions, verifyPasskeySignIn } from "@/lib/passkeys";
+import type { AuthenticationResponseJSON } from "@simplewebauthn/server";
 import { FEATURED_MAX, TAGS } from "@/lib/content";
 import { slugify } from "@/lib/slug";
 import { formId } from "@/lib/ids";
@@ -13,7 +27,7 @@ import { destroyAsset, ownImagesIn, uploadSignature } from "@/lib/cloudinary";
 import { announcePages, announcePosts } from "@/lib/indexnow";
 import { ValidationError, audit, checkLimits, clientInfo, maxLen, pause, rateLimit, resetLimit, safeUrl, waitText } from "@/lib/security";
 
-export type FormState = { error?: string; ok?: boolean; locked?: boolean } | undefined;
+export type FormState = { error?: string; ok?: boolean; locked?: boolean; twoFactor?: boolean } | undefined;
 
 /* ───────── helpers ───────── */
 
@@ -66,16 +80,120 @@ export async function login(_: FormState, form: FormData): Promise<FormState> {
   // Don't trim: spaces can be part of a password. Non-strings (crafted requests) are just wrong passwords.
   const raw = form.get("password");
   const password = typeof raw === "string" ? raw : "";
-  if (!(await passwordMatches(password))) {
-    await audit("login_fail", false);
+  const rawEmail = form.get("email");
+  const email = typeof rawEmail === "string" ? rawEmail.slice(0, 254) : "";
+  const remember = form.get("remember") === "on";
+  // Both are always checked (same work either way) and the message never says which one was wrong.
+  const [emailOk, passwordOk] = await Promise.all([emailMatches(email), passwordMatches(password)]);
+  if (!emailOk || !passwordOk) {
+    await audit("login_fail", false, emailOk ? "" : "wrong email");
     await pause(800); // slow down guessing; same delay for every failure
-    return { error: "Wrong password." };
+    return { error: "Wrong email or password." };
   }
 
   await resetLimit(ipKey);
-  await audit("login_ok", true);
+
+  // Two-factor on → the password alone doesn't sign in; ask for the authenticator code next.
+  if (await twoFactorRequired()) {
+    try {
+      await startPendingTwoFactor(remember);
+    } catch (err) {
+      return { error: (err as Error).message };
+    }
+    await audit("login_password_ok", true, "waiting for the 2FA code");
+    return { twoFactor: true };
+  }
+
+  await audit("login_ok", true, remember ? "remember me (30 days)" : "");
   try {
-    await createSession();
+    await createSession(remember);
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+  redirect("/admin");
+}
+
+const CODE_PER_IP = 5; // code attempts per IP per window
+const CODE_GLOBAL = 20;
+
+/** Second step of sign-in: the 6-digit authenticator code, or a recovery code. */
+export async function loginTwoFactor(_: FormState, form: FormData): Promise<FormState> {
+  const { ip } = await clientInfo();
+  const ipKey = `login2fa:ip:${ip}`;
+  const hit = await checkLimits([ipKey, CODE_PER_IP, LOGIN_WINDOW], ["login2fa:global", CODE_GLOBAL, LOGIN_WINDOW]);
+  if (hit) {
+    if ((await rateLimit(`login2fa:locked-logged:${ip}`, 1, LOGIN_WINDOW)).ok) await audit("login_locked", false, "2fa code limit");
+    await clearPendingTwoFactor();
+    await pause(800);
+    return { locked: true, error: `Too many wrong codes. For your security, sign-in is locked for ${waitText(hit.retryAfterSec)}.` };
+  }
+  const waiting = await pendingTwoFactor();
+  if (!waiting) {
+    await clearPendingTwoFactor();
+    return { error: "This sign-in timed out — enter your password again." };
+  }
+
+  const raw = form.get("code");
+  const code = typeof raw === "string" ? raw : "";
+  let how: Awaited<ReturnType<typeof verifySecondFactor>> = null;
+  try {
+    how = await verifySecondFactor(code);
+  } catch (err) {
+    return { twoFactor: true, error: (err as Error).message };
+  }
+  if (!how) {
+    await audit("login_2fa_fail", false);
+    await pause(800);
+    return { twoFactor: true, error: "That code isn't right. Use the newest code from your authenticator app." };
+  }
+
+  await resetLimit(ipKey);
+  await clearPendingTwoFactor();
+  await audit("login_ok", true, `${how === "recovery" ? "with a recovery code" : "with 2FA"}${waiting.remember ? " · remember me (30 days)" : ""}`);
+  try {
+    await createSession(waiting.remember);
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+  redirect("/admin");
+}
+
+/* ───────── passkey sign-in (fingerprint / face / PIN on this device or a phone) ───────── */
+
+const PASSKEY_PER_IP = 20; // ceremonies per IP per window (each needs the device's biometric step anyway)
+
+export async function passkeyLoginOptions(): Promise<{ options?: Awaited<ReturnType<typeof authenticationOptions>>; error?: string }> {
+  const { ip } = await clientInfo();
+  const limit = await rateLimit(`passkey:ip:${ip}`, PASSKEY_PER_IP, LOGIN_WINDOW);
+  if (!limit.ok) return { error: `Too many sign-in attempts. Try again in ${waitText(limit.retryAfterSec)}.` };
+  try {
+    return { options: await authenticationOptions() };
+  } catch (err) {
+    return { error: (err as Error).message };
+  }
+}
+
+/** A verified passkey (with its biometric/PIN check) is a full two-factor sign-in, so no password or code. */
+export async function passkeyLogin(response: AuthenticationResponseJSON, remember: boolean): Promise<FormState> {
+  const { ip } = await clientInfo();
+  const hit = await checkLimits([`passkey-fail:ip:${ip}`, LOGIN_PER_IP, LOGIN_WINDOW], ["login:global", LOGIN_GLOBAL, LOGIN_WINDOW]);
+  if (hit) {
+    await pause(800);
+    return { locked: true, error: `Too many sign-in attempts. For your security, login is locked for ${waitText(hit.retryAfterSec)}.` };
+  }
+  let name = "";
+  try {
+    if (!response || typeof response !== "object" || typeof response.id !== "string") throw new Error("Bad request.");
+    name = await verifyPasskeySignIn(response);
+  } catch (err) {
+    await audit("login_fail", false, `passkey: ${(err as Error).message.slice(0, 80)}`);
+    await pause(800);
+    return { error: (err as Error).message || "The passkey couldn't be verified." };
+  }
+  await resetLimit(`passkey-fail:ip:${ip}`);
+  await audit("login_ok", true, `with passkey "${name}"${remember ? " · remember me (30 days)" : ""}`);
+  try {
+    await createSession(remember === true);
   } catch (err) {
     return { error: (err as Error).message };
   }

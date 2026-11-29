@@ -6,6 +6,15 @@ export type SecurityRow = { id: string; event: string; ok: boolean; ip: string; 
 
 const LABELS: Record<string, string> = {
   login_ok: "Signed in",
+  login_password_ok: "Password OK, waiting for 2FA code",
+  login_2fa_fail: "Wrong 2FA code",
+  "2fa_enabled": "Two-factor turned on",
+  passkey_added: "Passkey added",
+  passkey_removed: "Passkey removed",
+  "2fa_disabled": "Two-factor turned off",
+  "2fa_disable_fail": "Failed to turn off 2FA",
+  "2fa_codes_renewed": "New recovery codes",
+  "2fa_codes_fail": "Wrong code (recovery codes)",
   login_fail: "Wrong password",
   login_locked: "Sign-in blocked (too many tries)",
   logout: "Signed out",
