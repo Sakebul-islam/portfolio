@@ -6,16 +6,16 @@ import { newToken, sendResubscribeEmail } from "@/lib/features/newsletter";
 
 /**
  * Newsletter sign-up. POST { email, hp, source? }.
- * - Double opt-in: a new address is saved as "pending" and gets a confirmation email; it only receives
- *   articles after its owner confirms, so nobody can sign strangers up (which would get the Gmail account
- *   reported for spam).
- * - An address that unsubscribed earlier gets the same kind of link ("confirm you want this again").
- * - At most one confirmation email per address per day.
+ * - A new address becomes an active subscriber right away — no confirmation email (owner's choice).
+ *   Sign-ups are rate-limited per visitor (5/hour) and site-wide (200/day), and every newsletter email has a
+ *   one-click unsubscribe link.
+ * - An address that unsubscribed earlier is never re-added just because someone typed it: it gets a
+ *   "confirm you want this again" link instead (at most one a day).
  * Every newsletter email carries a one-click unsubscribe link. The answer is the same in every case,
  * so the form never reveals who is (or was) subscribed.
  */
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
-const DONE = { ok: true, message: "Almost done — check your inbox and confirm your subscription." };
+const DONE = { ok: true, message: "You're subscribed — new articles will land in your inbox." };
 
 export async function POST(req: Request) {
   const input = await readJsonBody(req, 4096);
@@ -43,16 +43,8 @@ export async function POST(req: Request) {
     if (row?.status === "active") return json(DONE); // already subscribed: nothing to change
 
     if (!row) {
-      // Saved as pending; becomes active only when the inbox owner clicks the confirmation link.
-      const token = newToken();
-      const [created] = await db
-        .insert(schema.subscribers)
-        .values({ email, token, status: "pending", source })
-        .onConflictDoNothing()
-        .returning({ id: schema.subscribers.id });
-      if (created && (await rateLimit(`resubscribe:${email}`, 1, 86_400)).ok && (await canSendMail())) {
-        await sendResubscribeEmail(email, token, new URL(req.url).origin, true);
-      }
+      // A parallel sign-up for the same address may win the race — either way the address ends up active.
+      await db.insert(schema.subscribers).values({ email, token: newToken(), status: "active", source, confirmedAt: new Date() }).onConflictDoNothing();
       return json(DONE);
     }
 
