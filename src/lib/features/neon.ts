@@ -28,8 +28,11 @@ export type NeonProject = {
   computeTimeSeconds: number;
   activeTimeSeconds: number;
   cpuUsedSec: number;
+  /** Branch data size (logical size); Neon's free plan leaves its own storage counter at 0. */
   storageBytes: number;
   lastActiveAt: string | null;
+  /** When Neon last refreshed this project's usage counters — they lag behind real use. */
+  updatedAt: string | null;
   minCu: number | null;
   maxCu: number | null;
 };
@@ -55,7 +58,12 @@ export type NeonBranch = {
   createdAt: string | null;
   logicalSize: number | null;
   dataTransferBytes: number | null;
+  /** Postgres databases on this branch (usually just "neondb"). */
+  databases: string[];
 };
+
+/** Every project in the same Neon organization, with this period's transfer (each has its own 5 GB). */
+export type NeonOtherProject = { id: string; name: string; createdAt: string | null; dataTransferBytes: number; updatedAt: string | null; isOurs: boolean };
 
 export type DbTable = { name: string; rows: number; bytes: number };
 export type DbStats = { name: string; bytes: number; version: string; connections: number; tables: DbTable[] };
@@ -66,6 +74,9 @@ export type NeonOverview = {
   project?: NeonProject;
   endpoints: NeonEndpoint[];
   branches: NeonBranch[];
+  projects: NeonOtherProject[];
+  /** True when the shown project is the one this site is connected to (table details only exist for it). */
+  selectedIsOurs: boolean;
   dbHost: string;
   db?: DbStats;
   dbError?: string;
@@ -148,17 +159,12 @@ export async function neonTransferBytes(): Promise<{ bytes: number; periodStart:
   }
 }
 
-async function apiOverview(key: string, host: string) {
-  const id = await resolveProjectId(key, host);
-  const enc = encodeURIComponent(id);
-  const [{ project: p }, { endpoints }, { branches }] = await Promise.all([
-    neonApi<{ project: Record<string, unknown> }>(key, `/projects/${enc}`),
-    neonApi<{ endpoints: RawEndpoint[] }>(key, `/projects/${enc}/endpoints`),
-    neonApi<{ branches: Record<string, unknown>[] }>(key, `/projects/${enc}/branches`),
-  ]);
+type RawProject = Record<string, unknown>;
+
+function toProject(p: RawProject, branches: Record<string, unknown>[]): NeonProject {
   const owner = (p.owner ?? {}) as Record<string, unknown>;
   const defaults = (p.default_endpoint_settings ?? {}) as Record<string, unknown>;
-  const project: NeonProject = {
+  return {
     id: str(p.id),
     name: str(p.name),
     regionId: str(p.region_id),
@@ -172,13 +178,68 @@ async function apiOverview(key: string, host: string) {
     computeTimeSeconds: num(p.compute_time_seconds),
     activeTimeSeconds: num(p.active_time_seconds),
     cpuUsedSec: num(p.cpu_used_sec),
-    storageBytes: num(p.synthetic_storage_size),
+    storageBytes: num(p.synthetic_storage_size) || branches.reduce((n, b) => n + num(b.logical_size), 0),
     lastActiveAt: strOrNull(p.compute_last_active_at),
+    updatedAt: strOrNull(p.updated_at),
     minCu: numOrNull(defaults.autoscaling_limit_min_cu),
     maxCu: numOrNull(defaults.autoscaling_limit_max_cu),
   };
+}
+
+/**
+ * Details for one project — the one this site uses, or `wanted` when it's another project in the same
+ * Neon organization — plus the list of every project there.
+ */
+async function apiOverview(key: string, host: string, wanted?: string) {
+  const ourId = await resolveProjectId(key, host);
+  const { project: ours } = await neonApi<{ project: RawProject }>(key, `/projects/${encodeURIComponent(ourId)}`);
+
+  // Every project in the organization (e.g. the old database), each with its own transfer counter.
+  const orgId = str(ours.org_id);
+  let raw: RawProject[] = [ours];
+  if (orgId) {
+    const list = await neonApi<{ projects: { id: string }[] }>(key, `/projects?limit=20&org_id=${encodeURIComponent(orgId)}`).catch(() => ({ projects: [] }));
+    const details = await Promise.all(
+      list.projects.map((x) =>
+        x.id === ourId
+          ? Promise.resolve({ project: ours })
+          : neonApi<{ project: RawProject }>(key, `/projects/${encodeURIComponent(x.id)}`).catch(() => null),
+      ),
+    );
+    const found = details.filter((d): d is { project: RawProject } => Boolean(d)).map((d) => d.project);
+    if (found.length) raw = found;
+  }
+  const projects: NeonOtherProject[] = raw
+    .map((x) => ({
+      id: str(x.id),
+      name: str(x.name),
+      createdAt: strOrNull(x.created_at),
+      dataTransferBytes: num(x.data_transfer_bytes),
+      updatedAt: strOrNull(x.updated_at),
+      isOurs: x.id === ourId,
+    }))
+    .sort((a, b) => Number(b.isOurs) - Number(a.isOurs) || b.dataTransferBytes - a.dataTransferBytes);
+
+  // Only projects from that list can be opened — never an arbitrary id from the URL.
+  const selected = raw.find((x) => x.id === wanted) ?? ours;
+  const id = str(selected.id);
+  const enc = encodeURIComponent(id);
+  const [{ endpoints }, { branches }] = await Promise.all([
+    neonApi<{ endpoints: RawEndpoint[] }>(key, `/projects/${enc}/endpoints`),
+    neonApi<{ branches: Record<string, unknown>[] }>(key, `/projects/${enc}/branches`),
+  ]);
+  const databases = await Promise.all(
+    branches.map((b) =>
+      neonApi<{ databases: { name: string }[] }>(key, `/projects/${enc}/branches/${encodeURIComponent(str(b.id))}/databases`)
+        .then((r) => r.databases.map((d) => d.name))
+        .catch(() => [] as string[]),
+    ),
+  );
+
   return {
-    project,
+    project: toProject(selected, branches),
+    selectedIsOurs: id === ourId,
+    projects,
     endpoints: endpoints.map(
       (e): NeonEndpoint => ({
         id: str(e.id),
@@ -194,7 +255,7 @@ async function apiOverview(key: string, host: string) {
       }),
     ),
     branches: branches.map(
-      (b): NeonBranch => ({
+      (b, i): NeonBranch => ({
         id: str(b.id),
         name: str(b.name),
         isDefault: b.default === true || b.primary === true,
@@ -202,6 +263,7 @@ async function apiOverview(key: string, host: string) {
         createdAt: strOrNull(b.created_at),
         logicalSize: numOrNull(b.logical_size),
         dataTransferBytes: numOrNull(b.data_transfer_bytes),
+        databases: databases[i],
       }),
     ),
   };
@@ -234,11 +296,11 @@ async function dbStats(): Promise<DbStats> {
   };
 }
 
-export async function getNeonOverview(): Promise<NeonOverview> {
+export async function getNeonOverview(wanted?: string): Promise<NeonOverview> {
   const key = (await getSetting("neon.apiKey")).trim();
   const host = databaseHost();
-  const out: NeonOverview = { configured: Boolean(key), endpoints: [], branches: [], dbHost: host, now: Date.now() };
-  const [api, stats] = await Promise.allSettled([key && host ? apiOverview(key, host) : Promise.resolve(null), dbStats()]);
+  const out: NeonOverview = { configured: Boolean(key), endpoints: [], branches: [], projects: [], selectedIsOurs: true, dbHost: host, now: Date.now() };
+  const [api, stats] = await Promise.allSettled([key && host ? apiOverview(key, host, wanted) : Promise.resolve(null), dbStats()]);
   if (api.status === "fulfilled" && api.value) Object.assign(out, api.value);
   else if (api.status === "rejected") out.apiError = (api.reason as Error).message;
   if (stats.status === "fulfilled") out.db = stats.value;
