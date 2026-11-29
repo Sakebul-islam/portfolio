@@ -7,6 +7,7 @@ import { count, eq } from "drizzle-orm";
 import { ExternalLink, LogOut } from "lucide-react";
 import { LogoMark } from "@/components/Logo";
 import AdminNav from "@/components/admin/AdminNav";
+import AdminMobileNav from "@/components/admin/AdminMobileNav";
 import { db, schema } from "@/db";
 import { isAdmin, requireAdmin } from "@/lib/auth";
 import { logout } from "../actions";
@@ -27,8 +28,7 @@ async function Gate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/** Sidebar with the Inbox unread badge (streams in after the static shell). */
-async function NavWithCount() {
+async function unreadCount() {
   await connection();
   let unread = 0;
   if (db && (await isAdmin())) {
@@ -36,13 +36,26 @@ async function NavWithCount() {
       [{ n: unread }] = await db.select({ n: count() }).from(schema.messages).where(eq(schema.messages.read, false));
     } catch {}
   }
-  return <AdminNav unread={unread} />;
+  return unread;
+}
+
+/** Sidebar with the Inbox unread badge (streams in after the static shell). */
+async function NavWithCount() {
+  return <AdminNav unread={await unreadCount()} />;
+}
+
+/** Mobile: logo + hamburger that opens the same sidebar in a drawer. */
+async function MobileNavWithCount() {
+  return <AdminMobileNav unread={await unreadCount()} />;
 }
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-svh flex-col md:flex-row">
-      <aside className="flex shrink-0 flex-col border-b border-line bg-ink-2 md:sticky md:top-0 md:h-svh md:w-60 md:border-r md:border-b-0">
+      <Suspense fallback={<AdminMobileNav />}>
+        <MobileNavWithCount />
+      </Suspense>
+      <aside className="hidden shrink-0 flex-col border-line bg-ink-2 md:sticky md:top-0 md:flex md:h-svh md:w-60 md:border-r">
         <Link href="/admin" className="flex items-center gap-2.5 px-5 py-4">
           <LogoMark className="size-8" />
           <span className="text-sm font-medium">
@@ -52,7 +65,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
         <Suspense fallback={<AdminNav />}>
           <NavWithCount />
         </Suspense>
-        <div className="mt-auto hidden space-y-1 p-3 md:block">
+        <div className="mt-auto space-y-1 p-3">
           <Link href="/" target="_blank" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-dim hover:bg-ink-3 hover:text-paper">
             <ExternalLink className="size-4" /> View site
           </Link>
@@ -63,7 +76,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           </form>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 p-5 sm:p-8">
+      <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-8">
         {/* Admin is always request-time (auth + live data); this tells Cache Components so. */}
         <Suspense fallback={null}>
           <RequestTime />

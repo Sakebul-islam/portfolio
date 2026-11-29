@@ -75,16 +75,19 @@ const groups: { title: string; items: Item[] }[] = [
   },
 ];
 
-/** Sidebar grouped into sections, with the current page highlighted. */
-export default function AdminNav({ unread = 0 }: { unread?: number }) {
+/**
+ * Sidebar grouped into sections, with the current page highlighted. The same list is used in the desktop
+ * sidebar and inside the mobile drawer (onNavigate closes the drawer).
+ */
+export default function AdminNav({ unread = 0, onNavigate }: { unread?: number; onNavigate?: () => void }) {
   const pathname = usePathname();
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`));
 
   return (
-    <nav className="flex gap-1 overflow-x-auto px-3 pb-3 md:min-h-0 md:flex-1 md:flex-col md:gap-0 md:overflow-x-visible md:overflow-y-auto md:pb-2 [scrollbar-width:thin]">
+    <nav aria-label="Admin" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2 [scrollbar-width:thin]">
       {groups.map((g) => (
-        <div key={g.title} className="flex shrink-0 gap-1 md:mb-3 md:flex-col">
-          <p className="hidden px-3 pt-1 pb-1.5 font-mono text-[10px] tracking-[0.14em] text-dim/70 uppercase md:block">{g.title}</p>
+        <div key={g.title} className="mb-3 flex flex-col">
+          <p className="px-3 pt-1 pb-1.5 font-mono text-[10px] tracking-[0.14em] text-dim/70 uppercase">{g.title}</p>
           {g.items.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             return (
@@ -92,11 +95,12 @@ export default function AdminNav({ unread = 0 }: { unread?: number }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
+                onClick={onNavigate}
                 className={`relative flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition ${
                   active ? "bg-volt/10 font-medium text-paper" : "text-dim hover:bg-ink-3 hover:text-paper"
                 }`}
               >
-                {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-volt max-md:hidden" />}
+                {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-volt" />}
                 <Icon className={`size-4 ${active ? "text-volt" : ""}`} />
                 {label}
                 {href === "/admin/messages" && unread > 0 && (
