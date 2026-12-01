@@ -48,7 +48,7 @@ export type AutoblogConfig = {
 };
 
 /** Bump when DEFAULT_FEEDS gains sources, so saved configs get the new ones (once). */
-export const FEEDS_VERSION = 2;
+export const FEEDS_VERSION = 3;
 
 /**
  * 128 sources, each checked to be working and active (a post in the last 6 months) on 20 Nov 2026.
@@ -184,17 +184,22 @@ export const DEFAULT_FEEDS: Feed[] = [
   { label: "Dropbox Tech", url: "https://dropbox.tech/feed", group: "Engineering blogs", enabled: true },
   { label: "Spotify Engineering", url: "https://engineering.atspotify.com/feed/", group: "Engineering blogs", enabled: true },
   { label: "Discord blog", url: "https://discord.com/blog/rss.xml", group: "Engineering blogs", enabled: true },
-  // Community
-  { label: "DEV: #nextjs", url: "https://dev.to/feed/tag/nextjs", group: "Community", enabled: true },
-  { label: "DEV: #react", url: "https://dev.to/feed/tag/react", group: "Community", enabled: true },
-  { label: "DEV: #javascript", url: "https://dev.to/feed/tag/javascript", group: "Community", enabled: true },
-  { label: "DEV: #typescript", url: "https://dev.to/feed/tag/typescript", group: "Community", enabled: true },
-  { label: "DEV: #webdev", url: "https://dev.to/feed/tag/webdev", group: "Community", enabled: true },
-  { label: "DEV: #css", url: "https://dev.to/feed/tag/css", group: "Community", enabled: true },
-  { label: "DEV: #frontend", url: "https://dev.to/feed/tag/frontend", group: "Community", enabled: true },
-  { label: "DEV: #ai", url: "https://dev.to/feed/tag/ai", group: "Community", enabled: true },
-  { label: "Lobsters (web)", url: "https://lobste.rs/t/web.rss", group: "Community", enabled: true },
-  { label: "Lobsters (javascript)", url: "https://lobste.rs/t/javascript.rss", group: "Community", enabled: true },
+  // Tech news — established newsrooms (industry, AI and platform news, usually within hours)
+  { label: "The Verge", url: "https://www.theverge.com/rss/index.xml", group: "Tech news", enabled: true },
+  { label: "Ars Technica", url: "https://feeds.arstechnica.com/arstechnica/technology-lab", group: "Tech news", enabled: true },
+  { label: "The Register", url: "https://www.theregister.com/headlines.atom", group: "Tech news", enabled: true },
+  { label: "ZDNet", url: "https://www.zdnet.com/news/rss.xml", group: "Tech news", enabled: true },
+  // Community — off by default: anyone can post there, and new articles about old releases look like news.
+  { label: "DEV: #nextjs", url: "https://dev.to/feed/tag/nextjs", group: "Community", enabled: false },
+  { label: "DEV: #react", url: "https://dev.to/feed/tag/react", group: "Community", enabled: false },
+  { label: "DEV: #javascript", url: "https://dev.to/feed/tag/javascript", group: "Community", enabled: false },
+  { label: "DEV: #typescript", url: "https://dev.to/feed/tag/typescript", group: "Community", enabled: false },
+  { label: "DEV: #webdev", url: "https://dev.to/feed/tag/webdev", group: "Community", enabled: false },
+  { label: "DEV: #css", url: "https://dev.to/feed/tag/css", group: "Community", enabled: false },
+  { label: "DEV: #frontend", url: "https://dev.to/feed/tag/frontend", group: "Community", enabled: false },
+  { label: "DEV: #ai", url: "https://dev.to/feed/tag/ai", group: "Community", enabled: false },
+  { label: "Lobsters (web)", url: "https://lobste.rs/t/web.rss", group: "Community", enabled: false },
+  { label: "Lobsters (javascript)", url: "https://lobste.rs/t/javascript.rss", group: "Community", enabled: false },
 ];
 
 export const DEFAULT_CONFIG: AutoblogConfig = {
@@ -205,7 +210,7 @@ export const DEFAULT_CONFIG: AutoblogConfig = {
   days: [0, 1, 2, 3, 4, 5, 6],
   mode: "publish",
   focus:
-    "Frontend and web development news for React / Next.js developers: framework releases, browser features (CSS, HTML, JS APIs), performance, accessibility, security issues that affect web apps, developer tooling, and AI coding tools.",
+    "Today's latest, authentic tech news for web and full-stack developers (React, Next.js, Node.js, Express, PostgreSQL). Coding: framework, language and tool releases. AI: new models, AI coding tools, SDKs and agents for developers. Industry: big-tech and platform announcements that affect developers (Google, Microsoft, Apple, Meta, GitHub, Vercel, Cloudflare, AWS). Technology: cloud, databases, browsers, web platform and security issues that affect web apps.",
   avoid: "Rumours, stock prices, politics, hiring/layoff gossip, and topics already covered in recent posts.",
   tone: "friendly",
   length: "medium",
@@ -249,14 +254,22 @@ function parse<T>(raw: string, fallback: T): T {
  */
 function upgrade(saved: Partial<AutoblogConfig>): Partial<AutoblogConfig> | null {
   if (!saved.feeds?.length || (saved.feedsVersion ?? 1) >= FEEDS_VERSION) return null;
+  const from = saved.feedsVersion ?? 1;
   const known = new Map(DEFAULT_FEEDS.map((f) => [f.url, f]));
-  const own = saved.feeds.map((f) => ({ ...f, group: f.group ?? known.get(f.url)?.group ?? "Your sources" }));
+  const own = saved.feeds.map((f) => ({
+    ...f,
+    group: f.group ?? known.get(f.url)?.group ?? "Your sources",
+    // v3: community feeds (DEV, Lobsters) switch off once — new articles there are often about old releases.
+    ...(from < 3 && known.get(f.url)?.group === "Community" && { enabled: false }),
+  }));
   const have = new Set(own.map((f) => f.url));
   return {
     ...saved,
     feeds: [...own, ...DEFAULT_FEEDS.filter((f) => !have.has(f.url))],
     feedsVersion: FEEDS_VERSION,
     coverMode: saved.coverMode ?? "web", // keep the admin's choice (Photo library is a valid choice)
+    // v3: daily tech-news focus (industry, AI, coding, the owner's stack, technology).
+    ...(from < 3 && { focus: DEFAULT_CONFIG.focus }),
   };
 }
 

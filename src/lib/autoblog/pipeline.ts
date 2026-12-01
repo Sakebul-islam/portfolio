@@ -43,6 +43,12 @@ const MAX_ATTEMPTS = 3;
 const LOCK_MS = 120_000;
 /** Keep retrying a busy AI until this long after the publish time (manual runs: after they started). */
 const AI_GIVE_UP_MS = 8 * 3_600_000;
+/** No fresh news yet: a scheduled run checks the sources again every hour, for up to this long after its publish time. */
+const NEWS_RETRY_MS = 3_600_000;
+const NEWS_GIVE_UP_MS = 20 * 3_600_000;
+
+/** Research found no fresh, uncovered news (yet) — a scheduled run waits and checks again instead of failing. */
+class NoNewsError extends Error {}
 /** Wait before retry n (1-based): 5, 10, 15, 20, 25, then 30 minutes. */
 export const aiRetryDelayMs = (n: number) => Math.min(5 * n, 30) * 60_000;
 
@@ -74,6 +80,8 @@ type Research = {
   /** Waiting out a busy AI: how many waits so far for the current stage, and when to try again. */
   aiWaits?: number;
   retryAt?: string;
+  /** How many hourly "no fresh news yet" re-checks this run has made. */
+  newsWaits?: number;
   /** Link to the LinkedIn post once this run's post was shared there (never shared twice). */
   linkedin?: string;
 };
@@ -220,9 +228,10 @@ async function readResearch(id: string): Promise<Research> {
 /** A stage got through: forget any busy-AI wait so the next stage starts fresh. */
 async function clearAiWait(id: string) {
   const r = await readResearch(id);
-  if (r.aiWaits === undefined && r.retryAt === undefined) return;
+  if (r.aiWaits === undefined && r.retryAt === undefined && r.newsWaits === undefined) return;
   delete r.aiWaits;
   delete r.retryAt;
+  delete r.newsWaits;
   await saveResearch(id, r);
 }
 
@@ -267,9 +276,9 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
       }
       next = await stageFinish(run.id, research, run.postId, run.trigger === "cron" ? run.publishAt : new Date());
     }
-    if (research.aiWaits !== undefined || research.retryAt !== undefined) {
+    if (research.aiWaits !== undefined || research.retryAt !== undefined || research.newsWaits !== undefined) {
       await clearAiWait(id);
-      await addLog(id, `✓ Gemini answered — continuing.`);
+      await addLog(id, research.newsWaits !== undefined ? `✓ Found fresh news — continuing.` : `✓ Gemini answered — continuing.`);
     }
     await db
       .update(schema.autoblogRuns)
@@ -306,6 +315,22 @@ export async function advanceRun(id: string): Promise<AdvanceResult> {
         .where(eq(schema.autoblogRuns.id, id));
       await notify("failed", { topic: run.topic, error: final }).catch(() => {});
       return { id, stage: "failed", more: false, message: final };
+    }
+
+    // No fresh news yet (scheduled post): check the sources again every hour through the day — a post goes
+    // out as soon as real, fresh news appears; older news is never used to fill the day.
+    if (err instanceof NoNewsError && run.trigger === "cron") {
+      const cur = await readResearch(id);
+      const waits = (cur.newsWaits ?? 0) + 1;
+      const retryAt = new Date(Date.now() + NEWS_RETRY_MS);
+      if (retryAt.getTime() <= run.publishAt.getTime() + NEWS_GIVE_UP_MS) {
+        const tz = (await getConfig().catch(() => null))?.timezone ?? "UTC";
+        const note = `${msg.replace(/ — will (try again|retry)[^.]*\.?$/, ".")} Checking the sources again at ${clock(retryAt, tz)}.`;
+        delete cur.gather; // read the sources again next time (new stories arrive through the day)
+        await saveResearch(id, { ...cur, newsWaits: waits, retryAt: retryAt.toISOString() }, { error: note, lockedUntil: null });
+        await addLog(id, `⏳ ${note} (check ${waits})`);
+        return { id, stage, more: false, message: note, waitingUntil: retryAt.toISOString() };
+      }
     }
 
     const attempts = run.attempts + 1;
@@ -469,7 +494,7 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
   const inWindow = items.filter((i) => Date.now() - Date.parse(i.date) < windowMs);
   let pool = inWindow.filter(usable);
   if (!pool.length) {
-    throw new Error(
+    throw new NoNewsError(
       inWindow.length
         ? `All ${inWindow.length} stories from the last ${cfg.freshHours} hours are already covered on the blog — will try again with newer news.`
         : `No news from the last ${cfg.freshHours} hours in the sources yet — will try again later.`,
@@ -494,29 +519,38 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
 CANDIDATE ARTICLES (id | source | published, hours ago | title | summary):
 ${candidates.map((i) => `${i.id} | ${i.source} | ${i.date.slice(0, 16)}, ${Math.max(0, Math.round((Date.now() - Date.parse(i.date)) / 3_600_000))}h ago | ${i.title} | ${i.summary.slice(0, 220)}`).join("\n")}
 
-EVERY POST ALREADY ON THE BLOG — never pick the same subject (same product, feature, release, event or main idea):
+EVERY POST ALREADY ON THE BLOG, newest first — never pick the same subject (same product, feature, release, event or main idea), and vary the company/product from the first few:
 ${existing.map((p) => `- ${p.title}${p.tags.length ? ` [${p.tags.join(", ")}]` : ""}`).join("\n") || "(none)"}
 ${rejectedTopics.length ? `\nALREADY REJECTED AS DUPLICATES (pick something different): ${rejectedTopics.join("; ")}` : ""}`,
       config: {
         temperature: 0.4,
         maxOutputTokens: 1200,
         responseMimeType: "application/json",
-        systemInstruction: `You are the editor of Sakebul Islam's developer blog (a React & Next.js frontend developer).
-Pick the ONE strongest story for today's post from the candidate articles. It MUST be a subject the blog has not covered yet.
+        systemInstruction: `You are the editor of Sakebul Islam's daily tech-news blog. Sakebul is a full-stack developer (React, Next.js, Node.js, Express, PostgreSQL, Drizzle, Tailwind, Stripe, Docker).
+The blog publishes one post EVERY day. Pick the ONE strongest story for today's post from the candidate articles. It MUST be a subject the blog has not covered yet.
+
+FRESH AND AUTHENTIC ONLY: the NEWS itself must have happened in the last 24 hours — something announced, released, launched, disclosed or reported. Reject tutorials, how-to guides, "mastering X" posts, opinion pieces, roundups, sponsored posts and articles that merely discuss an older release or event, even if the article is new. Prefer the official source (the company's own blog, release notes or changelog) or an established newsroom; never rumours.
+
+PRIORITY when several stories qualify:
+1. Directly affects Sakebul's stack (React, Next.js, Node.js, TypeScript, PostgreSQL, Tailwind, Vercel, Stripe, …) — releases, breaking changes, security issues.
+2. Major AI news for developers — new models, AI coding tools, SDKs, agents.
+3. Major tech-industry news that affects developers — Google, Microsoft, Apple, Meta, Amazon, GitHub, Vercel, Cloudflare.
+4. Other technology and coding news — cloud, databases, browsers, web platform, dev tools.
+Within a level, pick the newest story with the most substance. Vary the subject: don't pick the same company or product as the most recent posts listed below.
 
 Blog focus: ${cfg.focus}
 Avoid: ${cfg.avoid}
 
-Prefer: official announcements and releases with real substance (enough detail for a full article), things readers can act on today, and among similar stories the most recent one. The post must be about what happened in these last hours — not a general topic that merely has a new article. Skip tiny changelog entries unless nothing better exists. Use 1 main article plus up to 2 closely related ones (same story) as sources.
+Skip tiny changelog entries unless nothing better exists. Use 1 main article plus up to 2 closely related ones (same story) as sources.
 Return ONLY JSON:
-{"skip": false, "ids": ["s3","s7"], "topic": "short topic", "angle": "the practical angle for frontend developers", "keyword": "main SEO keyword phrase", "tags": ["2-4 short tags"]}
-If nothing new fits the focus, return {"skip": true, "reason": "…"}.`,
+{"skip": false, "ids": ["s3","s7"], "topic": "short topic", "angle": "what it means for web and full-stack developers", "keyword": "main SEO keyword phrase", "tags": ["2-4 short tags"]}
+Only if NO candidate is fresh, authentic news that fits the focus, return {"skip": true, "reason": "…"}.`,
       },
       firstTokenMs: 10_000,
       totalMs: 40_000,
     });
     const out = parseJson<{ skip?: boolean; reason?: string; ids?: string[]; topic?: string; angle?: string; keyword?: string; tags?: string[] }>(text);
-    if (out.skip) throw new Error(`Gemini found nothing new that fits: ${out.reason ?? "no reason given"}`);
+    if (out.skip) throw new NoNewsError(`No fresh, authentic news that fits yet: ${out.reason ?? "no reason given"}`);
     const chosen = (out.ids ?? []).map((x) => candidates.find((i) => i.id === x)).filter(Boolean).slice(0, 3) as FeedItem[];
     if (!chosen.length || !out.topic) continue;
 
@@ -543,7 +577,7 @@ If nothing new fits the focus, return {"skip": true, "reason": "…"}.`,
     await addLog(id, `Picked a new topic: “${next.pick!.topic}” from ${chosen.map((c) => c.source).join(", ")} (checked against ${existing.length} existing posts).`);
     return "write";
   }
-  throw new Error("Couldn't find a topic the blog hasn't covered yet — will retry.");
+  throw new NoNewsError("Couldn't find a topic the blog hasn't covered yet — will retry.");
 }
 
 /* ───────── stage 2: write ───────── */
