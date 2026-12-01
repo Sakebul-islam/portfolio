@@ -78,11 +78,9 @@ const nextConfig: NextConfig = {
     // Kept as an alias: blog posts use the same rules.
     blog: { stale: 300, revalidate: 86_400, expire: 2_592_000 },
   },
-  experimental: {
-    // Tailwind CSS is small (~25 KB): inlining it removes the render-blocking stylesheet requests
-    // (faster First Contentful Paint / LCP, especially on mobile).
-    inlineCss: true,
-  },
+  // No inlineCss: the stylesheet is ~190 KB, and inlining put it into every page's HTML several times
+  // (style tag + the RSC payload) — 1+ MB pages that Bing barely crawled. As a normal, cached <link> it is
+  // downloaded once for the whole site.
   images: {
     // Blog covers and project screenshots uploaded from the admin panel.
     // Only YOUR Cloudinary account (when CLOUDINARY_CLOUD_NAME is set), so others can't use this site's optimizer.
