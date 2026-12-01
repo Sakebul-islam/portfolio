@@ -29,6 +29,7 @@ ${p.tags.map((t) => `      <category>${esc(t)}</category>`).join("\n")}
     <language>en</language>${posts[0] ? `
     <lastBuildDate>${new Date(posts[0].updatedAt).toUTCString()}</lastBuildDate>` : ""}
     <atom:link href="${siteUrl}/blog/feed.xml" rel="self" type="application/rss+xml" />
+    <atom:link href="https://pubsubhubbub.appspot.com/" rel="hub" />
 ${items}
   </channel>
 </rss>`;

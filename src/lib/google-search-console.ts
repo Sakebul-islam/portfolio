@@ -47,14 +47,20 @@ export async function submitSitemapToGoogle(): Promise<string> {
   }
   const token = await accessToken(sa);
   // URL-prefix property ("https://sakebul.com/"); a Domain property ("sc-domain:sakebul.com") is tried next.
-  const sitemap = encodeURIComponent(`${siteUrl}/sitemap.xml`);
+  // The sitemap (every page) and the RSS feed (newest posts — Google reads RSS as a sitemap and checks it often).
+  const maps = [`${siteUrl}/sitemap.xml`, `${siteUrl}/blog/feed.xml`].map(encodeURIComponent);
   for (const property of [`${siteUrl}/`, `sc-domain:${new URL(siteUrl).hostname}`]) {
-    const res = await fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/sitemaps/${sitemap}`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (res.ok) return `google: sitemap resubmitted (${property})`;
+    const put = (sitemap: string) =>
+      fetch(`https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/sitemaps/${sitemap}`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(15_000),
+      });
+    const res = await put(maps[0]);
+    if (res.ok) {
+      const feed = await put(maps[1]).catch(() => null);
+      return `google: sitemap${feed?.ok ? " + feed" : ""} resubmitted (${property})`;
+    }
     if (res.status !== 403 && res.status !== 404) return `google: HTTP ${res.status}`;
   }
   return "google: no access — add the service account's email as a Full user in Search Console → Settings → Users and permissions";

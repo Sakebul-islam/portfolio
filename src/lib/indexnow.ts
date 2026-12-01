@@ -70,6 +70,23 @@ export async function announcePosts(slugs: string[]): Promise<string> {
 }
 
 /**
+ * WebSub (PubSubHubbub): tells Google's public hub that the RSS feed changed, so everything subscribed to it —
+ * Google, feed readers, Superfeedr-based news apps and AI tools that follow feeds — gets the new post pushed
+ * within minutes instead of waiting for its next poll.
+ */
+export async function pingWebSub(feedUrl: string): Promise<string> {
+  const host = new URL(feedUrl).hostname;
+  if (process.env.NODE_ENV !== "production" || host === "localhost" || host.endsWith(".local")) return "websub: skipped (not the live site)";
+  const res = await fetch("https://pubsubhubbub.appspot.com/", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ "hub.mode": "publish", "hub.url": feedUrl }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return res.status === 204 || res.ok ? "websub: hub notified" : `websub: HTTP ${res.status}`;
+}
+
+/**
  * Tells every search engine with a submission route about these pages right now (paths like "/" or
  * "/experience"): IndexNow (Bing, Yandex, Naver, Seznam, Yep), Bing's Submission API, and a Google sitemap
  * resubmit. Each is reported; one failing doesn't stop the others. ChatGPT search / Copilot / DuckDuckGo use
@@ -79,12 +96,13 @@ export async function announcePages(paths: string[], withFeed = false): Promise<
   if (!paths.length) return "search: nothing to send";
   const { siteUrl } = await getSeo();
   const pages = [...new Set(paths.map((p) => (p === "/" ? siteUrl : `${siteUrl}${p}`)))];
-  const [indexnow, bingApi, google] = await Promise.all([
+  const [indexnow, bingApi, google, websub] = await Promise.all([
     pingIndexNow(withFeed ? [...pages, `${siteUrl}/blog/feed.xml`] : pages).catch((e) => `indexnow: ${(e as Error).message}`),
     submitUrlsToBing(pages).catch((e) => `bing api: ${(e as Error).message}`),
     submitSitemapToGoogle().catch((e) => `google: ${(e as Error).message}`),
+    withFeed ? pingWebSub(`${siteUrl}/blog/feed.xml`).catch((e) => `websub: ${(e as Error).message}`) : Promise.resolve(""),
   ]);
-  return `${indexnow} · ${bingApi} · ${google}`;
+  return [indexnow, bingApi, google, websub].filter(Boolean).join(" · ");
 }
 
 /**

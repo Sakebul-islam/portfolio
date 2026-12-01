@@ -25,7 +25,18 @@ const AI_CRAWLERS = [
   "cohere-ai",
   "YouBot",
   "MistralAI-User",
+  "Google-CloudVertexBot", // Google Vertex AI agents
+  "Gemini-Deep-Research",
+  "Applebot", // Siri / Spotlight / Safari suggestions
+  "DuckDuckBot", // DuckDuckGo
+  "Bytespider", // ByteDance (Doubao AI)
+  "PetalBot", // Huawei Petal Search
+  "Diffbot", // knowledge graph used by AI tools
+  "Timpibot",
 ];
+
+/** Classic search engines, named explicitly (the "*" rule already allows them). */
+const SEARCH_ENGINES = ["Googlebot", "YandexBot", "Baiduspider", "Yeti" /* Naver */, "SeznamBot", "Sogou web spider", "MojeekBot", "Qwantbot"];
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const { siteUrl } = await getSeo();
@@ -36,8 +47,10 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
     rules: [
       { userAgent: "*", allow: "/", disallow },
       { userAgent: AI_CRAWLERS, allow: ["/", "/llms.txt", "/llms-full.txt"], disallow },
+      { userAgent: SEARCH_ENGINES, allow: "/", disallow },
     ],
-    sitemap: `${siteUrl}/sitemap.xml`,
+    // The RSS feed doubles as a sitemap of the newest posts (Google and Bing both read RSS sitemaps).
+    sitemap: [`${siteUrl}/sitemap.xml`, `${siteUrl}/blog/feed.xml`],
     host: siteUrl,
   };
 }

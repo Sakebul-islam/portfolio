@@ -98,6 +98,12 @@ function adminNext() {
 
 export async function proxy(req: NextRequest) {
   const raw = req.nextUrl.pathname;
+
+  // Mangled post links (a tracker glued "&gsessionid=…" onto the path instead of "?…", and search engines
+  // indexed them as "Not found"): send a permanent redirect to the real post.
+  const mangled = raw.match(/^(\/blog\/[a-z0-9-]+)(?:&|%26|;)/i);
+  if (mangled) return NextResponse.redirect(new URL(mangled[1], req.url), 301);
+
   const door = secretLogin();
 
   // Secret login address → serve the login page (exact, un-encoded match only).
