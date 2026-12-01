@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import { nav } from "@/lib/data";
 import { useProfile } from "./SiteProvider";
-import Logo, { LogoMark } from "./Logo";
+import Logo from "./Logo";
 
 /**
  * usePathname() is URL data. On routes with dynamic params (blog posts) Next.js builds one shared page
@@ -122,14 +122,16 @@ function HeaderView({ pathname }: { pathname: string | null }) {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="fixed inset-0 z-[70] flex flex-col bg-ink p-5"
+            className="fixed inset-0 z-[100] flex flex-col bg-ink p-5"
             initial={{ clipPath: "inset(0 0 100% 0)" }}
             animate={{ clipPath: "inset(0 0 0% 0)" }}
             exit={{ clipPath: "inset(0 0 100% 0)" }}
             transition={{ duration: 0.6, ease: [0.76, 0, 0.24, 1] }}
           >
             <div className="flex items-center justify-between">
-              <LogoMark className="size-9" />
+              <Link href={pathname === "/" ? "#top" : "/"} onClick={() => setOpen(false)} aria-label="Sakebul Islam — home">
+                <Logo />
+              </Link>
               <button onClick={() => setOpen(false)} aria-label="Close menu" className="btn btn-ghost size-10 rounded-full">
                 <X className="size-4" />
               </button>

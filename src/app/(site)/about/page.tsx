@@ -162,7 +162,7 @@ export default async function AboutPage() {
 
             <Reveal className="lg:col-span-5" delay={0.1}>
               <div className="relative mx-auto max-w-md">
-                <div aria-hidden className="absolute -inset-6 -z-10 rounded-[2rem] bg-[radial-gradient(closest-side,rgba(212,255,63,.18),transparent)] blur-2xl" />
+                <div aria-hidden className="absolute -inset-y-6 inset-x-0 -z-10 rounded-[2rem] sm:-inset-x-6 bg-[radial-gradient(closest-side,rgba(212,255,63,.18),transparent)] blur-2xl" />
                 <div className="tile relative overflow-hidden p-2">
                   <div className="relative aspect-square overflow-hidden rounded-[1.15rem] bg-ink-3">
                     <Image

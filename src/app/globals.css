@@ -104,6 +104,28 @@ body {
   font-family: var(--font-geist-sans), system-ui, sans-serif;
   overflow-x: hidden;
 }
+/*
+ * Phones: "hidden" on body doesn't stop mobile Chrome/Safari from widening the layout viewport when something
+ * pokes out (the page then zooms out or slides sideways). "clip" does, and unlike "hidden" it doesn't break
+ * position: sticky.
+ */
+@supports (overflow-x: clip) {
+  html,
+  body {
+    overflow-x: clip;
+  }
+}
+
+@layer base {
+  /*
+   * Grid children default to min-width: auto = "never narrower than my content", so one long email, URL,
+   * code line or a row of tiles makes the whole column wider than a phone. Let them shrink instead (text
+   * then wraps or truncates inside them). Utilities like min-w-* still win.
+   */
+  .grid > * {
+    min-width: 0;
+  }
+}
 
 ::selection {
   background: var(--volt);

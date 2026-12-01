@@ -623,7 +623,7 @@ function Row({ icon: Icon, label, children }: { icon: LucideIcon; label: string;
     <div className="flex items-center gap-3">
       <Icon className="size-4 shrink-0 text-dim" />
       <span className="w-24 shrink-0 text-dim">{label}</span>
-      <span className="flex min-w-0 flex-1 items-center justify-end gap-1 text-right">{children}</span>
+      <span className="flex min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden text-right [&>a]:truncate [&>span]:truncate">{children}</span>
     </div>
   );
 }

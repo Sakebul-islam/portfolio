@@ -6,7 +6,7 @@ import remarkGfm from "remark-gfm";
 export default function Markdown({ children, className = "" }: { children: string; className?: string }) {
   return (
     <div
-      className={`prose prose-invert max-w-none prose-headings:font-medium prose-headings:tracking-tight prose-h2:mt-12 prose-h2:text-3xl prose-h3:text-2xl prose-p:leading-relaxed prose-p:text-paper/85 prose-a:text-volt prose-a:no-underline hover:prose-a:underline prose-strong:text-paper prose-code:rounded prose-code:bg-ink-3 prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-line prose-pre:bg-ink-2 prose-blockquote:border-l-volt prose-blockquote:text-paper/70 prose-li:marker:text-volt prose-img:rounded-2xl prose-hr:border-line ${className}`}
+      className={`prose prose-invert max-w-none break-words prose-pre:max-w-full prose-pre:overflow-x-auto prose-code:break-words prose-a:break-words prose-headings:font-medium prose-headings:tracking-tight prose-h2:mt-12 prose-h2:text-3xl prose-h3:text-2xl prose-p:leading-relaxed prose-p:text-paper/85 prose-a:text-volt prose-a:no-underline hover:prose-a:underline prose-strong:text-paper prose-code:rounded prose-code:bg-ink-3 prose-code:px-1.5 prose-code:py-0.5 prose-code:font-normal prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-line prose-pre:bg-ink-2 prose-blockquote:border-l-volt prose-blockquote:text-paper/70 prose-li:marker:text-volt prose-img:rounded-2xl prose-hr:border-line ${className}`}
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}

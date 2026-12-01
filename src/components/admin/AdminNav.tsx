@@ -84,7 +84,7 @@ export default function AdminNav({ unread = 0, onNavigate }: { unread?: number; 
   const isActive = (href: string) => (href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`));
 
   return (
-    <nav aria-label="Admin" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pb-2 [scrollbar-width:thin]">
+    <nav aria-label="Admin" className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-2 [scrollbar-width:thin]">
       {groups.map((g) => (
         <div key={g.title} className="mb-3 flex flex-col">
           <p className="px-3 pt-1 pb-1.5 font-mono text-[10px] tracking-[0.14em] text-dim/70 uppercase">{g.title}</p>
@@ -101,10 +101,10 @@ export default function AdminNav({ unread = 0, onNavigate }: { unread?: number; 
                 }`}
               >
                 {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-volt" />}
-                <Icon className={`size-4 ${active ? "text-volt" : ""}`} />
-                {label}
+                <Icon className={`size-4 shrink-0 ${active ? "text-volt" : ""}`} />
+                <span className="min-w-0 truncate">{label}</span>
                 {href === "/admin/messages" && unread > 0 && (
-                  <span className="ml-auto rounded-full bg-volt px-1.5 py-px font-mono text-[0.65rem] font-semibold text-ink">{unread}</span>
+                  <span className="ml-auto shrink-0 rounded-full bg-volt px-1.5 py-px font-mono text-[0.65rem] font-semibold text-ink">{unread}</span>
                 )}
               </Link>
             );
