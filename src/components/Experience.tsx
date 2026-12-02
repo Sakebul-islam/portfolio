@@ -145,7 +145,7 @@ export default function Experience({ jobs, variant = "section" }: { jobs: Job[];
     <section id="experience" className={`mx-auto max-w-[1400px] px-5 sm:px-8 ${variant === "page" ? "py-12" : "py-28"}`}>
       {variant === "section" && (
       <SectionHead
-        index="03"
+        index="02"
         label="Experience"
         title={[
           <span key="1">Where I&apos;ve</span>,

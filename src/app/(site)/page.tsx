@@ -22,9 +22,9 @@ export default async function Home() {
     <main>
       <Hero />
       <TechMarquee />
-      <Work projects={featured} total={all.length} />
       <About />
       <Experience jobs={jobs} />
+      <Work projects={featured.slice(0, 3)} total={all.length} />
       <Learning />
       <LatestPosts posts={posts.slice(0, 3)} />
       <Testimonials items={testimonials} />

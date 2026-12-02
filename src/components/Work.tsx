@@ -162,7 +162,7 @@ function ProjectCard({
               {p.title}
             </Link>
           </Heading>
-          <p className="serif mt-2 text-2xl" style={{ color: p.accent }}>
+          <p className="accent-text serif mt-2 text-2xl" style={{ "--accent": p.accent } as React.CSSProperties}>
             {p.tag}
           </p>
           <p className="mt-5 leading-relaxed text-dim text-pretty">{p.desc}</p>
@@ -386,7 +386,7 @@ export default function Work({ projects, total }: { projects: Project[]; total: 
   return (
     <section id="work" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
       <SectionHead
-        index="01"
+        index="03"
         label="Selected work"
         title={[<span key="1">Things I&apos;ve</span>, <span key="2"><span className="serif">designed</span> &amp; shipped.</span>]}
         aside={<span className="font-mono text-6xl font-light text-dim">({String(projects.length).padStart(2, "0")})</span>}

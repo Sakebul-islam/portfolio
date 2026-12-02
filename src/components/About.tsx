@@ -11,7 +11,7 @@ export default async function About() {
   const profile = await getProfile();
   return (
     <section id="about" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
-      <SectionHead index="02" label="About" title={[<span key="1">A developer who</span>, <span key="2">sweats the <span className="serif">details.</span></span>]} />
+      <SectionHead index="01" label="About" title={[<span key="1">A developer who</span>, <span key="2">sweats the <span className="serif">details.</span></span>]} />
 
       <div className="mb-24 md:ml-[25%] md:max-w-4xl">
         <TextReveal text="I started with React and fell in love with the craft of interfaces — the timing of an animation, the rhythm of a layout, the speed of a page. Today I build full-stack products with the MERN stack and I'm leveling up into TypeScript, PostgreSQL, Docker and AI systems." />
