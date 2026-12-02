@@ -3,10 +3,21 @@ import { Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, Menu, X } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, FolderKanban, House, Mail, Menu, NotebookPen, UserRound, X, type LucideIcon } from "lucide-react";
 import { nav } from "@/lib/data";
 import { useProfile } from "./SiteProvider";
 import Logo from "./Logo";
+import ThemeToggle from "./ThemeToggle";
+
+/** Icon shown before each page name in the menu. */
+const NAV_ICONS: Record<string, LucideIcon> = {
+  "/#top": House,
+  "/about": UserRound,
+  "/work": FolderKanban,
+  "/experience": BriefcaseBusiness,
+  "/blog": NotebookPen,
+  "/contact": Mail,
+};
 
 /**
  * usePathname() is URL data. On routes with dynamic params (blog posts) Next.js builds one shared page
@@ -88,10 +99,14 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                     <Link
                       href={link(n.href)}
                       aria-current={active ? "page" : undefined}
-                      className={`relative flex h-8 items-center rounded-full px-4 text-sm transition-colors duration-300 ${
+                      className={`group/nav relative flex h-8 items-center gap-2 rounded-full px-3.5 text-sm transition-colors duration-300 ${
                         active ? "bg-paper/[0.07] text-paper" : "text-dim hover:bg-paper/[0.04] hover:text-paper"
                       }`}
                     >
+                      {(() => {
+                        const Icon = NAV_ICONS[n.href];
+                        return Icon ? <Icon aria-hidden className={`size-4 shrink-0 transition-colors ${active ? "text-volt" : ""}`} /> : null;
+                      })()}
                       {n.label}
                       {active && <span aria-hidden className="absolute bottom-[3px] left-1/2 size-1 -translate-x-1/2 rounded-full bg-volt" />}
                     </Link>
@@ -101,7 +116,8 @@ function HeaderView({ pathname }: { pathname: string | null }) {
             </ul>
           </nav>
 
-          <div className="flex items-center justify-end gap-4">
+          <div className="flex items-center justify-end gap-2 sm:gap-3">
+            <ThemeToggle />
             <Link
               href="/contact"
               className="btn btn-light btn-magnetic hidden h-9 rounded-full px-4 text-sm sm:inline-flex"
@@ -156,6 +172,10 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                       }`}
                     >
                       <span className="label w-6">0{i + 1}</span>
+                      {(() => {
+                        const Icon = NAV_ICONS[n.href];
+                        return Icon ? <Icon aria-hidden className={`size-7 shrink-0 ${active ? "text-volt" : "text-paper/40"}`} /> : null;
+                      })()}
                       {n.label}
                       {active && <span aria-hidden className="ml-auto size-2 rounded-full bg-volt" />}
                     </Link>

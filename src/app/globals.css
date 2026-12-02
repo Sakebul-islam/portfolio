@@ -19,6 +19,59 @@
   --iris: #a99bff;
   --line: rgba(244, 243, 238, 0.09);
   --radius: 0.875rem;
+  /* Text/strokes that sit ON the volt colour — always dark, in both themes. */
+  --on-volt: #0a0a0b;
+  /* Volt used as TEXT (accents): bright on dark, a deeper green on light (lime text is unreadable on white). */
+  --volt-text: #d4ff3f;
+}
+
+/*
+ * Light theme (toggle in the header, remembered per browser). Public site only — the admin keeps its dark
+ * design (anything containing [data-admin] is excluded). Volt stays the fill colour; accents use --volt-text.
+ */
+html[data-theme="light"]:not(:has([data-admin])) {
+  color-scheme: light;
+  --ink: #f5f4ef;
+  --ink-2: #ffffff;
+  --ink-3: #ebeae3;
+  --paper: #141416;
+  --dim: #5c5c63;
+  --iris: #5a49d6;
+  --line: rgba(20, 20, 22, 0.11);
+  --input: rgba(20, 20, 22, 0.16);
+  --volt-text: #4a6b00;
+}
+/* Every volt text colour, including opacity variants like text-volt/80 (not hover:/group-hover: ones). */
+html[data-theme="light"]:not(:has([data-admin])) :is(.text-volt, [class^="text-volt/"], [class*=" text-volt/"]) {
+  color: var(--volt-text);
+}
+html[data-theme="light"]:not(:has([data-admin])) .bg-volt,
+html[data-theme="light"]:not(:has([data-admin])) .bg-volt .text-ink,
+html[data-theme="light"]:not(:has([data-admin])) .bg-volt.text-ink {
+  color: var(--on-volt);
+}
+html[data-theme="light"]:not(:has([data-admin])) .grain {
+  opacity: 0.035;
+  mix-blend-mode: multiply;
+}
+/* Blog prose was styled for dark (prose-invert): point its colours at the theme tokens. */
+html[data-theme="light"]:not(:has([data-admin])) .prose-invert {
+  --tw-prose-invert-body: rgba(20, 20, 22, 0.86);
+  --tw-prose-invert-headings: var(--paper);
+  --tw-prose-invert-lead: var(--dim);
+  --tw-prose-invert-links: var(--volt-text);
+  --tw-prose-invert-bold: var(--paper);
+  --tw-prose-invert-counters: var(--dim);
+  --tw-prose-invert-bullets: var(--volt-text);
+  --tw-prose-invert-hr: var(--line);
+  --tw-prose-invert-quotes: rgba(20, 20, 22, 0.72);
+  --tw-prose-invert-quote-borders: var(--volt-text);
+  --tw-prose-invert-captions: var(--dim);
+  --tw-prose-invert-code: var(--paper);
+  --tw-prose-invert-pre-code: var(--paper);
+  --tw-prose-invert-pre-bg: var(--ink-2);
+  --tw-prose-invert-th-borders: var(--line);
+  --tw-prose-invert-td-borders: var(--line);
 }
 
 .dark {
@@ -129,7 +182,7 @@ body {
 
 ::selection {
   background: var(--volt);
-  color: var(--ink);
+  color: var(--on-volt);
 }
 
 /* Small uppercase mono labels used across sections */
@@ -438,7 +491,7 @@ body {
 
   .btn-primary {
     background-color: var(--volt);
-    color: var(--ink);
+    color: var(--on-volt);
     box-shadow:
       0 10px 30px -12px rgba(212, 255, 63, 0.55),
       inset 0 1px 0 rgba(255, 255, 255, 0.55);
@@ -507,4 +560,16 @@ body {
     opacity: 0;
     translate: 0 6px;
   }
+}
+
+html[data-theme="light"]:not(:has([data-admin])) .btn-ghost {
+  background-color: rgba(255, 255, 255, 0.7);
+}
+
+/* A project's own accent colour as text: as chosen on dark, darkened enough to read on the light theme. */
+.accent-text {
+  color: var(--accent);
+}
+html[data-theme="light"]:not(:has([data-admin])) .accent-text {
+  color: color-mix(in oklab, var(--accent) 45%, #141416);
 }

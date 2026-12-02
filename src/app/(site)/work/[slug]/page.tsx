@@ -107,7 +107,7 @@ async function ProjectDetailPage({ params }: Pick<PageProps<"/work/[slug]">, "pa
             {content ? `Case study · ${p.role} · ${minutes} min read` : [p.role, (p.sales ?? 0) > 0 && `${p.sales} sales on ThemeForest`].filter(Boolean).join(" · ")}
           </p>
           <h1 className="mt-5 text-[clamp(2.6rem,6.5vw,6rem)] leading-[0.95] font-medium tracking-[-0.045em]">{p.title}</h1>
-          <p className="serif mt-3 text-2xl sm:text-3xl" style={{ color: p.accent }}>
+          <p className="accent-text serif mt-3 text-2xl sm:text-3xl" style={{ "--accent": p.accent } as React.CSSProperties}>
             {p.tag}
           </p>
           <p className="mt-6 max-w-3xl text-xl leading-relaxed text-dim text-pretty">{p.desc}</p>

@@ -21,13 +21,13 @@ export function LogoMark({ className = "size-9", title }: { className?: string; 
         className="logo-s"
         d="M21.7 12.4 A5 5 0 1 0 16.5 19 A5 5 0 1 1 11.3 25.6"
         fill="none"
-        stroke="var(--ink)"
+        stroke="var(--on-volt)"
         strokeWidth="4"
         strokeLinecap="round"
         strokeLinejoin="round"
         pathLength={1}
       />
-      <line className="logo-caret" x1="27.5" y1="9.5" x2="27.5" y2="28.5" stroke="var(--ink)" strokeWidth="4" strokeLinecap="round" />
+      <line className="logo-caret" x1="27.5" y1="9.5" x2="27.5" y2="28.5" stroke="var(--on-volt)" strokeWidth="4" strokeLinecap="round" />
     </svg>
   );
 }

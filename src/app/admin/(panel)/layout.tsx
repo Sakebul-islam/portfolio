@@ -51,7 +51,7 @@ async function MobileNavWithCount() {
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col md:flex-row">
+    <div data-admin className="flex min-h-svh flex-col md:flex-row">
       <Suspense fallback={<AdminMobileNav />}>
         <MobileNavWithCount />
       </Suspense>

@@ -56,12 +56,19 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export const viewport: Viewport = { themeColor: "#0a0a0b" };
 
+const THEME_SCRIPT = `try{if(localStorage.getItem("theme")==="light"){document.documentElement.dataset.theme="light";var m=document.querySelector('meta[name="theme-color"]');if(m)m.content="#f5f4ef"}}catch(e){}`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
       className={`dark ${geistSans.variable} ${geistMono.variable} ${instrument.variable} antialiased`}
+      suppressHydrationWarning
     >
+      <head>
+        {/* Applies the saved light/dark choice before the first paint (no flash). Dark is the default. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <MotionProvider>
           {children}

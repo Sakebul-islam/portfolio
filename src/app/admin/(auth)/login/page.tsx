@@ -46,7 +46,7 @@ export const instant = false;
 
 export default function LoginPage() {
   return (
-    <main className="grid min-h-svh place-items-center p-5">
+    <main data-admin className="grid min-h-svh place-items-center p-5">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center gap-3">
           <LogoMark className="size-10" />
