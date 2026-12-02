@@ -3,7 +3,7 @@ import { Reveal, SectionHead } from "./Reveal";
 
 export default function Learning() {
   return (
-    <section id="learning" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
+    <section id="learning" className="mx-auto max-w-[1400px] px-5 py-8 md:py-10 sm:px-8">
       <SectionHead
         index="04"
         label="Learning"

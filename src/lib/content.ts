@@ -286,6 +286,7 @@ export async function getJobs(): Promise<Job[]> {
       title: r.title,
       company: r.company,
       monogram: r.monogram || r.company.slice(0, 2).toUpperCase(),
+      logo: r.logo,
       type: r.type,
       mode: r.mode,
       location: r.location,
@@ -294,6 +295,7 @@ export async function getJobs(): Promise<Job[]> {
       summary: r.summary,
       highlights: r.highlights,
       stack: r.stack,
+      products: r.products,
     }));
   } catch (err) {
     console.error("[content] jobs", err);

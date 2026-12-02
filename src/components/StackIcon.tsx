@@ -1,17 +1,21 @@
 import type { IconType } from "react-icons";
 import {
   SiDocker, SiDrizzle, SiExpress, SiFigma, SiFirebase, SiGit, SiJavascript, SiLangchain,
-  SiMongodb, SiNextdotjs, SiNginx, SiNodedotjs, SiPostgresql, SiReact, SiStripe,
+  SiAxios, SiMongodb, SiNextdotjs, SiNginx, SiNodedotjs, SiPostgresql, SiReact, SiRedis, SiShadcnui, SiStripe,
   SiTailwindcss, SiTypescript, SiVercel,
 } from "react-icons/si";
 
 export const stackIcons: Record<string, { Icon: IconType; color: string }> = {
   React: { Icon: SiReact, color: "#61DAFB" },
-  "Next.js": { Icon: SiNextdotjs, color: "#ffffff" },
+  "Next.js": { Icon: SiNextdotjs, color: "var(--paper)" },
   TypeScript: { Icon: SiTypescript, color: "#3178C6" },
   JavaScript: { Icon: SiJavascript, color: "#F7DF1E" },
   "Node.js": { Icon: SiNodedotjs, color: "#5FA04E" },
-  Express: { Icon: SiExpress, color: "#ffffff" },
+  Express: { Icon: SiExpress, color: "var(--paper)" },
+  "Express.js": { Icon: SiExpress, color: "var(--paper)" },
+  Redis: { Icon: SiRedis, color: "#FF4438" },
+  "shadcn/ui": { Icon: SiShadcnui, color: "var(--paper)" },
+  Axios: { Icon: SiAxios, color: "#5A29E4" },
   MongoDB: { Icon: SiMongodb, color: "#47A248" },
   PostgreSQL: { Icon: SiPostgresql, color: "#4169E1" },
   Drizzle: { Icon: SiDrizzle, color: "#C5F74F" },
@@ -23,7 +27,7 @@ export const stackIcons: Record<string, { Icon: IconType; color: string }> = {
   LangChain: { Icon: SiLangchain, color: "#7FD1AE" },
   Git: { Icon: SiGit, color: "#F05032" },
   Figma: { Icon: SiFigma, color: "#F24E1E" },
-  Vercel: { Icon: SiVercel, color: "#ffffff" },
+  Vercel: { Icon: SiVercel, color: "var(--paper)" },
 };
 
 export function StackIcon({ name, className, style }: { name: string; className?: string; style?: React.CSSProperties }) {

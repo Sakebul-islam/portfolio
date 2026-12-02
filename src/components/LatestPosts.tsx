@@ -8,7 +8,7 @@ import { Reveal, SectionHead } from "./Reveal";
 export default function LatestPosts({ posts }: { posts: PostSummary[] }) {
   if (posts.length === 0) return null;
   return (
-    <section id="blog" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
+    <section id="blog" className="mx-auto max-w-[1400px] px-5 py-8 md:py-10 sm:px-8">
       <SectionHead
         index="05"
         label="Writing"

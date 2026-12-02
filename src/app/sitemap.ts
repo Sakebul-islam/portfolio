@@ -3,7 +3,7 @@ import { getProjects, getPublishedPosts, getSiteUpdatedAt } from "@/lib/content"
 import { getSeo } from "@/lib/seo";
 
 /**
- * Every public page (home, about, work and every project page, blog, experience, contact, testimonial and all published posts).
+ * Every public page (home, about, services, work and every project page, blog, experience, contact, testimonial and all published posts).
  * Not listed on purpose: the admin area (kept invisible) and /files/… share links (private, noindex).
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -17,6 +17,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/work`, changeFrequency: "monthly", priority: 0.9, images: shots, ...(site.work && { lastModified: site.work }) },
     { url: `${siteUrl}/about`, changeFrequency: "monthly", priority: 0.9, images: [`${siteUrl}/me.png`] },
     { url: `${siteUrl}/blog`, changeFrequency: "daily", priority: 0.8, ...(latest && { lastModified: latest }) },
+    { url: `${siteUrl}/services`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${siteUrl}/experience`, changeFrequency: "monthly", priority: 0.8, ...(site.experience && { lastModified: site.experience }) },
     { url: `${siteUrl}/contact`, changeFrequency: "yearly", priority: 0.6 },
     { url: `${siteUrl}/testimonial`, changeFrequency: "yearly", priority: 0.4 },

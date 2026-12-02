@@ -54,6 +54,8 @@ export const jobs = pgTable("jobs", {
   title: text("title").notNull(),
   company: text("company").notNull(),
   monogram: varchar("monogram", { length: 4 }).notNull().default(""),
+  /** Company logo (a /path or https:// link); the monogram is shown when empty. */
+  logo: text("logo").notNull().default(""),
   type: text("type").notNull().default("Full-time"),
   mode: text("mode").notNull().default("On-site"),
   location: text("location").notNull().default(""),
@@ -64,6 +66,8 @@ export const jobs = pgTable("jobs", {
   summary: text("summary").notNull().default(""),
   highlights: text("highlights").array().notNull().default(emptyArray),
   stack: text("stack").array().notNull().default(emptyArray),
+  /** Products worked on in this role: "Name" or "Name | https://link". */
+  products: text("products").array().notNull().default(emptyArray),
   sortOrder: integer("sort_order").notNull().default(0),
   ...timestamps,
 });

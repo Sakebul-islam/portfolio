@@ -10,17 +10,17 @@ import LocalTime from "./LocalTime";
 export default async function About() {
   const profile = await getProfile();
   return (
-    <section id="about" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
-      <SectionHead index="01" label="About" title={[<span key="1">A developer who</span>, <span key="2">sweats the <span className="serif">details.</span></span>]} />
+    <section id="about" className="mx-auto max-w-[1400px] px-5 pt-16 pb-8 sm:px-8 md:pt-20 md:pb-10">
+      <SectionHead divider={false} index="01" label="About" title={[<span key="1">A developer who</span>, <span key="2">sweats the <span className="serif">details.</span></span>]} />
 
       <div className="mb-24 md:ml-[25%] md:max-w-4xl">
         <TextReveal text="I started with React and fell in love with the craft of interfaces — the timing of an animation, the rhythm of a layout, the speed of a page. Today I build full-stack products with the MERN stack and I'm leveling up into TypeScript, PostgreSQL, Docker and AI systems." />
         <Link
           href="/about"
-          className="group mt-8 inline-flex items-center gap-2 rounded-lg border border-line px-4 py-2.5 text-sm text-dim transition hover:border-paper/25 hover:text-paper"
+          className="btn btn-ghost btn-magnetic mt-8 h-11 rounded-full px-5 text-sm"
         >
           Read my full story
-          <ArrowUpRight className="size-4 transition-transform duration-500 group-hover:rotate-45 group-hover:text-volt" />
+          <ArrowUpRight className="size-4" />
         </Link>
       </div>
 
@@ -49,7 +49,12 @@ export default async function About() {
           <p className="mt-1 font-mono text-sm text-dim">
             <LocalTime seconds /> · GMT+6
           </p>
-          <span className="absolute right-6 bottom-6 size-3 rounded-full bg-volt shadow-[0_0_0_8px_rgba(212,255,63,.15),0_0_0_18px_rgba(212,255,63,.07)]" />
+          {/* Location marker: a solid dot with two rings rippling out (static when reduced motion is on). */}
+          <span aria-hidden className="loc-pin absolute right-7 bottom-7 grid size-3 place-items-center">
+            <span className="loc-ring absolute size-3 rounded-full motion-safe:animate-[loc-ripple_2.4s_cubic-bezier(.2,.6,.3,1)_infinite]" />
+            <span className="loc-ring absolute size-3 rounded-full motion-safe:animate-[loc-ripple_2.4s_cubic-bezier(.2,.6,.3,1)_1.2s_infinite]" />
+            <span className="loc-dot relative size-3 rounded-full" />
+          </span>
         </Reveal>
 
         {/* Experience stat */}
@@ -105,7 +110,7 @@ export default async function About() {
                 className="group/i flex flex-col items-center gap-2 rounded-2xl border border-line px-2 py-4 text-center transition hover:border-paper/25 hover:bg-ink-3"
               >
                 <span
-                  className="text-dim transition-colors group-hover/i:text-[var(--c)]"
+                  className="brand-ic text-dim transition-colors group-hover/i:text-[var(--brand)]"
                   style={{ ["--c" as string]: stackIcons[s]?.color }}
                 >
                   <StackIcon name={s} className="size-7" />

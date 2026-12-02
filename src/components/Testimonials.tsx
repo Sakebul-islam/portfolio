@@ -25,7 +25,7 @@ function Stars({ rating }: { rating: number }) {
 export default function Testimonials({ items }: { items: Testimonial[] }) {
   if (items.length === 0) return null;
   return (
-    <section id="testimonials" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
+    <section id="testimonials" className="mx-auto max-w-[1400px] px-5 py-8 md:py-10 sm:px-8">
       <SectionHead
         index="✦"
         label="Kind words"

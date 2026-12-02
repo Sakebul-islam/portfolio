@@ -17,6 +17,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <SiteProvider value={profile}>
       {/* schema.org Person + WebSite + ProfilePage — read by Google and AI assistants */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: ldJson(jsonLd) }} />
+      {/* "Back to top" / logo target on every page (Lenis smooth-scrolls to it; plain jump without JS). */}
+      <span id="top" aria-hidden className="absolute top-0" />
       {f.preloader && <Preloader />}
       <Effects />
       {f.timeTab && <TimeStrip />}

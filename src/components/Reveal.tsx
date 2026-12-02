@@ -58,14 +58,17 @@ export function SectionHead({
   label,
   title,
   aside,
+  divider = true,
 }: {
   index: string;
   label: string;
   title: ReactNode[];
   aside?: ReactNode;
+  /** false when something right above already draws a line (e.g. the tech-stack strip above About). */
+  divider?: boolean;
 }) {
   return (
-    <div className="mb-14 grid gap-6 border-t border-line pt-6 md:grid-cols-12">
+    <div className={`mb-12 grid gap-6 md:mb-14 md:grid-cols-12 ${divider ? "border-t border-line pt-16 md:pt-20" : ""}`}>
       <p className="label md:col-span-3">
         ({index}) {label}
       </p>

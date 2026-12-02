@@ -75,13 +75,13 @@ function MiniClock({ h, m, s }: { h: number; m: number; s: number }) {
         y1="18.5"
         x2="16"
         y2="5"
-        stroke="var(--volt)"
+        stroke="var(--volt-text)"
         strokeWidth="0.8"
         strokeLinecap="round"
         transform={`rotate(${sc} 16 16)`}
         style={{ transition: s === 0 ? "none" : "transform .25s cubic-bezier(.4,2.3,.6,1)" }}
       />
-      <circle cx="16" cy="16" r="1.4" fill="var(--volt)" />
+      <circle cx="16" cy="16" r="1.4" fill="var(--volt-text)" />
     </svg>
   );
 }
@@ -125,7 +125,7 @@ export default function TimeStrip() {
     <aside
       ref={root}
       aria-label={label}
-      className="fixed right-0 bottom-44 z-40 flex items-stretch overflow-hidden rounded-l-md border border-r-0 border-white/10 bg-gradient-to-br from-[#1b1c17] via-ink-2 to-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,.9)] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
+      className="fixed right-0 bottom-44 z-40 flex items-stretch overflow-hidden rounded-l-md time-tab border border-r-0 border-line bg-gradient-to-br from-ink-3 via-ink-2 to-ink shadow-[0_18px_40px_-14px_rgba(0,0,0,.9)] sm:top-1/2 sm:bottom-auto sm:-translate-y-1/2"
     >
       {/* lime accent edge + soft glow + dot texture */}
       <span aria-hidden className="absolute inset-y-0 left-0 z-10 w-[3px] bg-volt" />
@@ -138,7 +138,7 @@ export default function TimeStrip() {
         aria-expanded={open}
         aria-label={open ? "Hide local time" : label}
         title={open ? "Hide" : mine ? `Your time · ${mine.city}` : "Your local time"}
-        className="group/tab relative flex cursor-pointer flex-col items-center justify-center gap-1.5 py-3 pr-2 pl-3 text-dim transition hover:bg-white/[0.04] hover:text-paper"
+        className="group/tab relative flex cursor-pointer flex-col items-center justify-center gap-1.5 py-3 pr-2 pl-3 text-dim transition hover:bg-paper/[0.04] hover:text-paper"
       >
         {!open && (
           <ChevronRight
@@ -172,7 +172,7 @@ export default function TimeStrip() {
             transition={{ type: "spring", stiffness: 320, damping: 32 }}
             className="relative overflow-hidden"
           >
-            <div className="w-[9rem] border-l border-white/10 py-3 pr-3.5 pl-3">
+            <div className="w-[9rem] border-l border-line py-3 pr-3.5 pl-3">
               {/* Visitor */}
               <div className="flex items-center gap-2 text-dim">
                 {mine ? <MiniClock h={mine.h} m={mine.m} s={mine.s} /> : <span className="size-7 rounded-full border border-line" />}

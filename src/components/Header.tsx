@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUpRight, BriefcaseBusiness, FolderKanban, House, Mail, Menu, NotebookPen, UserRound, X, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, BriefcaseBusiness, FolderKanban, Handshake, House, Mail, Menu, NotebookPen, UserRound, X, type LucideIcon } from "lucide-react";
 import { nav } from "@/lib/data";
 import { useProfile } from "./SiteProvider";
 import Logo from "./Logo";
@@ -14,6 +14,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   "/#top": House,
   "/about": UserRound,
   "/work": FolderKanban,
+  "/services": Handshake,
   "/experience": BriefcaseBusiness,
   "/blog": NotebookPen,
   "/contact": Mail,
@@ -84,7 +85,7 @@ function HeaderView({ pathname }: { pathname: string | null }) {
           scrolled ? "border-b border-line bg-ink/75 backdrop-blur-xl" : "border-b border-transparent"
         }`}
       >
-        <div className="mx-auto grid h-16 max-w-[1400px] grid-cols-2 items-center px-5 sm:px-8 md:grid-cols-3">
+        <div className="mx-auto grid h-16 max-w-[1400px] grid-cols-2 items-center gap-3 px-5 sm:px-8 md:grid-cols-[auto_1fr_auto] xl:grid-cols-[1fr_auto_1fr]">
           <Link href={pathname === "/" ? "#top" : "/"} aria-label="Sakebul Islam — home" className="justify-self-start">
             <Logo />
           </Link>
@@ -99,13 +100,13 @@ function HeaderView({ pathname }: { pathname: string | null }) {
                     <Link
                       href={link(n.href)}
                       aria-current={active ? "page" : undefined}
-                      className={`group/nav relative flex h-8 items-center gap-2 rounded-full px-3.5 text-sm transition-colors duration-300 ${
+                      className={`group/nav relative flex h-8 items-center gap-2 rounded-full px-2.5 text-sm xl:px-3.5 transition-colors duration-300 ${
                         active ? "bg-paper/[0.07] text-paper" : "text-dim hover:bg-paper/[0.04] hover:text-paper"
                       }`}
                     >
                       {(() => {
                         const Icon = NAV_ICONS[n.href];
-                        return Icon ? <Icon aria-hidden className={`size-4 shrink-0 transition-colors ${active ? "text-volt" : ""}`} /> : null;
+                        return Icon ? <Icon aria-hidden className={`hidden size-4 shrink-0 transition-colors xl:block ${active ? "text-volt" : ""}`} /> : null;
                       })()}
                       {n.label}
                       {active && <span aria-hidden className="absolute bottom-[3px] left-1/2 size-1 -translate-x-1/2 rounded-full bg-volt" />}
@@ -120,7 +121,7 @@ function HeaderView({ pathname }: { pathname: string | null }) {
             <ThemeToggle />
             <Link
               href="/contact"
-              className="btn btn-light btn-magnetic hidden h-9 rounded-full px-4 text-sm sm:inline-flex"
+              className="btn btn-light btn-magnetic hidden h-9 rounded-full px-4 text-sm sm:inline-flex md:hidden xl:inline-flex"
             >
               Let&apos;s talk <ArrowUpRight className="size-4" />
             </Link>

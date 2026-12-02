@@ -19,6 +19,7 @@ export const profile = {
 export const nav = [
   { label: "About", href: "/about" },
   { label: "Work", href: "/work" },
+  { label: "Services", href: "/services" },
   { label: "Experience", href: "/experience" },
   { label: "Blog", href: "/blog" },
   { label: "Contact", href: "/contact" },
@@ -26,9 +27,9 @@ export const nav = [
 
 /** Footer gets every section, including Learning. */
 export const footerNav = [
-  ...nav.slice(0, 3),
+  ...nav.slice(0, 4),
   { label: "Learning", href: "/#learning" },
-  ...nav.slice(3),
+  ...nav.slice(4),
 ];
 
 export type Project = {
@@ -128,6 +129,8 @@ export type Job = {
   title: string;
   company: string;
   monogram: string;
+  /** Company logo (a /path or https:// link); falls back to the monogram. */
+  logo?: string;
   type: string;
   mode: string;
   location: string;
@@ -136,8 +139,11 @@ export type Job = {
   /** ISO month, or null while still in the role */
   end: string | null;
   summary: string;
+  /** One point per line; **double asterisks** make a phrase bold (numbers, key results). */
   highlights: string[];
   stack: string[];
+  /** Products worked on in this role: "Name" or "Name | https://link". */
+  products?: string[];
 };
 
 // Edit `highlights` to match your real work — they're written from your known skills.
@@ -146,6 +152,7 @@ export const jobs: Job[] = [
     title: "Mid-level Frontend Developer",
     company: "Unlocklive IT Limited",
     monogram: "UL",
+    logo: "/logos/unlocklive-mark.svg",
     type: "Full-time",
     mode: "On-site",
     location: "Mirpur, Dhaka, Bangladesh",

@@ -36,9 +36,9 @@ export default async function Footer() {
           <p className="label">
             Local time · <LocalTime />
           </p>
-          <Link href="/#top" className="btn btn-ghost h-9 rounded-full px-4 text-sm">
+          <a href="#top" className="btn btn-ghost btn-up h-9 rounded-full px-4 text-sm">
             Back to top <ArrowUp className="size-4" />
-          </Link>
+          </a>
         </div>
       </div>
 

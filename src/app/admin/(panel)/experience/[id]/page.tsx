@@ -15,6 +15,7 @@ const blank: JobInput = {
   title: "",
   company: "",
   monogram: "",
+  logo: "",
   type: "Full-time",
   mode: "On-site",
   location: "",
@@ -22,6 +23,7 @@ const blank: JobInput = {
   end: null,
   summary: "",
   highlights: [],
+  products: [],
   stack: [],
   sortOrder: 0,
 };

@@ -204,7 +204,7 @@ export default async function AboutPage() {
         </section>
 
         {/* ── What I do ── */}
-        <section className="mx-auto max-w-[1400px] px-5 pt-28 sm:px-8">
+        <section className="mx-auto max-w-[1400px] px-5 pt-8 sm:px-8 md:pt-10">
           <SectionHead index="01" label="What I do" title={[<span key="1">Interfaces people</span>, <span key="2" className="serif text-volt">enjoy using.</span>]} />
           <div className="grid gap-4 md:grid-cols-3">
             {services.map(({ icon: Icon, title, text, tags }, i) => (
@@ -227,7 +227,7 @@ export default async function AboutPage() {
         </section>
 
         {/* ── Highlights ── */}
-        <section className="mx-auto max-w-[1400px] px-5 pt-28 sm:px-8">
+        <section className="mx-auto max-w-[1400px] px-5 pt-8 sm:px-8 md:pt-10">
           <SectionHead
             index="02"
             label="Highlights"
@@ -281,7 +281,7 @@ export default async function AboutPage() {
         </section>
 
         {/* ── Experience timeline ── */}
-        <section className="mx-auto max-w-[1400px] px-5 pt-28 sm:px-8">
+        <section className="mx-auto max-w-[1400px] px-5 pt-8 sm:px-8 md:pt-10">
           <SectionHead
             index="03"
             label="Experience"
@@ -319,7 +319,7 @@ export default async function AboutPage() {
         </section>
 
         {/* ── Stack ── */}
-        <section className="mx-auto max-w-[1400px] px-5 pt-28 sm:px-8">
+        <section className="mx-auto max-w-[1400px] px-5 pt-8 sm:px-8 md:pt-10">
           <SectionHead
             index="04"
             label="Toolbox"
@@ -333,7 +333,7 @@ export default async function AboutPage() {
                   key={s}
                   className="group/i flex flex-col items-center gap-2 rounded-2xl border border-line px-2 py-4 text-center transition hover:border-paper/25 hover:bg-ink-3"
                 >
-                  <span className="text-dim transition-colors group-hover/i:text-[var(--c)]" style={{ ["--c" as string]: stackIcons[s]?.color }}>
+                  <span className="brand-ic text-dim transition-colors group-hover/i:text-[var(--brand)]" style={{ ["--c" as string]: stackIcons[s]?.color }}>
                     <StackIcon name={s} className="size-7" />
                   </span>
                   <span className="text-[0.7rem] text-dim">{s}</span>

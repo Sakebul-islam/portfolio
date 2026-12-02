@@ -29,7 +29,7 @@ function DrawnMark() {
       <motion.path
         d="M21.7 12.4 A5 5 0 1 0 16.5 19 A5 5 0 1 1 11.3 25.6"
         fill="none"
-        stroke="var(--ink)"
+        stroke="var(--on-volt)"
         strokeWidth="4"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -42,7 +42,7 @@ function DrawnMark() {
         y1="9.5"
         x2="27.5"
         y2="28.5"
-        stroke="var(--ink)"
+        stroke="var(--on-volt)"
         strokeWidth="4"
         strokeLinecap="round"
         initial={{ pathLength: 0 }}
@@ -163,7 +163,7 @@ export default function Preloader() {
             </div>
 
             {/* progress line */}
-            <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/5">
+            <div className="absolute inset-x-0 bottom-0 h-[3px] bg-paper/10">
               <div className="h-full origin-left bg-volt shadow-[0_0_14px_var(--volt)]" style={{ transform: `scaleX(${count / 100})` }} />
             </div>
           </motion.div>

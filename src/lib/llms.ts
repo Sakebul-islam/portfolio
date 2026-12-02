@@ -4,6 +4,7 @@ import { getJobs, getPostsWithContent, getProjects, getPublishedPosts, TAGS } fr
 import { SETTINGS_TAG, getProfile } from "./settings";
 import { getSeo } from "./seo";
 import { extraTracks, missions, stack } from "./data";
+import { services } from "./services";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const month = (iso: string | null) => {
@@ -65,12 +66,17 @@ export async function buildLlmsTxt(full: boolean) {
   }
   L.push("");
 
+  L.push("## Services", "", `Available for freelance and contract work, remotely and worldwide. Details and FAQ: ${u}/services`, "");
+  for (const s of services) L.push(`- ${s.title}: ${s.lead} ${s.includes.map((i) => i.replace(/\*\*/g, "")).join("; ")}.`);
+  L.push("");
+
   L.push("## Currently learning", "");
   L.push(`Next Level AI-Driven Software Engineering Bootcamp — ${missions.map((m) => m.title).join(" → ")}. Extra tracks: ${extraTracks.join(", ")}.`, "");
 
   L.push("## Pages", "");
   L.push(`- [Home](${u}/): portfolio, projects, experience and skills`);
   L.push(`- [About](${u}/about): who I am, what I do, highlights, stack, values and education`);
+  L.push(`- [Services](${u}/services): what I offer — Next.js & React, Figma to code, full-stack apps & SaaS, landing pages, speed & SEO`);
   L.push(`- [Work](${u}/work): every project — web apps, plus my HTML and Next.js templates on ThemeForest`);
   L.push(`- [Experience](${u}/experience): roles, tools and what I'm learning`);
   L.push(`- [Blog](${u}/blog): articles on frontend craft, Next.js and AI-driven engineering`);

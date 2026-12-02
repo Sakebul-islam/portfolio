@@ -8,6 +8,7 @@ export type JobInput = {
   title: string;
   company: string;
   monogram: string;
+  logo: string;
   type: string;
   mode: string;
   location: string;
@@ -16,6 +17,7 @@ export type JobInput = {
   summary: string;
   highlights: string[];
   stack: string[];
+  products: string[];
   sortOrder: number;
 };
 
@@ -44,12 +46,18 @@ export default function JobEditor({ job, created }: { job: JobInput; created?: b
           <Field label="Badge letters" hint="2–4 letters shown in the logo square.">
             <input name="monogram" defaultValue={job.monogram} maxLength={4} className={`${inputCls} font-mono uppercase`} />
           </Field>
+          <Field label="Logo" hint="Optional. A /path or https:// image link (SVG or PNG). Replaces the badge letters.">
+            <input name="logo" defaultValue={job.logo} placeholder="/logos/company.svg" className={inputCls} />
+          </Field>
         </div>
         <Field label="Summary" hint="One sentence about the role.">
           <textarea name="summary" defaultValue={job.summary} rows={2} className={inputCls} />
         </Field>
-        <Field label="What I do" hint="One highlight per line.">
-          <textarea name="highlights" defaultValue={job.highlights.join("\n")} rows={6} className={inputCls} />
+        <Field label="Products" hint="One product per line: Name | https://link | one-line description | what I did | what I did … (use **bold** for key words). E.g. Muckard | https://muckard.com | Automated crypto trading platform | Built the **Next.js dashboard**">
+          <textarea name="products" defaultValue={job.products.join("\n")} rows={6} className={inputCls} />
+        </Field>
+        <Field label="What I do" hint="One highlight per line. Wrap key words or numbers in **double asterisks** to make them bold.">
+          <textarea name="highlights" defaultValue={job.highlights.join("\n")} rows={8} className={inputCls} />
         </Field>
         <Field label="Tools used" hint="Comma-separated, e.g. React, Next.js, Tailwind">
           <input name="stack" defaultValue={job.stack.join(", ")} className={inputCls} />

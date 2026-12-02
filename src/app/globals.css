@@ -23,6 +23,8 @@
   --on-volt: #0a0a0b;
   /* Volt used as TEXT (accents): bright on dark, a deeper green on light (lime text is unreadable on white). */
   --volt-text: #d4ff3f;
+  /* Text-reveal start colour: readable grey (≥ 3:1 large-text contrast) that the words brighten from. */
+  --reveal-from: #77777f;
 }
 
 /*
@@ -40,6 +42,7 @@ html[data-theme="light"]:not(:has([data-admin])) {
   --line: rgba(20, 20, 22, 0.11);
   --input: rgba(20, 20, 22, 0.16);
   --volt-text: #4a6b00;
+  --reveal-from: #85858c;
 }
 /* Every volt text colour, including opacity variants like text-volt/80 (not hover:/group-hover: ones). */
 html[data-theme="light"]:not(:has([data-admin])) :is(.text-volt, [class^="text-volt/"], [class*=" text-volt/"]) {
@@ -338,7 +341,7 @@ body {
   font-size: clamp(4rem, 19vw, 20rem);
   line-height: 0.8;
   letter-spacing: -0.06em;
-  background: linear-gradient(180deg, rgba(244, 243, 238, 0.9), rgba(244, 243, 238, 0.05));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--paper) 90%, transparent), color-mix(in oklab, var(--paper) 5%, transparent));
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -488,6 +491,13 @@ body {
   .btn:hover > svg:last-child {
     transform: translateX(3px);
   }
+  /* Arrows that point up/down nudge that way instead of sideways. */
+  .btn.btn-up:hover > svg:last-child {
+    transform: translateY(-3px);
+  }
+  .btn.btn-down:hover > svg:last-child {
+    transform: translateY(3px);
+  }
 
   .btn-primary {
     background-color: var(--volt);
@@ -572,4 +582,123 @@ html[data-theme="light"]:not(:has([data-admin])) .btn-ghost {
 }
 html[data-theme="light"]:not(:has([data-admin])) .accent-text {
   color: color-mix(in oklab, var(--accent) 45%, #141416);
+}
+
+/* ── Light theme: readable text (WCAG AA ≥ 4.5:1 on the light backgrounds) ── */
+/* Grey with opacity (text-dim/70 …) fades too much on white: use the full dim grey. */
+html[data-theme="light"]:not(:has([data-admin])) :is([class^="text-dim/"], [class*=" text-dim/"]) {
+  color: var(--dim);
+}
+/* Blog links (prose-a:text-volt) and other volt links. */
+html[data-theme="light"]:not(:has([data-admin])) :is(.prose a, .prose-invert a) {
+  color: var(--volt-text);
+}
+/* Status colours were picked for dark backgrounds (pale 200–400 shades): use the deep shades on light. */
+html[data-theme="light"]:not(:has([data-admin])) :is([class*="text-red-2"], [class*="text-red-3"], [class*="text-red-4"]) {
+  color: #b91c1c;
+}
+html[data-theme="light"]:not(:has([data-admin])) :is([class*="text-amber-2"], [class*="text-amber-3"], [class*="text-amber-4"]) {
+  color: #92400e;
+}
+html[data-theme="light"]:not(:has([data-admin])) :is([class*="text-emerald-3"], [class*="text-green-3"]) {
+  color: #047857;
+}
+html[data-theme="light"]:not(:has([data-admin])) :is([class*="text-sky-3"], [class*="text-sky-4"]) {
+  color: #0369a1;
+}
+/* Keyboard focus ring: lime is nearly invisible on white — use the deep green in the light theme. */
+html[data-theme="light"]:not(:has([data-admin])) :focus-visible {
+  outline-color: var(--volt-text);
+}
+html[data-theme="light"]:not(:has([data-admin])) {
+  --ring: var(--volt-text);
+}
+
+/* ── Light theme: hover / focus colours (they were picked for the dark theme) ── */
+/* Text that sits on volt when hovered (rows that fill with lime, volt hover buttons): always dark. */
+html[data-theme="light"]:not(:has([data-admin])) .group:hover [class*="group-hover:text-ink"],
+html[data-theme="light"]:not(:has([data-admin])) [class*="hover:text-ink"]:not([class*="group-hover:text-ink"]):hover,
+html[data-theme="light"]:not(:has([data-admin])) [class~="hover:bg-volt"]:hover,
+html[data-theme="light"]:not(:has([data-admin])) .btn-light:hover {
+  color: var(--on-volt);
+}
+/* Lime hover text is unreadable on white: hover to the deep green instead. */
+html[data-theme="light"]:not(:has([data-admin])) .group:hover [class*="group-hover:text-volt"],
+html[data-theme="light"]:not(:has([data-admin])) .group:focus-visible [class*="group-hover:text-volt"],
+html[data-theme="light"]:not(:has([data-admin])) [class*="hover:text-volt"]:not([class*="group-hover:text-volt"]):is(:hover, :focus-visible) {
+  color: var(--volt-text);
+}
+
+/* Time tab on the right edge: a soft shadow on light (the dark theme's black glow looks dirty on white). */
+html[data-theme="light"]:not(:has([data-admin])) .time-tab {
+  box-shadow: 0 14px 34px -16px rgba(20, 20, 22, 0.28);
+}
+html[data-theme="light"]:not(:has([data-admin])) .dot-grid {
+  background-image: radial-gradient(rgba(20, 20, 22, 0.09) 1px, transparent 1px);
+}
+/* Soft lime button ("Ask my AI"): deep-green text on a light lime tint; dark text when it fills on hover. */
+html[data-theme="light"]:not(:has([data-admin])) .btn-soft {
+  border-color: rgba(74, 107, 0, 0.35);
+  background-color: rgba(212, 255, 63, 0.35);
+  color: var(--volt-text);
+}
+html[data-theme="light"]:not(:has([data-admin])) .btn-soft:hover {
+  color: var(--on-volt);
+}
+
+/* About → "Based in" location marker */
+@keyframes loc-ripple {
+  0% { transform: scale(1); opacity: 0.55; }
+  100% { transform: scale(4.2); opacity: 0; }
+}
+.loc-dot {
+  background: var(--volt);
+  box-shadow: 0 0 0 3px rgba(212, 255, 63, 0.18);
+}
+.loc-ring {
+  background: rgba(212, 255, 63, 0.35);
+}
+/* On light: a deep-green core with a lime halo, so the marker reads on white. */
+html[data-theme="light"]:not(:has([data-admin])) .loc-dot {
+  background: var(--volt-text);
+  box-shadow: 0 0 0 3px rgba(212, 255, 63, 0.9);
+}
+html[data-theme="light"]:not(:has([data-admin])) .loc-ring {
+  background: rgba(74, 107, 0, 0.22);
+}
+
+/* "Currently working here" badge: lime on dark; the deeper volt text colour on light (lime fails contrast on white). */
+.now-badge {
+  color: var(--volt-text);
+  border-color: color-mix(in oklab, var(--volt-text) 35%, transparent);
+  background-color: color-mix(in oklab, var(--volt) 10%, transparent);
+}
+.now-dot {
+  background-color: var(--volt);
+}
+html[data-theme="light"]:not(:has([data-admin])) .now-badge {
+  background-color: color-mix(in oklab, var(--volt) 22%, white);
+}
+html[data-theme="light"]:not(:has([data-admin])) .now-dot {
+  background-color: var(--volt-text);
+}
+
+/* Brand-coloured tech icons on hover: brand colour on dark; darkened on light so yellow/lime/cyan marks stay visible. */
+.brand-ic {
+  --brand: var(--c);
+}
+html[data-theme="light"]:not(:has([data-admin])) .brand-ic {
+  --brand: color-mix(in oklab, var(--c) 62%, #000);
+}
+
+/* Light theme: the lime sweep and glow were invisible on white ghost buttons — use the deep green instead. */
+html[data-theme="light"]:not(:has([data-admin])) .btn-ghost::before {
+  background: linear-gradient(110deg, transparent 25%, rgba(74, 107, 0, 0.14) 50%, transparent 75%);
+}
+html[data-theme="light"]:not(:has([data-admin])) .btn-ghost::after {
+  background: radial-gradient(110px circle at var(--x, 50%) var(--y, 50%), rgba(74, 107, 0, 0.12), transparent 65%);
+}
+html[data-theme="light"]:not(:has([data-admin])) .btn-ghost:hover {
+  border-color: rgba(74, 107, 0, 0.45);
+  box-shadow: 0 12px 30px -16px rgba(20, 20, 22, 0.35);
 }

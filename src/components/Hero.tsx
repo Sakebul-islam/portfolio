@@ -49,7 +49,7 @@ export default function Hero() {
   const imgY = reduceMotion ? 0 : desktop ? desktopY : mobileY;
 
   return (
-    <section id="top" className="hero-glow relative overflow-hidden pt-28 pb-20 sm:pt-36">
+    <section className="hero-glow relative overflow-hidden pt-28 pb-20 sm:pt-36">
       <div className="mx-auto grid max-w-[1400px] gap-14 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
         <motion.div style={{ y: textY }} className="lg:col-span-7">
           {profile.available && (

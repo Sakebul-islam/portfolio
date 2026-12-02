@@ -443,18 +443,37 @@ export async function saveJob(_: FormState, form: FormData): Promise<FormState> 
   if (title.length > 120 || company.length > 120) return { error: "Job title and company must be under 120 characters." };
   if (!MONTH.test(start)) return { error: "Start must be a month like 2024-04." };
   if (end && !MONTH.test(end)) return { error: "End must be a month like 2025-06, or tick “I currently work here”." };
+  // Products: "Name | https://link | one-line description | what I did | …" (all but the name optional) — a bad link is reported, not saved.
+  let products: string[];
+  let logo: string;
+  try {
+    logo = safeUrl(str(form, "logo").slice(0, 500), "Logo");
+    products = lines(form, "products")
+      .slice(0, 8)
+      .map((line) => {
+        const [name = "", link = "", about = "", ...points] = line.split("|").map((s) => s.replace(/\s+/g, " ").trim());
+        const url = link ? safeUrl(link, `The link for “${name.slice(0, 40)}”`) : "";
+        const parts = [name.slice(0, 60), url, about.slice(0, 160), ...points.filter(Boolean).slice(0, 8).map((p) => p.slice(0, 300))];
+        return parts.join(" | ").replace(/( \| )+$/, "");
+      })
+      .filter((p) => p && !p.startsWith(" |") && !p.startsWith("|"));
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
   const values = {
     title,
     company,
     monogram: str(form, "monogram").slice(0, 4) || company.slice(0, 2).toUpperCase(),
+    logo,
     type: str(form, "type") || "Full-time",
     mode: str(form, "mode") || "On-site",
     location: str(form, "location").slice(0, 120),
     start,
     end,
     summary: str(form, "summary").slice(0, 600),
-    highlights: lines(form, "highlights").slice(0, 12).map((h) => h.slice(0, 240)),
+    highlights: lines(form, "highlights").slice(0, 12).map((h) => h.slice(0, 400)),
     stack: list(form, "stack").slice(0, 20).map((t) => t.slice(0, 40)),
+    products,
     sortOrder: Math.max(-999, Math.min(999, Number(form.get("sortOrder")) || 0)),
     updatedAt: new Date(),
   };

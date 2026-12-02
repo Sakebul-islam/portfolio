@@ -384,7 +384,7 @@ export function ProjectList({ initial, counts }: { initial: Project[]; counts: R
 /** Home page "Selected work": the admin-picked top projects plus a link to /work. */
 export default function Work({ projects, total }: { projects: Project[]; total: number }) {
   return (
-    <section id="work" className="mx-auto max-w-[1400px] px-5 py-28 sm:px-8">
+    <section id="work" className="mx-auto max-w-[1400px] px-5 py-8 md:py-10 sm:px-8">
       <SectionHead
         index="03"
         label="Selected work"

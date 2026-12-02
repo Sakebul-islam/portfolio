@@ -98,7 +98,7 @@ export default function Contact({ variant = "section" }: { variant?: "section" |
   }
 
   return (
-    <section id="contact" className={`mx-auto max-w-[1400px] px-5 sm:px-8 ${variant === "page" ? "py-16" : "py-28"}`}>
+    <section id="contact" className={`mx-auto max-w-[1400px] px-5 sm:px-8 ${variant === "page" ? "py-16" : "py-8 md:py-10"}`}>
       {variant === "section" && (
         <div className="mb-16 border-t border-line pt-6">
           <p className="label">(06) Contact</p>
