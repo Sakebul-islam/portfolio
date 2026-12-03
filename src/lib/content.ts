@@ -6,7 +6,7 @@
 import { and, asc, desc, eq, getTableColumns, like, lte, max, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db, schema } from "@/db";
-import { jobs as staticJobs, projects as staticProjects, type Job, type Project } from "./data";
+import { jobs as staticJobs, projectKind, projects as staticProjects, type Job, type Project } from "./data";
 
 export const TAGS = { posts: "posts", projects: "projects", jobs: "jobs" } as const;
 
@@ -254,9 +254,15 @@ export async function getProjectDetail(slug: string): Promise<ProjectDetail | nu
   }
 }
 
-/** /work's order: exactly the admin's "Order" field (lowest first), so I decide what leads the list. */
+/**
+ * /work's order: full-stack apps first, in the admin's "Order" (so I decide which leads), then the
+ * templates best-selling first, ties keeping "Order".
+ */
 export async function getWorkProjects(): Promise<Project[]> {
-  return getProjects(); // cached, already sorted by "Order" then id
+  const all = await getProjects(); // cached, sorted by "Order" then id; sort() below is stable
+  const apps = all.filter((p) => projectKind(p) === "fullstack");
+  const templates = all.filter((p) => projectKind(p) !== "fullstack").sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0));
+  return [...apps, ...templates];
 }
 
 /** How many projects the home page's "Selected work" shows (picked in the admin with "Featured"). */
