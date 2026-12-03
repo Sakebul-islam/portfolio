@@ -39,7 +39,7 @@ const human = (s: string) =>
 
 /**
  * Writes the LinkedIn post for a blog post, in the same shape as the hand-written GLM-5.4 post:
- *   a one-line hook · 2–3 sentences on what happened · "What stood out to me as a frontend developer:" with
+ *   a one-line hook · 2–3 sentences on what happened · "What stood out to me as a full-stack developer:" with
  *   3–4 • bullets · "My take: …" · "I wrote up …:" + the post link · topic hashtags + your fixed hashtags.
  * Facts only from the article. Falls back to a plain version built from the post if Gemini is unavailable.
  */
@@ -62,7 +62,7 @@ export async function writeLinkedinPost(post: PostLike): Promise<LinkedinDraft> 
         temperature: 0.6,
         maxOutputTokens: 1200,
         responseMimeType: "application/json",
-        systemInstruction: `You write a LinkedIn post for Sakebul Islam, a Mid-level Frontend Developer (React & Next.js) in Dhaka, sharing his new blog post. It must read like Sakebul wrote it himself: first person, plain everyday words, short sentences, calm and specific, a clear personal opinion. Never sound like AI or marketing.
+        systemInstruction: `You write a LinkedIn post for Sakebul Islam, a full-stack developer (React, Next.js, Node.js) in Dhaka, sharing his new blog post. It must read like Sakebul wrote it himself: first person, plain everyday words, short sentences, calm and specific, a clear personal opinion. Never sound like AI or marketing.
 
 Rules:
 - Facts ONLY from the article. Keep numbers, names and dates exactly as written. Never invent anything.
@@ -104,7 +104,7 @@ Return ONLY JSON:
     ? [
         parts.hook,
         parts.summary,
-        `What stood out to me as a frontend developer:\n\n${parts.points.map((p) => `• ${p}`).join("\n")}`,
+        `What stood out to me as a full-stack developer:\n\n${parts.points.map((p) => `• ${p}`).join("\n")}`,
         parts.take ? `My take: ${/^I\b|^[A-Z]{2}|^[A-Z][a-z]*[A-Z.]/.test(parts.take) ? parts.take : parts.take.charAt(0).toLowerCase() + parts.take.slice(1)}` : "",
         `${cta}\n${url}`,
       ]
@@ -128,7 +128,7 @@ function fallbackText(post: PostLike, link: string) {
     .slice(0, 4);
   return [
     human(post.excerpt) || post.title,
-    points.length >= 2 ? `What stood out to me as a frontend developer:\n\n${points.map((p) => `• ${p}`).join("\n")}` : "",
+    points.length >= 2 ? `What stood out to me as a full-stack developer:\n\n${points.map((p) => `• ${p}`).join("\n")}` : "",
     link,
   ]
     .filter(Boolean)

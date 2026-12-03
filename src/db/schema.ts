@@ -20,7 +20,14 @@ export const posts = pgTable("posts", {
   /** When this post was emailed to newsletter subscribers (null = not yet). */
   newsletterSentAt: timestamp("newsletter_sent_at", { withTimezone: true }),
   ...timestamps,
-});
+},
+  (t) => [
+    // The blog's list queries: published posts, newest first (paginated with LIMIT/OFFSET).
+    index("posts_published_at_idx").on(t.published, t.publishedAt.desc()),
+    // Tag filter (`tags @> ARRAY[tag]`).
+    index("posts_tags_gin_idx").using("gin", t.tags),
+  ],
+);
 
 export const projects = pgTable("projects", {
   id: uuid("id").primaryKey().defaultRandom(),

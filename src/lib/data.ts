@@ -2,7 +2,7 @@
 export const profile = {
   name: "Sakebul Islam",
   short: "Sakebul",
-  role: "Frontend Developer (React & Next.js)",
+  role: "Full-Stack Developer (React, Next.js & Node.js)",
   location: "Dhaka, Bangladesh",
   timeZone: "Asia/Dhaka",
   email: "mdsakebul66@gmail.com",

@@ -27,7 +27,7 @@ import { getProfile } from "@/lib/settings";
 import { getSeo, ldJson } from "@/lib/seo";
 
 const description =
-  "About Sakebul Islam — Mid-level Frontend Developer at Unlocklive IT Limited in Dhaka. React, Next.js and TypeScript interfaces, 40+ ThemeForest templates, the EduFlow LMS full-stack product, and a B.Sc. in CSE from Dhaka International University.";
+  "About Sakebul Islam — full-stack developer in Dhaka (React, Next.js, Node.js, PostgreSQL), Mid-level Frontend Developer at Unlocklive IT Limited. 40+ ThemeForest templates, the EduFlow LMS full-stack product, and a B.Sc. in CSE from Dhaka International University.";
 
 export const metadata: Metadata = {
   title: "About",

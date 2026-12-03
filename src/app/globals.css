@@ -14,7 +14,7 @@
   --ink-2: #111113;
   --ink-3: #18181b;
   --paper: #f4f3ee;
-  --dim: #8b8b91;
+  --dim: #a3a3ab; /* ~7.9:1 on --ink: grey body text stays easy to read */
   --volt: #d4ff3f;
   --iris: #a99bff;
   --line: rgba(244, 243, 238, 0.09);
@@ -191,8 +191,8 @@ body {
 /* Small uppercase mono labels used across sections */
 .label {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
+  font-size: 0.78rem;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--dim);
 }

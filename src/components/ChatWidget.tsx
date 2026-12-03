@@ -24,7 +24,7 @@ const local: { keys: string[]; text: string; link: Link }[] = [
   },
   {
     keys: ["experience", "job", "work", "unlocklive", "themeforest", "envato", "template", "company", "currently"],
-    text: "I'm a Mid-level Frontend Developer at Unlocklive IT Limited in Mirpur, Dhaka — full-time since April 2024. I build production React and Next.js interfaces, including premium website templates for ThemeForest.",
+    text: "I'm a Mid-level Frontend Developer at Unlocklive IT Limited in Mirpur, Dhaka — full-time since April 2024. I build production React and Next.js interfaces there, including premium ThemeForest templates. Outside work I build full-stack apps with Node.js, Express and PostgreSQL.",
     link: { label: "See my experience", href: "/#experience" },
   },
   {

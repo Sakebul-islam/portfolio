@@ -3,9 +3,10 @@
  * Every reader falls back to the static content in data.ts if the database isn't connected,
  * is empty, or errors — so the site never goes blank.
  */
-import { and, asc, desc, eq, getTableColumns, like, lte, max, or, sql } from "drizzle-orm";
+import { and, arrayContains, asc, count, desc, eq, getTableColumns, ilike, like, lte, max, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db, schema } from "@/db";
+import { BLOG_PAGE_SIZE, BLOG_QUERY_MAX } from "./blog";
 import { jobs as staticJobs, projectKind, projects as staticProjects, type Job, type Project } from "./data";
 
 export const TAGS = { posts: "posts", projects: "projects", jobs: "jobs" } as const;
@@ -134,6 +135,107 @@ export async function getPublishedPosts(): Promise<PostSummary[]> {
     cacheLife("seconds");
     return [];
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* Blog index: server-side pagination                                  */
+/* ------------------------------------------------------------------ */
+
+export type BlogTag = { name: string; n: number };
+export type PostsPage = {
+  /** The featured card (newest post) — only on page 1 of the unfiltered list. */
+  featured: PostSummary | null;
+  items: PostSummary[];
+  /** Posts matching the filter (featured included). */
+  total: number;
+  page: number;
+  pages: number;
+  /** The database failed — show "unavailable", don't 404 or index an empty list. */
+  error?: true;
+};
+
+const isPublished = () => and(eq(schema.posts.published, true), lte(schema.posts.publishedAt, new Date()));
+
+/** Every tag on a published post with how many posts use it, most used first. One small aggregate query. */
+export async function getBlogTags(): Promise<BlogTag[]> {
+  "use cache";
+  cacheLife("blog");
+  cacheTag(TAGS.posts);
+  if (!db) return [];
+  try {
+    const res = await db.execute<{ name: string; n: number }>(sql`
+      select t as name, count(distinct ${schema.posts.id})::int as n
+      from ${schema.posts}, unnest(${schema.posts.tags}) as t
+      where ${schema.posts.published} = true and ${schema.posts.publishedAt} <= now()
+      group by t
+      order by n desc, t asc`);
+    return res.rows.map((r) => ({ name: String(r.name), n: Number(r.n) }));
+  } catch (err) {
+    console.error("[content] blog tags", err);
+    cacheLife("seconds");
+    return [];
+  }
+}
+
+/** `%text%` for ILIKE, with the wildcard characters in the visitor's text escaped so they match literally. */
+const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * One page of published posts, filtered by tag and/or search text. Only LIMIT rows are read; the count runs in
+ * parallel. Order is newest first with the id as a tie-breaker, so pages never overlap or skip a post.
+ * Callers pass already-validated input (see the /blog page).
+ */
+async function queryPostsPage(page: number, tag: string | null, q: string): Promise<PostsPage> {
+  if (!db) return { featured: null, items: [], total: 0, page: 1, pages: 1 };
+  const where = and(
+    isPublished(),
+    tag ? arrayContains(schema.posts.tags, [tag]) : undefined,
+    q
+      ? or(
+          ilike(schema.posts.title, likePattern(q)),
+          ilike(schema.posts.excerpt, likePattern(q)),
+          sql`array_to_string(${schema.posts.tags}, ' ') ilike ${likePattern(q)}`,
+        )
+      : undefined,
+  );
+  // Page 1 of the plain list leads with a featured card, so later pages start one post further on.
+  const lead = !tag && !q ? 1 : 0;
+  const offset = page === 1 ? 0 : lead + (page - 1) * BLOG_PAGE_SIZE;
+  const limit = page === 1 ? lead + BLOG_PAGE_SIZE : BLOG_PAGE_SIZE;
+
+  const [rows, [{ total }]] = await Promise.all([
+    db
+      .select(SUMMARY_COLUMNS)
+      .from(schema.posts)
+      .where(where)
+      .orderBy(desc(schema.posts.publishedAt), desc(schema.posts.id))
+      .limit(limit)
+      .offset(offset),
+    db.select({ total: count() }).from(schema.posts).where(where),
+  ]);
+  const posts = rows.map(toSummary);
+  const pages = Math.max(1, Math.ceil(Math.max(0, total - lead) / BLOG_PAGE_SIZE));
+  const featured = page === 1 && lead ? (posts.shift() ?? null) : null;
+  return { featured, items: posts, total, page, pages };
+}
+
+/** A page of the plain or tag-filtered list — cached (tags are checked against the real tag list first, so the cache can't be flooded). */
+export async function getPostsPage(page: number, tag: string | null): Promise<PostsPage> {
+  "use cache";
+  cacheLife("blog");
+  cacheTag(TAGS.posts);
+  try {
+    return await queryPostsPage(page, tag, "");
+  } catch (err) {
+    console.error("[content] posts page", err);
+    cacheLife("seconds");
+    return { featured: null, items: [], total: 0, page, pages: 1, error: true };
+  }
+}
+
+/** A page of search results. Deliberately NOT cached: free text would let anyone fill the cache with junk keys. */
+export async function searchPostsPage(page: number, tag: string | null, q: string): Promise<PostsPage> {
+  return queryPostsPage(page, tag, q.slice(0, BLOG_QUERY_MAX));
 }
 
 /**

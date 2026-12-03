@@ -10,7 +10,7 @@ import { getSeo, ldJson } from "@/lib/seo";
 import { getProfile } from "@/lib/settings";
 
 const description =
-  "Services by Sakebul Islam, a React & Next.js developer in Dhaka: Next.js and React development, Figma to code, full-stack apps and SaaS, and landing pages with speed and SEO work. Remote, worldwide.";
+  "Services by Sakebul Islam, a full-stack developer (React, Next.js, Node.js) in Dhaka: Next.js and React development, Figma to code, full-stack apps and SaaS, and landing pages with speed and SEO work. Remote, worldwide.";
 
 export const metadata: Metadata = {
   title: "Services",
@@ -147,7 +147,7 @@ export default async function ServicesPage() {
                           <span className="font-mono text-sm text-dim">0{i + 1} / 0{services.length}</span>
                         </div>
                         <h2 className="mt-8 text-3xl leading-[1.05] font-medium tracking-tight sm:text-4xl">{s.title}</h2>
-                        <p className="serif mt-3 text-xl text-volt">{s.lead}</p>
+                        <p className="mt-3 text-lg leading-snug font-medium tracking-tight text-volt">{s.lead}</p>
                         <p className="mt-5 leading-relaxed text-dim text-pretty">{s.text}</p>
                         <Link href="/contact" className="btn btn-primary mt-8 h-11 rounded-full px-5 text-sm">
                           Get a quote <ArrowUpRight className="size-4" />

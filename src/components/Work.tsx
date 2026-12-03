@@ -168,7 +168,7 @@ function ProjectCard({
             <span className="label">{String(i + 1).padStart(2, "0")} / {String(total).padStart(2, "0")}</span>
             <span className="flex items-center gap-2">
               {(p.sales ?? 0) > 0 && (
-                <span className="rounded-full border border-volt/30 bg-volt/10 px-2 py-0.5 font-mono text-[0.65rem] text-volt" title="Sales on ThemeForest">
+                <span className="rounded-full border border-volt/30 bg-volt/10 px-2 py-0.5 font-mono text-[0.7rem] text-volt" title="Sales on ThemeForest">
                   {p.sales} sales
                 </span>
               )}
@@ -180,7 +180,7 @@ function ProjectCard({
               {p.title}
             </Link>
           </Heading>
-          <p className="accent-text serif mt-2 text-2xl" style={{ "--accent": p.accent } as React.CSSProperties}>
+          <p className="accent-text mt-3 text-lg leading-snug font-medium tracking-tight sm:text-xl" style={{ "--accent": p.accent } as React.CSSProperties}>
             {p.tag}
           </p>
           <p className="mt-5 leading-relaxed text-dim text-pretty">{p.desc}</p>
@@ -211,7 +211,7 @@ function ProjectCard({
           )}
           <div className="mt-6 flex flex-wrap gap-1.5">
             {p.stack.map((s) => (
-              <span key={s} className="rounded-full border border-line px-2.5 py-1 font-mono text-[0.7rem] text-dim">
+              <span key={s} className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-paper/80">
                 {s}
               </span>
             ))}
@@ -374,7 +374,7 @@ export function ProjectList({ initial, counts }: { initial: Project[]; counts: R
               >
                 {active && <motion.span layoutId="work-filter" className="absolute inset-0 rounded-full bg-paper" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
                 <span className="relative">{f.label}</span>
-                <span className={`relative font-mono text-xs ${active ? "text-ink/60" : "text-dim/70"}`}>{counts[f.key]}</span>
+                <span className={`relative font-mono text-xs ${active ? "text-ink/70" : "text-dim"}`}>{counts[f.key]}</span>
               </button>
             );
           })}

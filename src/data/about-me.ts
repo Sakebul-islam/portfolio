@@ -8,6 +8,7 @@
 export const aboutMe = `
 Birthday: 5 September 2000 (happy to share it; work out my age from today's date if asked).
 Hometown: I'm from Dinajpur Sadar, Dinajpur, Bangladesh — that's my hometown and where I grew up. I currently live in Dhaka for my job.
+Role: Full-stack developer (React, Next.js, TypeScript; Node.js, Express, PostgreSQL, Prisma, Stripe).
 Work: Mid-level Frontend Developer at Unlocklive IT Limited (Mirpur, Dhaka; on-site, full-time) since April 2024. Work includes client web interfaces and premium website templates sold on ThemeForest (Envato Market).
 
 TODO LinkedIn "About" section — paste it here.

@@ -42,11 +42,12 @@ export default async function About() {
         <Reveal className="tile p-7 md:col-span-2 md:row-span-2">
           <p className="label">Who I am</p>
           <p className="mt-6 text-2xl leading-snug tracking-tight text-pretty">
-            Hi, I&apos;m <span className="serif text-volt">Sakebul Islam</span> — a React developer on a
-            journey to mastering full-stack engineering.
+            Hi, I&apos;m <span className="serif text-volt">Sakebul Islam</span> — a full-stack developer
+            with a frontend craftsman&apos;s eye.
           </p>
           <p className="mt-5 leading-relaxed text-dim text-pretty">
-            My core is React.js, Next.js, Node.js, Express.js and MongoDB. I&apos;m a detail-oriented
+            React, Next.js and TypeScript on the front; Node.js, Express, PostgreSQL (Prisma) and
+            Stripe on the back. I&apos;m a detail-oriented
             craftsman who strives for pixel-perfection, from concept to deployment — and I keep
             learning so I stay at the front of what the web can do.
           </p>

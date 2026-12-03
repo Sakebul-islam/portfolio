@@ -108,14 +108,14 @@ async function ProjectDetailPage({ params }: Pick<PageProps<"/work/[slug]">, "pa
             {content ? `Case study · ${p.role} · ${minutes} min read` : [p.role, (p.sales ?? 0) > 0 && `${p.sales} sales on ThemeForest`].filter(Boolean).join(" · ")}
           </p>
           <h1 className="mt-5 text-[clamp(2.6rem,6.5vw,6rem)] leading-[0.95] font-medium tracking-[-0.045em]">{p.title}</h1>
-          <p className="accent-text serif mt-3 text-2xl sm:text-3xl" style={{ "--accent": p.accent } as React.CSSProperties}>
+          <p className="accent-text mt-3 text-xl leading-snug font-medium tracking-tight sm:text-2xl" style={{ "--accent": p.accent } as React.CSSProperties}>
             {p.tag}
           </p>
           <p className="mt-6 max-w-3xl text-xl leading-relaxed text-dim text-pretty">{p.desc}</p>
 
           <div className="mt-8 flex flex-wrap gap-1.5">
             {p.stack.map((s) => (
-              <span key={s} className="rounded-full border border-line px-2.5 py-1 font-mono text-[0.7rem] text-dim">
+              <span key={s} className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-paper/80">
                 {s}
               </span>
             ))}

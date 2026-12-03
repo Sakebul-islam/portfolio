@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { BLOG_PAGE_SIZE } from "@/lib/blog";
 import { shareExists } from "@/lib/media";
 
 /**
@@ -104,6 +105,10 @@ export async function proxy(req: NextRequest) {
   const mangled = raw.match(/^(\/blog\/[a-z0-9-]+)(?:&|%26|;)/i);
   if (mangled) return NextResponse.redirect(new URL(mangled[1], req.url), 301);
 
+  // /blog?page=… must be a plain 1–999 (same rule as the page), and not past the last page. These get a real 404
+  // status here, before the page starts streaming (a streamed page can't change its status afterwards).
+  if (raw === "/blog" && (await blogPageMissing(req))) return hide(req);
+
   const door = secretLogin();
 
   // Secret login address → serve the login page (exact, un-encoded match only).
@@ -141,6 +146,33 @@ export async function proxy(req: NextRequest) {
     return hide(req);
   }
   return adminNext();
+}
+
+/**
+ * True when /blog?page=N can't exist: junk (0, -1, abc, 1e3, 99999…) or a number past the last page.
+ * The page-count check (one small COUNT) runs only for full page loads of page 2+ of the plain or topic list:
+ * in-app navigations and prefetches skip it (the page itself handles those), and so do searches (never indexed).
+ * Same counting as content.ts: 9 per page, plus the featured post on page 1 of the plain list.
+ */
+async function blogPageMissing(req: NextRequest): Promise<boolean> {
+  const sp = req.nextUrl.searchParams;
+  const raw = sp.get("page") ?? "";
+  if (raw === "") return false;
+  if (!/^[1-9]\d{0,2}$/.test(raw)) return true;
+  const page = Number(raw);
+  if (page === 1 || sp.get("q")?.trim() || !db || req.headers.has("rsc") || req.headers.has("next-router-prefetch")) return false;
+  const tag = (sp.get("tag") ?? "").trim().slice(0, 80);
+  try {
+    const res = await db.execute<{ n: number }>(sql`
+      select count(*)::int as n from ${schema.posts}
+      where ${schema.posts.published} = true and ${schema.posts.publishedAt} <= now()
+        and (${tag}::text = '' or exists (select 1 from unnest(${schema.posts.tags}) t where lower(t) = lower(${tag}::text)))`);
+    const total = Number(res.rows[0]?.n ?? 0);
+    const pages = Math.max(1, Math.ceil(Math.max(0, total - (tag ? 0 : 1)) / BLOG_PAGE_SIZE));
+    return page > pages;
+  } catch {
+    return false; // can't check → let the page decide
+  }
 }
 
 /**

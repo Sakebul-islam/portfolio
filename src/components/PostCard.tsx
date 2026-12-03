@@ -58,7 +58,7 @@ function Cover({ post, sizes, className = "", priority = false }: { post: PostSu
 
 function Meta({ post }: { post: PostSummary }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[0.7rem] tracking-wider text-dim uppercase">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs tracking-wide text-dim uppercase">
       <time dateTime={post.publishedAt}>{fmtDate(post.publishedAt)}</time>
       <span className="size-1 rounded-full bg-dim/50" />
       <span className="inline-flex items-center gap-1">

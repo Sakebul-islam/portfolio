@@ -1,29 +1,39 @@
 "use client";
-import { useMemo, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
-import type { PostSummary } from "@/lib/content";
+import { useState } from "react";
+import Link from "next/link";
+import Form from "next/form";
+import { ChevronDown, Search, X } from "lucide-react";
+import type { BlogTag, PostsPage } from "@/lib/content";
+import { BLOG_QUERY_MAX } from "@/lib/blog";
 import PostCard from "./PostCard";
+import BlogPagination, { blogHref } from "./BlogPagination";
 
-/** Client-side tag filter + search over the (already cached) list of published posts. */
-export default function BlogIndex({ posts }: { posts: PostSummary[] }) {
-  const [tag, setTag] = useState<string | null>(null);
-  const [q, setQ] = useState("");
+/**
+ * The /blog list. Everything lives in the URL (?tag=…&q=…&page=…) and the server returns one page at a time,
+ * so links are shareable, the back button works, and it all works without JavaScript too (plain links + a GET form).
+ */
+export default function BlogIndex({
+  tags,
+  tag,
+  q,
+  data,
+  allTotal,
+  notice,
+}: {
+  allTotal: number;
+  tags: BlogTag[];
+  tag: string | null;
+  q: string;
+  data: PostsPage;
+  notice?: string;
+}) {
   const [showAll, setShowAll] = useState(false);
-  // Newest posts first; the rest load on demand (the list grows by one post a day).
-  const PAGE = 9;
-  const [limit, setLimit] = useState(PAGE);
 
-  // Tags ranked by how many posts use them; only the most-used ones show by default.
-  const ranked = useMemo(() => {
-    const count = new Map<string, number>();
-    for (const p of posts) for (const t of p.tags) count.set(t, (count.get(t) ?? 0) + 1);
-    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name, n]) => ({ name, n }));
-  }, [posts]);
+  // Tags ranked by use; only the most-used show by default, the rest A–Z behind "+N more".
   const TOP = 8;
-  const top = ranked.slice(0, TOP);
-  const more = ranked.slice(TOP).sort((a, b) => a.name.localeCompare(b.name));
-  // A tag picked from "More" stays visible in the main row.
-  const pickedExtra = tag && !top.some((t) => t.name === tag) ? ranked.find((t) => t.name === tag) : undefined;
+  const top = tags.slice(0, TOP);
+  const more = tags.slice(TOP).sort((a, b) => a.name.localeCompare(b.name));
+  const pickedExtra = tag && !top.some((t) => t.name === tag) ? tags.find((t) => t.name === tag) : undefined;
   const visible = pickedExtra ? [...top, pickedExtra] : top;
 
   const pill = (active: boolean) =>
@@ -31,104 +41,142 @@ export default function BlogIndex({ posts }: { posts: PostSummary[] }) {
       active ? "border-volt bg-volt text-ink" : "border-line text-dim hover:border-paper/30 hover:text-paper"
     }`;
   const countCls = (active: boolean) => `font-mono text-[11px] ${active ? "text-ink/60" : "text-dim/60"}`;
+  // Picking a tag keeps the search text and starts again at page 1; picking the active tag clears it.
+  const tagHref = (t: string | null) => blogHref({ tag: t, q, page: 1 });
 
-  const filtered = posts.filter(
-    (p) =>
-      (!tag || p.tags.includes(tag)) &&
-      (!q.trim() || `${p.title} ${p.excerpt} ${p.tags.join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())),
-  );
-  const [first, ...rest] = filtered;
-  const filtering = Boolean(tag || q.trim());
-  const list = filtering ? filtered : rest;
-  const shown = list.slice(0, limit);
+  const filtering = Boolean(tag || q);
+  const empty = !data.featured && data.items.length === 0;
 
   return (
     <>
       <div className="mb-10 flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0 flex-1">
-          {/* One tidy row: scrolls sideways on phones, wraps on larger screens. */}
-          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
-            <button onClick={() => setTag(null)} className={pill(tag === null)} aria-pressed={tag === null}>
-              All <span className={countCls(tag === null)}>{posts.length}</span>
-            </button>
+          <nav aria-label="Filter by topic" className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
+            <Link href={tagHref(null)} scroll={false} className={pill(tag === null)} aria-current={tag === null ? "page" : undefined}>
+              All <span className={countCls(tag === null)}>{allTotal}</span>
+            </Link>
             {visible.map((t) => (
-              <button key={t.name} onClick={() => setTag(tag === t.name ? null : t.name)} className={pill(tag === t.name)} aria-pressed={tag === t.name}>
+              <Link
+                key={t.name}
+                href={tagHref(tag === t.name ? null : t.name)}
+                scroll={false}
+                className={pill(tag === t.name)}
+                aria-current={tag === t.name ? "page" : undefined}
+              >
                 {t.name} <span className={countCls(tag === t.name)}>{t.n}</span>
-              </button>
+              </Link>
             ))}
             {more.length > 0 && (
               <button
+                type="button"
                 onClick={() => setShowAll((v) => !v)}
                 aria-expanded={showAll}
+                aria-controls="blog-more-topics"
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-dashed border-line px-3.5 py-1.5 text-sm whitespace-nowrap text-dim transition hover:border-volt/50 hover:text-volt"
               >
                 {showAll ? "Fewer topics" : `+${more.length} more`}
                 <ChevronDown className={`size-3.5 transition-transform duration-300 ${showAll ? "rotate-180" : ""}`} />
               </button>
             )}
-          </div>
+          </nav>
 
           {/* All remaining topics, A–Z, revealed smoothly. */}
-          <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${showAll ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-            <div className="overflow-hidden">
+          <div
+            id="blog-more-topics"
+            className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${showAll ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}
+          >
+            <div className="overflow-hidden" inert={!showAll}>
               <div className="mt-3 flex flex-wrap gap-1.5 rounded-xl border border-line bg-ink-2/60 p-3">
                 {more.map((t) => (
-                  <button
+                  <Link
                     key={t.name}
-                    tabIndex={showAll ? 0 : -1}
-                    onClick={() => setTag(tag === t.name ? null : t.name)}
+                    href={tagHref(tag === t.name ? null : t.name)}
+                    scroll={false}
+                    aria-current={tag === t.name ? "page" : undefined}
                     className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[13px] transition ${
                       tag === t.name ? "bg-volt text-ink" : "text-dim hover:bg-ink-3 hover:text-paper"
                     }`}
                   >
                     {t.name} <span className={countCls(tag === t.name)}>{t.n}</span>
-                  </button>
+                  </Link>
                 ))}
               </div>
             </div>
           </div>
         </div>
-        <label className="flex shrink-0 items-center gap-2 rounded-full border border-line bg-ink-2 px-4 focus-within:border-volt/60 md:w-72">
-          <Search className="size-4 text-dim" />
+
+        {/* A plain GET form: works without JavaScript; with it, next/form navigates client-side. */}
+        <Form action="/blog" scroll={false} role="search" className="flex shrink-0 items-center gap-2 rounded-full border border-line bg-ink-2 px-4 focus-within:border-volt/60 md:w-72">
+          <Search aria-hidden className="size-4 shrink-0 text-dim" />
+          {tag && <input type="hidden" name="tag" value={tag} />}
           <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
+            key={q}
+            type="search"
+            name="q"
+            defaultValue={q}
+            maxLength={BLOG_QUERY_MAX}
             placeholder="Search articles…"
             aria-label="Search articles"
-            className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-dim"
+            enterKeyHint="search"
+            className="h-10 w-full bg-transparent text-sm outline-none placeholder:text-dim [&::-webkit-search-cancel-button]:hidden"
           />
-        </label>
+          {q && (
+            <Link href={blogHref({ tag, q: "", page: 1 })} scroll={false} aria-label="Clear search" className="text-dim transition hover:text-paper">
+              <X className="size-4" />
+            </Link>
+          )}
+        </Form>
       </div>
 
-      {filtered.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-line p-12 text-center text-dim">No articles match that yet.</p>
-      ) : (
-        <div className="space-y-12">
-          {!filtering && first && <PostCard post={first} featured />}
-          {(filtering ? filtered : rest).length > 0 && (
-            <div>
-              {!filtering && (
-                <div className="mb-6 flex items-center gap-4">
-                  <p className="label shrink-0">More articles</p>
-                  <span className="h-px flex-1 bg-line" />
-                </div>
+      <div id="articles" className="scroll-mt-28">
+        {/* Always in the DOM, so screen readers announce the very first filter change too. */}
+        <p className={filtering && !notice ? "mb-6 text-sm text-dim" : "sr-only"} aria-live="polite">
+          {filtering && !notice && (
+            <>
+              {data.total} article{data.total === 1 ? "" : "s"}
+              {tag && (
+                <>
+                  {" "}in <span className="text-paper">{tag}</span>
+                </>
               )}
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {shown.map((p) => (
-                  <PostCard key={p.slug} post={p} />
-                ))}
-              </div>
-              {list.length > shown.length && (
-                <div className="mt-10 flex justify-center">
-                  <button type="button" onClick={() => setLimit((l) => l + PAGE)} className="btn btn-ghost h-11 rounded-full px-6 text-sm">
-                    Show more articles <span className="font-mono text-xs text-dim">{list.length - shown.length} left</span>
-                  </button>
-                </div>
+              {q && (
+                <>
+                  {" "}matching <span className="text-paper">“{q}”</span>
+                </>
               )}
-            </div>
+            </>
           )}
-        </div>
-      )}
+        </p>
+
+        {notice ? (
+          <p className="rounded-2xl border border-dashed border-line p-12 text-center text-dim" role="status">
+            {notice}
+          </p>
+        ) : empty ? (
+          <p className="rounded-2xl border border-dashed border-line p-12 text-center text-dim">No articles match that yet.</p>
+        ) : (
+          <div className="space-y-12">
+            {data.featured && <PostCard post={data.featured} featured />}
+            {data.items.length > 0 && (
+              <div>
+                {data.featured && (
+                  <div className="mb-6 flex items-center gap-4">
+                    <p className="label shrink-0">More articles</p>
+                    <span className="h-px flex-1 bg-line" />
+                  </div>
+                )}
+                <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                  {data.items.map((p) => (
+                    <PostCard key={p.slug} post={p} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {!notice && <BlogPagination page={data.page} pages={data.pages} tag={tag} q={q} />}
+      </div>
     </>
   );
 }

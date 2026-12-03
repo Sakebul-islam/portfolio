@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Sakebul Islam — Portfolio",
     short_name: "Sakebul",
-    description: "React & Next.js developer from Dhaka, Bangladesh.",
+    description: "Full-stack developer (React, Next.js, Node.js) from Dhaka, Bangladesh.",
     start_url: "/",
     display: "standalone",
     background_color: "#0a0a0b",

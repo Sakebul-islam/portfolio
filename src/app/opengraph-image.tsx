@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { getSeo } from "@/lib/seo";
 
 // Share image for the homepage (and default for every page without its own).
-export const alt = "Sakebul Islam — React & Next.js Developer";
+export const alt = "Sakebul Islam — Full-Stack Developer";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -22,7 +22,7 @@ export default async function Image() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
           <div style={{ display: "flex", fontSize: 92, fontWeight: 700, letterSpacing: -3, lineHeight: 1 }}>Sakebul Islam</div>
-          <div style={{ display: "flex", fontSize: 40, color: "#d4ff3f" }}>React & Next.js Developer · Dhaka, Bangladesh</div>
+          <div style={{ display: "flex", fontSize: 40, color: "#d4ff3f" }}>Full-Stack Developer · Dhaka, Bangladesh</div>
         </div>
 
         <div style={{ display: "flex", gap: 14 }}>

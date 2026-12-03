@@ -13,7 +13,7 @@ import { stack } from "@/lib/data";
 export const metadata: Metadata = {
   title: "Experience",
   description:
-    "Work experience of Sakebul Islam — Mid-level Frontend Developer at Unlocklive IT Limited (Dhaka), building React & Next.js interfaces and ThemeForest templates, plus full-stack MERN projects.",
+    "Work experience of Sakebul Islam — Mid-level Frontend Developer at Unlocklive IT Limited (Dhaka), building React & Next.js interfaces and ThemeForest templates, plus full-stack Node.js and PostgreSQL apps.",
   alternates: { canonical: "/experience" },
 };
 
@@ -76,7 +76,7 @@ export default async function ExperiencePage() {
       <CtaBanner
         title={
           <>
-            Looking for a <span className="serif text-volt">frontend developer?</span>
+            Looking for a <span className="serif text-volt">full-stack developer?</span>
           </>
         }
       />

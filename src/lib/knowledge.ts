@@ -77,7 +77,7 @@ Currently learning (Next Level AI-Driven Software Engineering Bootcamp, in progr
     .map((m) => `${m.title} (${m.detail})`)
     .join("; ")}. Bonus tracks: ${extraTracks.join(", ")}.
 
-About: React developer who loves the craft of interfaces — animation timing, layout rhythm, page speed. Detail-oriented, aims for pixel-perfection from concept to deployment, always learning. Motto: "let's build the future together."
+About: Full-stack developer (React, Next.js, Node.js, Express, PostgreSQL) who loves the craft of interfaces — animation timing, layout rhythm, page speed. Detail-oriented, aims for pixel-perfection from concept to deployment, always learning. Motto: "let's build the future together."
 
 BLOG POSTS (newest first)
 ${blog}

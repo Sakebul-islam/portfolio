@@ -216,8 +216,8 @@ export default function Hero() {
 
           {/* Visible from the very first paint (no fade) — this paragraph is the page's LCP element. */}
           <p className="mt-8 max-w-lg text-lg leading-relaxed text-dim text-pretty">
-            React & Next.js developer in {profile.location}, growing into full-stack, AI-driven
-            engineering. I care about the details users feel — speed, clarity and polish.
+            Full-stack developer in {profile.location}: React and Next.js on the front, Node.js,
+            Express and PostgreSQL on the back. I care about the details users feel — speed, clarity and polish.
           </p>
 
           <motion.div
@@ -309,7 +309,7 @@ export default function Hero() {
             <div className="absolute right-4 bottom-4 left-4 flex items-center justify-between rounded-2xl border border-white/10 bg-ink/80 px-4 py-3 backdrop-blur-md">
               <div>
                 <p className="text-sm font-medium">{profile.name}</p>
-                <p className="label !text-[0.62rem]">Mid-level Frontend Developer</p>
+                <p className="label !text-[0.62rem]">Full-Stack Developer</p>
               </div>
               <a
                 href="#work"

@@ -80,7 +80,7 @@ function buildGraph(
         address: { "@type": "PostalAddress", addressLocality: city, addressCountry: country ?? "Bangladesh" },
         nationality: { "@type": "Country", name: country ?? "Bangladesh" },
         homeLocation: { "@type": "Place", name: "Dinajpur Sadar, Dinajpur, Bangladesh" },
-        knowsAbout: [...stack, "Frontend development", "Web performance", "UI animation", "AI-driven software engineering"],
+        knowsAbout: [...stack, "Full-stack development", "Frontend development", "Backend development", "Web performance", "UI animation", "AI-driven software engineering"],
         knowsLanguage: ["en", "bn"],
         sameAs,
         hasOccupation: {

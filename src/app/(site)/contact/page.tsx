@@ -8,7 +8,7 @@ import { getProfile } from "@/lib/settings";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "Hire Sakebul Islam — React & Next.js developer in Dhaka. Open to full-time roles, freelance projects and collaborations.",
+  description: "Hire Sakebul Islam — full-stack developer (React, Next.js, Node.js) in Dhaka. Open to full-time roles, freelance projects and collaborations.",
   alternates: { canonical: "/contact" },
 };
 
@@ -21,7 +21,7 @@ const steps = [
 
 const faqs = [
   { q: "Are you available for full-time roles?", a: "Yes. I'm currently a Mid-level Frontend Developer at Unlocklive IT Limited and open to new opportunities — on-site in Dhaka or remote." },
-  { q: "Do you take freelance projects?", a: "Yes — especially React / Next.js frontends, landing pages, dashboards and full-stack MERN apps." },
+  { q: "Do you take freelance projects?", a: "Yes — full-stack web apps (Next.js, Node.js, PostgreSQL), React / Next.js frontends, dashboards and landing pages." },
   { q: "What's your main stack?", a: "React, Next.js, TypeScript, Tailwind, Node, Express, MongoDB and PostgreSQL. I'm currently adding Docker and AI features (LangChain, RAG)." },
   { q: "Which time zone do you work in?", a: "Dhaka, Bangladesh (GMT+6). I'm flexible about overlapping hours for calls." },
 ];
