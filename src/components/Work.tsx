@@ -4,12 +4,29 @@ import { canOptimize } from "@/lib/images";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion, useScroll, useSpring, useTransform } from "motion/react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Eye } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Eye, Lightbulb } from "lucide-react";
 import { SiGithub } from "react-icons/si";
 import type { Project, ProjectKind } from "@/lib/data";
 import { loadWorkPage } from "@/app/(site)/work/actions";
 import { Reveal, SectionHead } from "./Reveal";
 import { AskAboutButton } from "./ContactDrawer";
+
+/** "Learned **X**" → text with the starred part bold (no HTML is parsed). */
+export function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/\*\*(.+?)\*\*/g).map((part, i) =>
+        i % 2 ? (
+          <strong key={i} className="font-semibold text-paper">
+            {part}
+          </strong>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
+}
 
 const isThemeForest = (url: string) => /^https:\/\/(www\.)?themeforest\.net\//.test(url);
 
@@ -85,9 +102,10 @@ function ProjectCard({
         <motion.div
           ref={shotRef}
           style={on ? { rotateX, rotateY: tilt, scale, y: lift, opacity: fade, clipPath: mask, transformPerspective: 1400 } : undefined}
-          // Centred next to the text: a project with a longer write-up (more features / stack tags) no longer
-          // leaves an empty gap under its image.
-          className={`lg:col-span-8 lg:self-center ${i % 2 ? "lg:order-2" : ""} ${on ? "will-change-transform" : ""}`}
+          // Desktop: the screenshot sticks under the header while the (usually taller) write-up scrolls past,
+          // then leaves with the end of its card, so the next project slides in. /work (showcase) also has a
+          // sticky filter bar ending ~142px down, so the screenshot pins just below it there.
+          className={`lg:sticky ${showcase ? "lg:top-[9.75rem]" : "lg:top-24"} lg:col-span-8 lg:self-start ${i % 2 ? "lg:order-2" : ""} ${on ? "will-change-transform" : ""}`}
         >
         <a
           href={shotHref}
@@ -174,6 +192,23 @@ function ProjectCard({
               </li>
             ))}
           </ul>
+          {!!p.learned?.length && (
+            <div className="mt-6 rounded-xl border border-line bg-paper/[0.03] p-4">
+              <p className="label inline-flex items-center gap-2">
+                <Lightbulb aria-hidden className="size-3.5" style={{ color: p.accent }} /> What I learned
+              </p>
+              <ul className="mt-3 space-y-2 text-sm leading-relaxed text-paper/80">
+                {p.learned.slice(0, 2).map((l) => (
+                  <li key={l} className="flex gap-3">
+                    <span aria-hidden className="mt-2 size-1.5 shrink-0 rounded-full bg-paper/40" />
+                    <span>
+                      <Rich text={l} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="mt-6 flex flex-wrap gap-1.5">
             {p.stack.map((s) => (
               <span key={s} className="rounded-full border border-line px-2.5 py-1 font-mono text-[0.7rem] text-dim">

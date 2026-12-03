@@ -64,14 +64,15 @@ function JobCard({ job, heading: Heading = "h3" }: { job: Job; heading?: "h2" | 
   const current = job.end === null;
   const Sub = Heading === "h2" ? "h3" : "h4";
   return (
-    <article className="tile relative overflow-hidden">
+    // overflow-clip (not hidden): hidden makes the card a scroll container, which stops the left column sticking.
+    <article className="tile relative overflow-clip">
       <div
         aria-hidden
         className="pointer-events-none absolute -top-40 -right-40 size-[28rem] rounded-full bg-volt/10 blur-3xl"
       />
       <div className="relative grid lg:grid-cols-12">
-        {/* Left: role meta */}
-        <div className="border-b border-line p-7 sm:p-10 lg:col-span-5 lg:border-r lg:border-b-0">
+        {/* Left: role meta — stays in view on desktop while the longer right column scrolls past. */}
+        <div className="border-b border-line p-7 sm:p-10 lg:sticky lg:top-20 lg:col-span-5 lg:self-start lg:border-b-0">
           <div className="flex items-center gap-4">
             {job.logo ? (
               // White tile in both themes so a full-colour logo always reads.
@@ -141,7 +142,7 @@ function JobCard({ job, heading: Heading = "h3" }: { job: Job; heading?: "h2" | 
         </div>
 
         {/* Right: what I do */}
-        <div className="p-7 sm:p-10 lg:col-span-7">
+        <div className="p-7 sm:p-10 lg:col-span-7 lg:border-l lg:border-line">
           <p className="label">The role</p>
           <p className="mt-4 text-xl leading-snug tracking-tight text-pretty sm:text-2xl">{job.summary}</p>
 

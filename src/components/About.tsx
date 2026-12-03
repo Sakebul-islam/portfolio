@@ -2,13 +2,26 @@ import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { stack } from "@/lib/data";
 import { getProfile } from "@/lib/settings";
+import { getJobs } from "@/lib/content";
+import { cacheLife } from "next/cache";
+import { yearsSince } from "@/lib/years";
+import YearsSince from "./YearsSince";
 import { Reveal, SectionHead } from "./Reveal";
 import { StackIcon, stackIcons } from "./StackIcon";
 import TextReveal from "./TextReveal";
 import LocalTime from "./LocalTime";
 
+/** Years of experience as of today; cached for a day because Cache Components doesn't allow a bare new Date() in a prerender. */
+async function yearsToday(start: string) {
+  "use cache";
+  cacheLife("days");
+  return yearsSince(start, new Date());
+}
+
 export default async function About() {
-  const profile = await getProfile();
+  const [profile, jobs] = await Promise.all([getProfile(), getJobs()]);
+  // Earliest start across all roles (the jobs are edited in the admin).
+  const start = jobs.map((j) => j.start).sort()[0] ?? "2024-04";
   return (
     <section id="about" className="mx-auto max-w-[1400px] px-5 pt-16 pb-8 sm:px-8 md:pt-20 md:pb-10">
       <SectionHead divider={false} index="01" label="About" title={[<span key="1">A developer who</span>, <span key="2">sweats the <span className="serif">details.</span></span>]} />
@@ -62,7 +75,8 @@ export default async function About() {
           <p className="label">Experience</p>
           <div>
             <p className="text-6xl font-medium tracking-tighter">
-              2.5<span className="text-volt">+</span>
+              <YearsSince start={start} initial={await yearsToday(start)} />
+              <span className="text-volt">+</span>
             </p>
             <p className="mt-1 text-sm text-dim">years shipping production UI at Unlocklive</p>
           </div>

@@ -310,6 +310,7 @@ export async function saveProject(_: FormState, form: FormData): Promise<FormSta
       role: maxLen(str(form, "role"), 80, "Role"),
       description: maxLen(str(form, "description"), 1500, "Description"),
       features: lines(form, "features").slice(0, 12).map((f) => f.slice(0, 200)),
+      learned: lines(form, "learned").slice(0, 8).map((f) => f.slice(0, 300)),
       stack: list(form, "stack").slice(0, 20).map((t) => t.slice(0, 40)),
       imageUrl: safeUrl(str(form, "imageUrl"), "Screenshot"),
       liveUrl: safeUrl(str(form, "liveUrl"), "Live URL"),

@@ -207,6 +207,7 @@ export async function getProjects(): Promise<Project[]> {
       role: r.role,
       desc: r.description,
       features: r.features,
+      learned: r.learned,
       stack: r.stack,
       image: r.imageUrl || "/work/skillup.png",
       live: r.liveUrl,
@@ -253,10 +254,9 @@ export async function getProjectDetail(slug: string): Promise<ProjectDetail | nu
   }
 }
 
-/** /work's order: best-selling first (marketplace sales), then the admin's "Order" for ties and unsold work. */
+/** /work's order: exactly the admin's "Order" field (lowest first), so I decide what leads the list. */
 export async function getWorkProjects(): Promise<Project[]> {
-  const all = await getProjects(); // already in "Order" sequence; sort() is stable
-  return [...all].sort((a, b) => (b.sales ?? 0) - (a.sales ?? 0));
+  return getProjects(); // cached, already sorted by "Order" then id
 }
 
 /** How many projects the home page's "Selected work" shows (picked in the admin with "Featured"). */

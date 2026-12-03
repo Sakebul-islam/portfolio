@@ -18,6 +18,7 @@ const blank: ProjectInput = {
   role: "",
   description: "",
   features: [],
+  learned: [],
   stack: [],
   imageUrl: "",
   liveUrl: "",

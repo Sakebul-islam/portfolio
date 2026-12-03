@@ -46,6 +46,7 @@ export type ProjectInput = {
   role: string;
   description: string;
   features: string[];
+  learned: string[];
   stack: string[];
   imageUrl: string;
   liveUrl: string;
@@ -89,6 +90,9 @@ export default function ProjectEditor({ project, created }: { project: ProjectIn
         </Field>
         <Field label="Key features" hint="One per line.">
           <textarea name="features" defaultValue={project.features.join("\n")} rows={5} className={inputCls} />
+        </Field>
+        <Field label="What I learned" hint="One per line. The first two also show on the project card; wrap a key phrase in **stars** to bold it.">
+          <textarea name="learned" defaultValue={project.learned.join("\n")} rows={5} className={inputCls} />
         </Field>
         <Field label="Tech stack" hint="Comma-separated, e.g. React, Node, MongoDB">
           <input name="stack" defaultValue={project.stack.join(", ")} className={inputCls} />

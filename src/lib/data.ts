@@ -39,6 +39,8 @@ export type Project = {
   role: string;
   desc: string;
   features: string[];
+  /** What I learned building it (shown on the card and the detail page). */
+  learned?: string[];
   stack: string[];
   /** Local path (/work/x.png) or a Cloudinary URL */
   image: string;

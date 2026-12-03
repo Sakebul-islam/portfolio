@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Eye } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Eye, Lightbulb } from "lucide-react";
+import { Rich } from "@/components/Work";
 import { SiGithub } from "react-icons/si";
 import { canOptimize } from "@/lib/images";
 import { getProjectDetail, getProjects, getWorkProjects, readingMinutes } from "@/lib/content";
@@ -170,6 +171,24 @@ async function ProjectDetailPage({ params }: Pick<PageProps<"/work/[slug]">, "pa
                 </li>
               ))}
             </ul>
+          </section>
+        )}
+
+        {!!p.learned?.length && (
+          <section aria-labelledby="learned" className="mx-auto mt-6 max-w-3xl rounded-2xl border border-line bg-ink-2 p-6">
+            <h2 id="learned" className="label mb-4 inline-flex items-center gap-2">
+              <Lightbulb aria-hidden className="size-3.5" style={{ color: p.accent }} /> What I learned
+            </h2>
+            <ol className="space-y-3 text-[0.95rem] leading-relaxed text-paper/80">
+              {p.learned.map((l, i) => (
+                <li key={l} className="flex gap-4">
+                  <span className="font-mono text-sm text-dim">0{i + 1}</span>
+                  <span>
+                    <Rich text={l} />
+                  </span>
+                </li>
+              ))}
+            </ol>
           </section>
         )}
 

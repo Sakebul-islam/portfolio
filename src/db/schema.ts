@@ -30,6 +30,8 @@ export const projects = pgTable("projects", {
   role: text("role").notNull().default(""),
   description: text("description").notNull().default(""),
   features: text("features").array().notNull().default(emptyArray),
+  /** "What I learned" on this project, one point per item. */
+  learned: text("learned").array().notNull().default(emptyArray),
   stack: text("stack").array().notNull().default(emptyArray),
   imageUrl: text("image_url").notNull().default(""),
   liveUrl: text("live_url").notNull().default(""),
