@@ -702,3 +702,118 @@ html[data-theme="light"]:not(:has([data-admin])) .btn-ghost:hover {
   border-color: rgba(74, 107, 0, 0.45);
   box-shadow: 0 12px 30px -16px rgba(20, 20, 22, 0.35);
 }
+
+/* ── Mouse effects (src/components/Effects.tsx + Hero.tsx). Mouse only; off for touch and reduced motion. ── */
+/* Cursor: a dot that tracks the pointer exactly + a ring that trails it and grows over anything clickable. */
+.fx-dot,
+.fx-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  display: none;
+  will-change: transform;
+}
+html.fx-cursor.fx-cursor-on .fx-dot,
+html.fx-cursor.fx-cursor-on .fx-ring {
+  display: block;
+}
+html.fx-cursor-hide .fx-dot,
+html.fx-cursor-hide .fx-ring {
+  opacity: 0;
+}
+.fx-dot > span,
+.fx-ring > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 9999px;
+  translate: -50% -50%;
+}
+.fx-dot > span {
+  width: 8px;
+  height: 8px;
+  background: var(--fx-cursor);
+}
+.fx-ring > span {
+  width: 34px;
+  height: 34px;
+  border: 1.5px solid color-mix(in oklab, var(--fx-cursor) 55%, transparent);
+  transition:
+    scale 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.3s ease,
+    border-color 0.3s ease;
+}
+.fx-ring.is-big > span {
+  scale: 2.1;
+  border-color: color-mix(in oklab, var(--fx-cursor) 35%, transparent);
+  background-color: color-mix(in oklab, var(--fx-cursor) 10%, transparent);
+}
+.fx-ring.is-down > span {
+  scale: 0.8;
+}
+.fx-ring.is-big.is-down > span {
+  scale: 1.8;
+}
+:root {
+  --fx-cursor: #d4ff3f;
+}
+html[data-theme="light"]:not(:has([data-admin])) {
+  --fx-cursor: #4a6b00;
+}
+
+/* 3D tilt toward the pointer on [data-tilt] (angles set by Effects.tsx). */
+[data-tilt] {
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+/* Hero colour field: a lime glow at the pointer, a violet one mirrored opposite, and a grid revealed around the pointer. */
+.hero-field {
+  --mx: 70%;
+  --my: 14%;
+  --field-a: rgba(212, 255, 63, 0.13);
+  --field-b: rgba(169, 155, 255, 0.12);
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(440px 340px at var(--mx) var(--my), var(--field-a), transparent 68%),
+    radial-gradient(540px 400px at calc(100% - var(--mx)) calc(100% - var(--my)), var(--field-b), transparent 68%);
+}
+.hero-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--paper) 7%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in oklab, var(--paper) 7%, transparent) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(300px 240px at var(--mx) var(--my), #000 0%, transparent 72%);
+  mask-image: radial-gradient(300px 240px at var(--mx) var(--my), #000 0%, transparent 72%);
+}
+.hero-field.is-live::after {
+  opacity: 1;
+}
+html[data-theme="light"]:not(:has([data-admin])) .hero-field {
+  --field-a: rgba(150, 200, 0, 0.2);
+  --field-b: rgba(90, 73, 214, 0.1);
+}
+
+/* Hero heading letters: pushed away from the pointer and tilted in 3D (Hero.tsx). */
+.hero-lt {
+  display: inline-block;
+  will-change: transform;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-tilt],
+  .hero-lt {
+    transform: none !important;
+  }
+}

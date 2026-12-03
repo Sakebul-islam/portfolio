@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(powershell -NoProfile -Command \"Get-Content -Raw 'src/app/(site)/blog/[slug]/page.tsx'; Write-Output '=====OG====='; Get-Content -Raw 'src/app/(site)/blog/[slug]/opengraph-image.tsx'\")",
+      "Shell(powershell -NoProfile -Command \"Get-Content -Raw -LiteralPath 'src/app/(site)/blog/[slug]/page.tsx'; Write-Output '=====OG====='; Get-Content -Raw -LiteralPath 'src/app/(site)/blog/[slug]/opengraph-image.tsx'\")",
+      "Shell(powershell -NoProfile -Command \"Get-ChildItem -Name public; Write-Output '---components---'; Get-ChildItem -Name src/components; Write-Output '---ui---'; Get-ChildItem -Name src/components/ui; Write-Output '---admin-comp---'; Get-ChildItem -Name src/components/admin\")",
+      "Shell(npx tsc --noEmit -p tsconfig.json 2 >& 1)",
+      "Shell(Select-Object:*)",
+      "powershell",
+      "Shell(powershell -NoProfile -Command \"Get-ChildItem -Path src -Recurse -Include *.ts,*.tsx | Select-String -Pattern 'import .*\\bPost\\b.*from \\\"@/lib/content\\\"|import type \\{[^}]*\\bPost\\b' | ForEach-Object { $_.Path.Replace((Get-Location).Path + '\\\\','') + ':' + $_.LineNumber + ': ' + $_.Line.Trim() }\")",
+      "Shell(powershell -NoProfile -Command \"Get-ChildItem -Path src/components/PostCard.tsx,src/components/BlogIndex.tsx,src/components/LatestPosts.tsx | Select-String -Pattern '\\bPost\\b' | ForEach-Object { $_.Filename + ':' + $_.LineNumber + ': ' + $_.Line.Trim() }\")",
+      "Shell(powershell -NoProfile -Command \"$p='src/app/(site)/blog/[slug]/page.tsx'; (Get-Content -LiteralPath $p)[54..80]\")",
+      "Shell(powershell -NoProfile -Command \"(Select-String -Path 'src/lib/autoblog/config.ts' -Pattern '^ \\{ label:').Count\")",
+      "Shell(powershell -NoProfile -Command \"Select-String -Path 'src/lib/content.ts' -Pattern 'cacheLife\\(' | ForEach-Object { $_.LineNumber.ToString() + ': ' + $_.Line.Trim() }\")",
+      "Shell(powershell -NoProfile -Command \"$p='src/app/(site)/blog/[slug]/page.tsx'; (Get-Content -LiteralPath $p)[9..12]\")"
+    ],
+    "deny": [],
+    "defaultMode": "default"
+  }
+}

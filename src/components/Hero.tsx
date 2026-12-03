@@ -24,6 +24,37 @@ const floatChips = [
   ...RIGHT.map((name, i) => ({ name, c: `${TOPS_RIGHT[i]} -right-3 sm:-right-6`, d: i * 0.5 + 0.25 })),
 ];
 
+// Heading lines as styled segments, so each letter can react to the pointer (see the effect below).
+const HEADING: { t: string; cls?: string }[][] = [
+  [{ t: "Hi, I'm Sakebul —" }],
+  [{ t: "I build " }, { t: "fast,", cls: "serif text-volt" }],
+  [{ t: "thoughtful", cls: "serif" }, { t: " web products." }],
+];
+const HEADING_TEXT = HEADING.map((l) => l.map((s) => s.t).join("")).join(" ");
+
+/** One line of the heading: words never break; every letter is its own span. */
+function HeadingLine({ segments }: { segments: { t: string; cls?: string }[] }) {
+  return (
+    <>
+      {segments.map((seg, si) =>
+        seg.t.split(/(\s+)/).map((word, wi) =>
+          /^\s+$/.test(word) || !word ? (
+            word
+          ) : (
+            <span key={`${si}-${wi}`} className={`inline-block whitespace-nowrap ${seg.cls ?? ""}`}>
+              {[...word].map((ch, ci) => (
+                <span key={ci} className="hero-lt">
+                  {ch}
+                </span>
+              ))}
+            </span>
+          ),
+        ),
+      )}
+    </>
+  );
+}
+
 export default function Hero() {
   const profile = useProfile();
   const { scrollY } = useScroll();
@@ -48,9 +79,109 @@ export default function Hero() {
   const mobileY = useTransform(portraitProgress, [0, 1], [-20, 20]);
   const imgY = reduceMotion ? 0 : desktop ? desktopY : mobileY;
 
+  // Mouse effects (mouse only, never with reduced motion): the colour field follows the pointer, and the
+  // heading's letters drift away from it with a little 3D tilt. Lines unclip once the intro has played.
+  const sectionRef = useRef<HTMLElement>(null);
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const [introDone, setIntroDone] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setIntroDone(true), 1600);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    const section = sectionRef.current;
+    const field = fieldRef.current;
+    const h1 = headingRef.current;
+    if (!section || !field || !h1 || !introDone) return;
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const letters = [...h1.querySelectorAll<HTMLElement>(".hero-lt")];
+    // Letter centres relative to the heading, measured at rest (no transforms applied).
+    let centres: { x: number; y: number }[] = [];
+    const measure = () => {
+      letters.forEach((l) => (l.style.transform = ""));
+      const h = h1.getBoundingClientRect();
+      centres = letters.map((l) => {
+        const b = l.getBoundingClientRect();
+        return { x: b.left - h.left + b.width / 2, y: b.top - h.top + b.height / 2 };
+      });
+    };
+    measure();
+
+    const R = 240;
+    let px = 0, py = 0, fx = 70, fy = 14, tx = 70, ty = 14;
+    let raf = 0, pending = false, lettersOn = false;
+    field.classList.add("is-live");
+
+    const frame = () => {
+      pending = false;
+      // Field: ease toward the pointer (percent of the hero).
+      fx += (tx - fx) * 0.12;
+      fy += (ty - fy) * 0.12;
+      field.style.setProperty("--mx", `${fx.toFixed(2)}%`);
+      field.style.setProperty("--my", `${fy.toFixed(2)}%`);
+
+      // Letters: only while the pointer is near the heading.
+      const h = h1.getBoundingClientRect();
+      const near = px > h.left - R && px < h.right + R && py > h.top - R && py < h.bottom + R;
+      if (near) {
+        lettersOn = true;
+        for (let i = 0; i < letters.length; i++) {
+          const c = centres[i];
+          const dx = px - (h.left + c.x);
+          const dy = py - (h.top + c.y);
+          const d = Math.hypot(dx, dy);
+          if (d > R) {
+            if (letters[i].style.transform) letters[i].style.transform = "";
+            continue;
+          }
+          const f = 1 - d / R;
+          letters[i].style.transform =
+            `perspective(900px) translate3d(${(-dx * 0.055 * f).toFixed(1)}px, ${(-dy * 0.09 * f).toFixed(1)}px, ${(f * 48).toFixed(1)}px) ` +
+            `rotateY(${(dx * 0.04 * f).toFixed(2)}deg) rotateX(${(-dy * 0.055 * f).toFixed(2)}deg)`;
+        }
+      } else if (lettersOn) {
+        lettersOn = false;
+        letters.forEach((l) => (l.style.transform = ""));
+      }
+      if (Math.abs(tx - fx) + Math.abs(ty - fy) > 0.05) raf = requestAnimationFrame(frame);
+      else raf = 0;
+    };
+    const kick = () => {
+      if (!pending && !raf) {
+        pending = true;
+        raf = requestAnimationFrame(frame);
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse") return;
+      px = e.clientX;
+      py = e.clientY;
+      const r = section.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) return;
+      tx = Math.max(0, Math.min(100, ((px - r.left) / r.width) * 100));
+      ty = Math.max(0, Math.min(100, ((py - r.top) / r.height) * 100));
+      kick();
+    };
+    const onResize = () => setTimeout(measure, 200);
+
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("resize", onResize);
+      letters.forEach((l) => (l.style.transform = ""));
+      field.classList.remove("is-live");
+    };
+  }, [introDone]);
+
   return (
-    <section className="hero-glow relative overflow-hidden pt-28 pb-20 sm:pt-36">
-      <div className="mx-auto grid max-w-[1400px] gap-14 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
+    <section ref={sectionRef} className="hero-glow relative overflow-hidden pt-28 pb-20 sm:pt-36">
+      <div ref={fieldRef} aria-hidden className="hero-field" />
+      <div className="relative mx-auto grid max-w-[1400px] gap-14 px-5 sm:px-8 lg:grid-cols-12 lg:gap-8">
         <motion.div style={{ y: textY }} className="lg:col-span-7">
           {profile.available && (
           <motion.div
@@ -67,24 +198,17 @@ export default function Hero() {
           </motion.div>
           )}
 
-          <h1 className="text-[clamp(2.6rem,6.1vw,6.3rem)] leading-[0.92] font-medium tracking-[-0.045em]">
-            {[
-              <>Hi, I&apos;m Sakebul —</>,
-              <>
-                I build <span className="serif text-volt">fast,</span>
-              </>,
-              <>
-                <span className="serif">thoughtful</span> web products.
-              </>,
-            ].map((line, i) => (
-              <span key={i} className="block overflow-hidden pb-[0.06em]">
+          <h1 ref={headingRef} className="text-[clamp(2.6rem,6.1vw,6.3rem)] leading-[0.92] font-medium tracking-[-0.045em]">
+            <span className="sr-only">{HEADING_TEXT}</span>
+            {HEADING.map((segments, i) => (
+              <span key={i} aria-hidden className={`block pb-[0.06em] ${introDone ? "" : "overflow-hidden"}`}>
                 <motion.span
                   className="block"
                   initial={{ y: "110%" }}
                   animate={{ y: 0 }}
                   transition={{ duration: 1.1, delay: 0.25 + i * 0.1, ease }}
                 >
-                  {line}
+                  <HeadingLine segments={segments} />
                 </motion.span>
               </span>
             ))}
@@ -149,6 +273,7 @@ export default function Hero() {
             transition={{ delay: 0.4, duration: 1.2, ease }}
             className="relative mx-auto aspect-[4/5] w-full max-w-md"
           >
+            <div data-tilt="7" className="relative h-full w-full">
             <div className="absolute inset-0 overflow-hidden rounded-[2rem] bg-gradient-to-br from-volt via-[#b7e34a] to-iris">
               <div className="dot-grid absolute inset-0 opacity-40 mix-blend-multiply" />
               <motion.div style={{ y: imgY }} className="absolute inset-x-0 top-6 -bottom-6">
@@ -193,6 +318,7 @@ export default function Hero() {
               >
                 <ArrowDownRight className="size-4" />
               </a>
+            </div>
             </div>
           </motion.div>
         </div>
