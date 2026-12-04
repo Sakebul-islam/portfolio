@@ -385,6 +385,18 @@ function overlap(a: string, b: string) {
 type Existing = { title: string; tags: string[] };
 const similarTo = (text: string, existing: Existing[], threshold = 0.6) => existing.find((p) => overlap(text, p.title) >= threshold);
 
+/** How many of the newest posts today's main subject (product / company) must differ from. */
+const RECENT_POSTS = 3;
+/** Words of a name, with dots dropped so "Next.js", "NextJS" and "nextjs" all compare equal. */
+const nameWords = (s: string) => s.toLowerCase().split(/[^a-z0-9.+#]+/).map((w) => w.replace(/\./g, "")).filter(Boolean);
+/** True when every word of the subject ("Next.js", "GitHub Copilot") appears as a whole word in the text. */
+function mentionsSubject(text: string, subject: string) {
+  const want = nameWords(subject);
+  if (!want.length) return false;
+  const have = new Set(nameWords(text));
+  return want.every((w) => have.has(w));
+}
+
 /** Every post on the blog (published or draft) + every source URL they already cite. */
 async function existingCoverage() {
   // Only titles/tags (for the duplicate check) and the http(s) URLs cited in the body are needed. The body
@@ -508,8 +520,27 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
     `${freshCount} articles from the last ${cfg.freshHours} hours after removing anything already covered (checked ${existing.length} existing posts) — shortlisted the ${pool.length} most relevant from ${new Set(pool.map((p) => p.source)).size} sources.`,
   );
 
+  type Pick = { ids?: string[]; topic?: string; angle?: string; keyword?: string; tags?: string[]; subject?: string; security?: boolean };
+  // Rotation: today's main product/company must differ from the last few posts (a security issue may repeat).
+  const recent = existing.slice(0, RECENT_POSTS);
+  const accept = async (out: Pick, chosen: FeedItem[], note = ""): Promise<Stage> => {
+    const { gather: _read, ...rest } = research; // the gathered stories aren't needed any more (keeps the row small)
+    void _read;
+    const next: Research = {
+      ...rest,
+      pick: { topic: out.topic!.slice(0, 200), angle: (out.angle ?? "").slice(0, 400), keyword: (out.keyword ?? "").slice(0, 100), tags: (out.tags ?? []).map(String).slice(0, 4) },
+      items: chosen,
+      feedErrors: errors.slice(0, 40),
+    };
+    await saveResearch(id, next, { topic: next.pick!.topic });
+    await addLog(id, `Picked a new topic: “${next.pick!.topic}”${out.subject ? ` (subject: ${out.subject})` : ""} from ${chosen.map((c) => c.source).join(", ")} (checked against ${existing.length} existing posts)${note}.`);
+    return "write";
+  };
+
   const rejectedTopics: string[] = [];
-  for (let attempt = 1; attempt <= 3; attempt++) {
+  const avoidSubjects: string[] = [];
+  let fallback: { out: Pick; chosen: FeedItem[] } | null = null; // best pick that only failed the rotation rule
+  for (let attempt = 1; attempt <= 4; attempt++) {
     const candidates = pool.filter((i) => !rejectedTopics.length || !similarTo(i.title, rejectedTopics.map((t) => ({ title: t, tags: [] })), 0.6));
     if (!candidates.length) break;
     const { text } = await generateGemini({
@@ -519,9 +550,13 @@ async function stageResearch(id: string, cfg: AutoblogConfig, research: Research
 CANDIDATE ARTICLES (id | source | published, hours ago | title | summary):
 ${candidates.map((i) => `${i.id} | ${i.source} | ${i.date.slice(0, 16)}, ${Math.max(0, Math.round((Date.now() - Date.parse(i.date)) / 3_600_000))}h ago | ${i.title} | ${i.summary.slice(0, 220)}`).join("\n")}
 
-EVERY POST ALREADY ON THE BLOG, newest first — never pick the same subject (same product, feature, release, event or main idea), and vary the company/product from the first few:
+THE LAST ${recent.length} POSTS — today's story must be about a DIFFERENT main product, project and company than each of these (unless it is a security vulnerability):
+${recent.map((p) => `- ${p.title}`).join("\n") || "(none)"}
+${avoidSubjects.length ? `\nDO NOT PICK stories mainly about: ${avoidSubjects.join(", ")}` : ""}
+
+EVERY POST ALREADY ON THE BLOG, newest first — never pick the same subject (same product, feature, release, event or main idea):
 ${existing.map((p) => `- ${p.title}${p.tags.length ? ` [${p.tags.join(", ")}]` : ""}`).join("\n") || "(none)"}
-${rejectedTopics.length ? `\nALREADY REJECTED AS DUPLICATES (pick something different): ${rejectedTopics.join("; ")}` : ""}`,
+${rejectedTopics.length ? `\nALREADY REJECTED (pick something different): ${rejectedTopics.join("; ")}` : ""}`,
       config: {
         temperature: 0.4,
         maxOutputTokens: 1200,
@@ -531,26 +566,31 @@ The blog publishes one post EVERY day. Pick the ONE strongest story for today's 
 
 FRESH AND AUTHENTIC ONLY: the NEWS itself must have happened in the last 24 hours — something announced, released, launched, disclosed or reported. Reject tutorials, how-to guides, "mastering X" posts, opinion pieces, roundups, sponsored posts and articles that merely discuss an older release or event, even if the article is new. Prefer the official source (the company's own blog, release notes or changelog) or an established newsroom; never rumours.
 
-PRIORITY when several stories qualify:
-1. Directly affects Sakebul's stack (React, Next.js, Node.js, TypeScript, PostgreSQL, Tailwind, Vercel, Stripe, …) — releases, breaking changes, security issues.
-2. Major AI news for developers — new models, AI coding tools, SDKs, agents.
-3. Major tech-industry news that affects developers — Google, Microsoft, Apple, Meta, Amazon, GitHub, Vercel, Cloudflare.
-4. Other technology and coding news — cloud, databases, browsers, web platform, dev tools.
-Within a level, pick the newest story with the most substance. Vary the subject: don't pick the same company or product as the most recent posts listed below.
+VARIETY (required): the blog rotates across these four areas, all equally important:
+- Coding: framework, language, runtime, database and tool releases or breaking changes (frontend AND backend: React, Next.js, Node.js, TypeScript, PostgreSQL, Docker, Tailwind, Stripe, Vite, Bun, …).
+- AI: new models, AI coding tools, SDKs and agents for developers.
+- Industry: big-tech and platform announcements that affect developers (Google, Microsoft, Apple, Meta, Amazon, GitHub, Vercel, Cloudflare).
+- Technology: cloud, databases, browsers, the web platform, DevOps and security issues that affect web apps.
+Prefer an area that none of the last posts covered. Never pick the same main product, project or company as any of the last posts — e.g. after a Next.js post, no Next.js story; after a Vercel post, no Vercel story — except for a security vulnerability that developers must act on. Within that, pick the newest story with the most substance.
 
 Blog focus: ${cfg.focus}
 Avoid: ${cfg.avoid}
 
 Skip tiny changelog entries unless nothing better exists. Use 1 main article plus up to 2 closely related ones (same story) as sources.
+Tags: 2–4 short tags about what the story is actually about. Don't add React, Next.js or other stack names unless the story is mainly about them.
 Return ONLY JSON:
-{"skip": false, "ids": ["s3","s7"], "topic": "short topic", "angle": "what it means for web and full-stack developers", "keyword": "main SEO keyword phrase", "tags": ["2-4 short tags"]}
+{"skip": false, "ids": ["s3","s7"], "topic": "short topic", "subject": "the ONE main product, project or company the story is about, e.g. \\"Next.js\\", \\"Docker\\", \\"Claude\\"", "security": false, "angle": "what it means for web and full-stack developers", "keyword": "main SEO keyword phrase", "tags": ["2-4 short tags"]}
+"security" is true only when the story is a security vulnerability or patch developers must act on.
 Only if NO candidate is fresh, authentic news that fits the focus, return {"skip": true, "reason": "…"}.`,
       },
       firstTokenMs: 10_000,
       totalMs: 40_000,
     });
-    const out = parseJson<{ skip?: boolean; reason?: string; ids?: string[]; topic?: string; angle?: string; keyword?: string; tags?: string[] }>(text);
-    if (out.skip) throw new NoNewsError(`No fresh, authentic news that fits yet: ${out.reason ?? "no reason given"}`);
+    const out = parseJson<Pick & { skip?: boolean; reason?: string }>(text);
+    if (out.skip) {
+      if (fallback) break; // a good story exists — it only repeats a recent subject
+      throw new NoNewsError(`No fresh, authentic news that fits yet: ${out.reason ?? "no reason given"}`);
+    }
     const chosen = (out.ids ?? []).map((x) => candidates.find((i) => i.id === x)).filter(Boolean).slice(0, 3) as FeedItem[];
     if (!chosen.length || !out.topic) continue;
 
@@ -565,18 +605,22 @@ Only if NO candidate is fresh, authentic news that fits the focus, return {"skip
       continue;
     }
 
-    const { gather: _read, ...rest } = research; // the gathered stories aren't needed any more (keeps the row small)
-    void _read;
-    const next: Research = {
-      ...rest,
-      pick: { topic: out.topic.slice(0, 200), angle: (out.angle ?? "").slice(0, 400), keyword: (out.keyword ?? "").slice(0, 100), tags: (out.tags ?? []).map(String).slice(0, 4) },
-      items: chosen,
-      feedErrors: errors.slice(0, 40),
-    };
-    await saveResearch(id, next, { topic: next.pick!.topic });
-    await addLog(id, `Picked a new topic: “${next.pick!.topic}” from ${chosen.map((c) => c.source).join(", ")} (checked against ${existing.length} existing posts).`);
-    return "write";
+    // Rotation rule, enforced in code: same main subject as one of the last posts → pick again.
+    const subject = String(out.subject ?? "").trim().slice(0, 60);
+    const repeat = subject && !out.security ? recent.find((p) => mentionsSubject(p.title, subject)) : undefined;
+    if (repeat) {
+      fallback ??= { out, chosen };
+      avoidSubjects.push(subject);
+      rejectedTopics.push(out.topic);
+      pool = pool.filter((i) => !chosen.includes(i) && !mentionsSubject(i.title, subject));
+      await addLog(id, `↺ “${out.topic}” is about ${subject} again (recent post: “${repeat.title}”) — picking a different subject for variety.`);
+      continue;
+    }
+
+    return accept(out, chosen);
   }
+  // Every other story was a duplicate or unsuitable: better a repeated subject than no post today.
+  if (fallback) return accept(fallback.out, fallback.chosen, " — no other fresh story today, so the subject repeats");
   throw new NoNewsError("Couldn't find a topic the blog hasn't covered yet — will retry.");
 }
 
@@ -868,7 +912,8 @@ Main keyword: ${pick.keyword}
 Tone: ${cfg.tone}. Length: ${WORDS[cfg.length]} words — this is required, and short articles are rejected. Plan it as ${PLAN[cfg.length]}. If the sources are short (e.g. a changelog), reach the length with widely known, uncontroversial background (what the technology is, how it works, why it matters, how to adopt it step by step, common pitfalls) — never with new "facts" about the news itself.
 
 Accuracy rules (most important):
-- Use ONLY facts stated in the SOURCES. Never invent versions, numbers, dates, quotes, benchmarks, APIs, flags or code that the sources don't support. Attribute claims ("according to the Next.js team…").
+- Use ONLY facts stated in the SOURCES. Never invent versions, numbers, dates, quotes, benchmarks, APIs, flags or code that the sources don't support. Attribute claims ("according to the Docker team…").
+- Stay on the story's own subject. Mention React, Next.js or other stack names only where the sources do or where the impact on them is concrete — never force them into a story about something else.
 - First person as Sakebul is fine for opinions and recommendations, but NEVER invent personal experiences, clients, employers' details or results.
 - Code only if it is generic and certainly correct (e.g. an install command with the version from the sources). Fenced code blocks need a language tag.
 
@@ -891,7 +936,7 @@ GEO (so AI assistants like ChatGPT, Perplexity, Gemini and Google AI Overviews c
 - "## FAQ": the number of questions in the plan, each as "### <question>?" followed by a 2–3 sentence answer that stands alone. Use real questions developers search for; facts only from the SOURCES or widely known background.
 - Do NOT add a title heading or a Sources section — they are added automatically.
 
-Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4), "content": string (Markdown body), "imageQueries": string[] (3 searches for a free photo library (mostly Flickr photos), 2-3 plain words each, naming CONCRETE things a camera can photograph that fit THIS article — objects, devices, places or activities, most specific first. Good: "padlock keyboard", "server rack", "smartphone screen", "laptop code", "credit card laptop", "team meeting whiteboard". Bad (abstract, finds nothing useful): "web browser interface", "modern software development", "digital transformation". No brand, product or person names)}`,
+Return ONLY JSON: {"title": string, "excerpt": string, "tags": string[] (2-4 tags about what the article is mainly about — no stack names like Next.js or React unless the article is about them), "content": string (Markdown body), "imageQueries": string[] (3 searches for a free photo library (mostly Flickr photos), 2-3 plain words each, naming CONCRETE things a camera can photograph that fit THIS article — objects, devices, places or activities, most specific first. Good: "padlock keyboard", "server rack", "smartphone screen", "laptop code", "credit card laptop", "team meeting whiteboard". Bad (abstract, finds nothing useful): "web browser interface", "modern software development", "digital transformation". No brand, product or person names)}`,
     },
     firstTokenMs: 12_000,
     totalMs: 90_000,

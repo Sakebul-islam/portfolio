@@ -186,6 +186,11 @@ const BASE_TERMS = [
   "firefox", "webkit", "frontend", "front-end", "web", "vite", "npm", "performance", "accessibility", "a11y", "webassembly",
   "wasm", "ai", "llm", "copilot", "agent", "agents", "security", "vulnerability", "framework", "release", "tailwind", "svelte",
   "vue", "astro", "deno", "bun", "vercel", "cloudflare", "api", "developer", "developers",
+  // backend, data and ops — the full stack, not only the frontend
+  "express", "postgres", "postgresql", "database", "sql", "prisma", "drizzle", "redis", "docker", "kubernetes",
+  "aws", "serverless", "stripe", "github", "devops",
+  // AI for developers
+  "openai", "anthropic", "claude", "gemini", "gpt",
 ];
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
