@@ -24,7 +24,7 @@ export default async function Home() {
       <TechMarquee />
       <About />
       <Experience jobs={jobs} />
-      <Work projects={featured.slice(0, 3)} total={all.length} />
+      <Work projects={featured} total={all.length} />
       <Learning />
       <LatestPosts posts={posts.slice(0, 3)} />
       <Testimonials items={testimonials} />
