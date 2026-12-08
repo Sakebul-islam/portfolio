@@ -817,3 +817,30 @@ html[data-theme="light"]:not(:has([data-admin])) .hero-field {
     transform: none !important;
   }
 }
+
+/* Hero extras (Hero.tsx / HeroCanvas.tsx): the dot field fades out at its edges, chips float at different
+   depths with the mouse (--hx/--hy set by Hero), and the corner badge spins. */
+.hero-canvas {
+  -webkit-mask-image: radial-gradient(120% 95% at 60% 35%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(120% 95% at 60% 35%, #000 35%, transparent 100%);
+}
+.hero-depth {
+  transform: translate3d(calc(var(--hx, 0) * var(--depth, 0) * -1px), calc(var(--hy, 0) * var(--depth, 0) * -1px), 0);
+}
+.hero-spin {
+  animation: hero-spin 20s linear infinite;
+  transform-origin: 50% 50%;
+}
+@keyframes hero-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-spin {
+    animation: none;
+  }
+  .hero-depth {
+    transform: none;
+  }
+}
