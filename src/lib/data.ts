@@ -193,6 +193,6 @@ export const extraTracks = ["System Design", "NestJS", "Vitest & Supertest", "AW
 
 export const stack = [
   "React", "Next.js", "TypeScript", "JavaScript", "Node.js", "Express", "MongoDB",
-  "PostgreSQL", "Drizzle", "Tailwind", "Firebase", "Stripe", "Docker", "Nginx",
+  "PostgreSQL", "Prisma", "Drizzle", "Tailwind", "Firebase", "Stripe", "Docker", "Nginx",
   "LangChain", "Git", "Figma", "Vercel",
 ];

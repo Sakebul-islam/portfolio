@@ -60,8 +60,8 @@ const services = [
   {
     icon: Layers,
     title: "Full-stack products",
-    text: "End-to-end apps with authentication, payments, role-based dashboards and REST APIs, on Node and Express with MongoDB or PostgreSQL.",
-    tags: ["Node.js", "Express", "PostgreSQL", "MongoDB"],
+    text: "End-to-end apps with authentication, payments, role-based dashboards and REST APIs, on Node and Express with MongoDB or PostgreSQL (Prisma).",
+    tags: ["Node.js", "Express", "PostgreSQL", "Prisma", "MongoDB"],
   },
   {
     icon: LayoutTemplate,

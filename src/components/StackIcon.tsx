@@ -1,7 +1,7 @@
 import type { IconType } from "react-icons";
 import {
   SiDocker, SiDrizzle, SiExpress, SiFigma, SiFirebase, SiGit, SiJavascript, SiLangchain,
-  SiAxios, SiMongodb, SiNextdotjs, SiNginx, SiNodedotjs, SiPostgresql, SiReact, SiRedis, SiShadcnui, SiStripe,
+  SiAxios, SiMongodb, SiNextdotjs, SiNginx, SiNodedotjs, SiPostgresql, SiPrisma, SiReact, SiRedis, SiShadcnui, SiStripe,
   SiTailwindcss, SiTypescript, SiVercel,
 } from "react-icons/si";
 
@@ -18,6 +18,7 @@ export const stackIcons: Record<string, { Icon: IconType; color: string }> = {
   Axios: { Icon: SiAxios, color: "#5A29E4" },
   MongoDB: { Icon: SiMongodb, color: "#47A248" },
   PostgreSQL: { Icon: SiPostgresql, color: "#4169E1" },
+  Prisma: { Icon: SiPrisma, color: "var(--paper)" },
   Drizzle: { Icon: SiDrizzle, color: "#C5F74F" },
   Tailwind: { Icon: SiTailwindcss, color: "#06B6D4" },
   Firebase: { Icon: SiFirebase, color: "#FFCA28" },

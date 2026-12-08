@@ -57,10 +57,10 @@ export const services: Service[] = [
     includes: [
       "**Authentication** with user roles and **OTP sign-in**",
       "**Stripe payments** and **role-based dashboards** for admins, staff and customers",
-      "**REST APIs** on Node.js and Express with **PostgreSQL** or **MongoDB**, and **Redis** caching",
+      "**REST APIs** on Node.js and Express with **PostgreSQL** (**Prisma**) or **MongoDB**, and **Redis** caching",
       "**Third-party integrations** — OAuth sign-in, social networks and exchange APIs",
     ],
-    stack: ["Node.js", "Express", "PostgreSQL", "MongoDB", "Redis", "Stripe"],
+    stack: ["Node.js", "Express", "PostgreSQL", "Prisma", "MongoDB", "Redis", "Stripe"],
     proof: [
       { label: "EduFlow LMS case study", href: "/work/eduflow-lms" },
       { label: "Muckard & PostGhost work", href: "/experience" },

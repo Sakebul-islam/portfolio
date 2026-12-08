@@ -22,7 +22,7 @@ const steps = [
 const faqs = [
   { q: "Are you available for full-time roles?", a: "Yes. I'm currently a Mid-level Frontend Developer at Unlocklive IT Limited and open to new opportunities — on-site in Dhaka or remote." },
   { q: "Do you take freelance projects?", a: "Yes — full-stack web apps (Next.js, Node.js, PostgreSQL), React / Next.js frontends, dashboards and landing pages." },
-  { q: "What's your main stack?", a: "React, Next.js, TypeScript, Tailwind, Node, Express, MongoDB and PostgreSQL. I'm currently adding Docker and AI features (LangChain, RAG)." },
+  { q: "What's your main stack?", a: "React, Next.js, TypeScript, Tailwind, Node, Express, MongoDB and PostgreSQL with Prisma. I'm currently adding Docker and AI features (LangChain, RAG)." },
   { q: "Which time zone do you work in?", a: "Dhaka, Bangladesh (GMT+6). I'm flexible about overlapping hours for calls." },
 ];
 

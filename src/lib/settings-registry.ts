@@ -60,7 +60,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "seo.siteUrl", label: "Site URL", group: "seo", type: "url", default: "https://sakebul.com", public: true, hint: "Your live domain — used for canonical links, sitemap and share images." },
   { key: "seo.title", label: "Site title", group: "seo", default: "Sakebul Islam — Full-Stack Developer in Dhaka", public: true, hint: "Shown in Google results and browser tabs (≈ 50–60 characters)." },
   { key: "seo.description", label: "Meta description", group: "seo", type: "textarea", default: "Sakebul Islam is a full-stack developer from Dhaka, Bangladesh: React, Next.js and TypeScript on the front, Node.js, Express and PostgreSQL on the back. Mid-level Frontend Developer at Unlocklive IT Limited.", public: true, hint: "≈ 140–160 characters. Used by Google and AI assistants." },
-  { key: "seo.keywords", label: "Keywords", group: "seo", default: "Sakebul Islam, full-stack developer, full-stack developer Bangladesh, React developer, Next.js developer, Node.js developer, PostgreSQL, web developer Dhaka, portfolio", public: true, hint: "Comma-separated." },
+  { key: "seo.keywords", label: "Keywords", group: "seo", default: "Sakebul Islam, full-stack developer, full-stack developer Bangladesh, React developer, Next.js developer, Node.js developer, PostgreSQL, Prisma ORM, web developer Dhaka, portfolio", public: true, hint: "Comma-separated." },
   { key: "seo.googleVerification", label: "Google Search Console code", group: "seo", public: true, placeholder: "content value of the google-site-verification meta tag" },
   { key: "seo.bingVerification", label: "Bing Webmaster code", group: "seo", public: true, placeholder: "content value of the msvalidate.01 meta tag" },
   {

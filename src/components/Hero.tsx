@@ -274,7 +274,7 @@ export default function Hero() {
           {/* Visible from the very first paint (no fade) — this paragraph is the page's LCP element. */}
           <p className="mt-8 max-w-lg text-lg leading-relaxed text-dim text-pretty">
             Full-stack developer in {profile.location}: React and Next.js on the front, Node.js,
-            Express and PostgreSQL on the back. I care about the details users feel — speed, clarity and polish.
+            Express, PostgreSQL and Prisma on the back. I care about the details users feel — speed, clarity and polish.
           </p>
 
           <motion.div
