@@ -18,18 +18,18 @@ export function openChat(question?: string) {
 /* ── Offline answers: used only when the AI isn't configured or fails ── */
 const local: { keys: string[]; text: string; link: Link }[] = [
   {
-    keys: ["project", "built", "portfolio", "show", "skillup", "kola", "martaxo"],
-    text: "I've shipped three full-stack MERN apps: SkillUP, a learning platform with Stripe payments and role-based dashboards; Kola, a community food-donation platform; and Martaxo, a tech marketplace.",
+    keys: ["project", "built", "portfolio", "show", "roommate", "gearup", "dinevo", "eduflow"],
+    text: "My recent full-stack apps: RoomMate Hub (rooms and roommates, Next.js + Node.js + PostgreSQL + Stripe), GearUp (gear rentals with date-range booking), Dinevo (restaurant ordering on NestJS + Next.js) and EduFlow LMS. I've also shipped premium website templates on ThemeForest.",
     link: { label: "See the work", href: "/work" },
   },
   {
     keys: ["experience", "job", "work", "unlocklive", "themeforest", "envato", "template", "company", "currently"],
-    text: "I'm a Mid-level Frontend Developer at Unlocklive IT Limited in Mirpur, Dhaka — full-time since April 2024. I build production React and Next.js interfaces there, including premium ThemeForest templates. Outside work I build full-stack apps with Node.js, Express and PostgreSQL.",
+    text: "I'm a full-stack developer at Unlocklive IT Limited in Mirpur, Dhaka (job title: Mid-level Frontend Developer), full-time since April 2024. There I've built Next.js dashboards and Node.js, Express, PostgreSQL and Redis APIs for products like Muckard and PostGhost, plus premium ThemeForest templates.",
     link: { label: "See my experience", href: "/#experience" },
   },
   {
     keys: ["stack", "tech", "tool", "skill", "language", "react", "next"],
-    text: "Day to day I use React, Next.js, Tailwind, Node, Express and MongoDB. I'm currently adding TypeScript, PostgreSQL with Drizzle, Docker and LangChain.",
+    text: "Front end: React, Next.js, TypeScript and Tailwind. Back end: Node.js, Express, NestJS, PostgreSQL with Prisma, TypeORM or Drizzle, Redis and Stripe. I'm currently going deeper on Docker, CI/CD and AI systems with LangChain.",
     link: { label: "About me", href: "/about" },
   },
   {
@@ -63,7 +63,7 @@ function localAnswer(q: string): Msg {
 function linkFor(text: string): Link | undefined {
   const t = text.toLowerCase();
   if (/unlocklive|themeforest|experience section|(jr\.|mid-level) frontend/.test(t)) return { label: "See my experience", href: "/#experience" };
-  if (/skillup|kola|martaxo|work section|project/.test(t)) return { label: "See the work", href: "/work" };
+  if (/roommate|gearup|dinevo|eduflow|skillup|kola|martaxo|work section|project/.test(t)) return { label: "See the work", href: "/work" };
   if (/bootcamp|learning section|langchain|rag\b/.test(t)) return { label: "What I'm learning", href: "/#learning" };
   if (/email|hire|contact|opportunit/.test(t)) return { label: "Get in touch", href: "/#contact" };
   return undefined;
