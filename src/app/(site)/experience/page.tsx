@@ -38,7 +38,7 @@ export default async function ExperiencePage() {
           Where I&apos;ve been <span className="serif text-volt">building.</span>
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-dim text-pretty">
-          Production React &amp; Next.js work, premium ThemeForest templates and full-stack MERN projects — plus what I&apos;m learning next.
+          Production React &amp; Next.js work, premium ThemeForest templates and full-stack Next.js and Node.js apps — plus what I&apos;m learning next.
         </p>
 
         <div className="mt-12 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
