@@ -27,7 +27,7 @@ export default async function About() {
       <SectionHead divider={false} index="01" label="About" title={[<span key="1">A developer who</span>, <span key="2">sweats the <span className="serif">details.</span></span>]} />
 
       <div className="mb-24 md:ml-[25%] md:max-w-4xl">
-        <TextReveal text="I started with React and fell in love with the craft of interfaces — the timing of an animation, the rhythm of a layout, the speed of a page. Today I build full-stack products with the MERN stack and I'm leveling up into TypeScript, PostgreSQL, Docker and AI systems." />
+        <TextReveal text="I started with React and fell in love with the craft of interfaces — the timing of an animation, the rhythm of a layout, the speed of a page. Today I build full-stack products with Next.js, Node.js, TypeScript and PostgreSQL with Prisma, and I'm going deeper into Docker, CI/CD and AWS." />
         <Link
           href="/about"
           className="btn btn-ghost btn-magnetic mt-8 h-11 rounded-full px-5 text-sm"

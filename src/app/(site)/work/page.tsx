@@ -10,7 +10,7 @@ import { getSeo, ldJson } from "@/lib/seo";
 export const metadata: Metadata = {
   title: "Work",
   description:
-    "Every project by Sakebul Islam — full-stack MERN web apps plus premium HTML and Next.js website templates sold on ThemeForest, each with a live preview.",
+    "Every project by Sakebul Islam — full-stack Next.js and Node.js web apps plus premium HTML and Next.js website templates sold on ThemeForest, each with a live preview.",
   alternates: { canonical: "/work" },
 };
 
