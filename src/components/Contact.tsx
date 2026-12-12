@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import { ArrowUpRight, Check, CircleAlert, Clock, Copy, LoaderCircle, Mail, MapPin, Phone, Send, ShieldCheck } from "lucide-react";
 import { SiFacebook, SiGithub, SiInstagram, SiX, SiYoutube } from "react-icons/si";
 import { FaLinkedinIn } from "react-icons/fa";
@@ -315,7 +316,7 @@ export default function Contact({ variant = "section" }: { variant?: "section" |
 
               <footer className="flex flex-col-reverse gap-3 border-t border-line px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
                 <p className="flex items-center gap-1.5 text-xs text-dim">
-                  <ShieldCheck className="size-3.5 shrink-0" /> Your details are only used to reply to you.
+                  <ShieldCheck className="size-3.5 shrink-0" /> <span>Your details are only used to reply to you. <Link href="/privacy" className="underline underline-offset-4 hover:text-paper">Privacy</Link></span>
                 </p>
                 <button
                   type="submit"

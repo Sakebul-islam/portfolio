@@ -8,7 +8,7 @@ import { usePathname } from "next/navigation";
  * counted once they are actually shown.
  */
 
-/** localStorage flag set from Admin → Analytics so the owner's own browser isn't counted. */
+/** localStorage flag: visits from this browser aren't recorded. Set on the Privacy page, or from Admin → Analytics for the owner. */
 export const ANALYTICS_OPT_OUT_KEY = "sk:analytics-optout";
 const ENTRY_KEY = "sk:analytics-entry"; // sessionStorage: referrer already sent this session
 const ENDPOINT = "/api/track";
@@ -19,6 +19,15 @@ type Payload = { id: string; path: string; ref?: string; lang?: string; screen?:
 type View = { id: string; path: string; at: number; visibleMs: number; visibleSince: number | null; scroll: number };
 let current: View | null = null;
 let entrySent = false; // fallback when sessionStorage is blocked
+
+/** The visitor (Privacy page) or the owner (admin) switched recording off in this browser. */
+const optedOut = () => {
+  try {
+    return store("localStorage")?.getItem(ANALYTICS_OPT_OUT_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
 
 function store(kind: "localStorage" | "sessionStorage"): Storage | null {
   try {
@@ -59,7 +68,7 @@ function scrollPct() {
 /** Report engagement for the current view (safe to call many times — the server keeps the max). */
 function flush() {
   const v = current;
-  if (!v) return;
+  if (!v || optedOut()) return;
   const ms = v.visibleMs + (v.visibleSince !== null ? performance.now() - v.visibleSince : 0);
   if (ms < 500) return;
   post({ type: "engage", id: v.id, ms: Math.round(ms), scroll: v.scroll });
@@ -97,9 +106,7 @@ function Beacon() {
 
   useEffect(() => {
     if (!pathname) return;
-    try {
-      if (store("localStorage")?.getItem(ANALYTICS_OPT_OUT_KEY) === "1") return;
-    } catch {}
+    if (optedOut()) return;
 
     const doc = document as Document & { prerendering?: boolean };
     const shown = () => !doc.prerendering && doc.visibilityState === "visible";
