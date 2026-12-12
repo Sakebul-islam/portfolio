@@ -49,6 +49,9 @@ export default async function Footer() {
         <span className="flex items-center gap-4">
           <Logo className="text-paper" />
           <span>© 2026</span>
+          <Link href="/privacy" className="underline-offset-4 transition hover:text-paper hover:underline">
+            Privacy
+          </Link>
         </span>
         <span>Designed & built with Next.js</span>
       </div>

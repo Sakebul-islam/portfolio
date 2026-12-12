@@ -194,7 +194,8 @@ export default function ChatWidget() {
               <div className="relative flex-1 leading-tight">
                 <p className="text-sm font-medium">Sakebul&apos;s AI</p>
                 <p className="flex items-center gap-1.5 text-xs text-dim">
-                  <span className="size-1.5 rounded-full bg-volt" /> Answers about my work · Gemini
+                  <span className="size-1.5 rounded-full bg-volt" /> Answers about my work · Gemini ·
+                  <Link href="/privacy" className="underline underline-offset-4 hover:text-paper">Privacy</Link>
                 </p>
               </div>
               {msgs.length > 0 && (
