@@ -57,11 +57,11 @@ export async function sendPostNow(postId: string): Promise<Result> {
     return fail(err);
   }
   await audit("newsletter_queue", true, slug);
-  let message = "Queued — it goes out with the next scheduler run (every 5 minutes).";
+  let message = "Queued. It goes out with the next scheduler run (every 5 minutes).";
   try {
     const summary = await sendNewsletterBatch();
     if (/^newsletter: sent/.test(summary)) message = summary.replace(/^newsletter: /, "Started: ");
-    else if (/Gmail not set up/.test(summary)) message = "Queued — but Gmail isn't set up yet, so nothing can be sent.";
+    else if (/Gmail not set up/.test(summary)) message = "Queued, but Gmail isn't set up yet, so nothing can be sent.";
   } catch (err) {
     console.warn("[newsletter] immediate batch failed", (err as Error).message);
   }

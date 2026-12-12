@@ -29,11 +29,7 @@ export default async function KnowledgePage() {
 
   return (
     <>
-      <PageHead title="AI knowledge" />
-      <p className="-mt-4 mb-6 max-w-3xl text-sm text-dim">
-        Everything the “Ask my AI” assistant knows comes from: your profile &amp; settings, projects, experience and blog posts (all
-        automatic), plus the notes, web sources and GitHub data on this page.
-      </p>
+      <PageHead title="AI knowledge" intro="What the “Ask my AI” chat on your site knows about you, on top of your profile, projects, experience and posts." />
       <KnowledgeEditor
         initial={initial}
         usingFile={!saved}

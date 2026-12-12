@@ -22,7 +22,7 @@ function parseJson(text: string): Partial<Draft> {
     return JSON.parse(cleaned);
   } catch {
     // AiError, so the admin sees this message instead of the generic "AI is busy".
-    const bad = new AiError("The AI's reply came back cut off or malformed — please try again (a shorter length helps).");
+    const bad = new AiError("The AI's reply came back cut off or malformed. Please try again (a shorter length helps).");
     const m = cleaned.match(/\{[\s\S]*\}/);
     if (!m) throw bad;
     try {
@@ -37,15 +37,15 @@ function parseJson(text: string): Partial<Draft> {
 export async function generatePostDraft(req: DraftRequest): Promise<{ draft?: Draft; error?: string }> {
   await requireAdmin();
   const notes = String(req?.notes ?? "").trim();
-  if (notes.length < 20) return { error: "Add a bit more to work with — at least a sentence or two." };
-  if (notes.length > 12_000) return { error: "That's a lot of notes — please keep it under 12,000 characters." };
+  if (notes.length < 20) return { error: "Add a bit more to work with. At least a sentence or two." };
+  if (notes.length > 12_000) return { error: "That's a lot of notes. Please keep it under 12,000 characters." };
 
   const { ip } = await clientInfo();
   const limit = await rateLimit(`ai-writer:${ip}`, 20, 3600);
-  if (!limit.ok) return { error: `AI writer limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `AI writer limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
 
   const key = await getSetting("ai.geminiKey");
-  if (!key) return { error: "Add a Gemini API key in Settings → AI assistant first." };
+  if (!key) return { error: "Add a Gemini API key in Settings > AI assistant first." };
 
   const tone = ["friendly", "professional", "technical", "storytelling"].includes(req.tone) ? req.tone : "friendly";
   const length = (["short", "medium", "long"].includes(req.length) ? req.length : "medium") as DraftRequest["length"];
@@ -74,7 +74,7 @@ Rules:
     const out = parseJson(text);
     const title = String(out.title ?? "").trim().slice(0, 120);
     const content = String(out.content ?? "").trim();
-    if (!title || content.length < 200) throw new AiError("The draft came back incomplete — please try again.");
+    if (!title || content.length < 200) throw new AiError("The draft came back incomplete. Please try again.");
     return {
       draft: {
         title,
@@ -103,10 +103,10 @@ export async function expandKnowledge(input: { note: string; existing: string })
 
   const { ip } = await clientInfo();
   const limit = await rateLimit(`ai-knowledge:${ip}`, 30, 3600);
-  if (!limit.ok) return { error: `Limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `Limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
 
   const key = await getSetting("ai.geminiKey");
-  if (!key) return { error: "Add a Gemini API key in Settings → AI assistant first." };
+  if (!key) return { error: "Add a Gemini API key in Settings > AI assistant first." };
 
   const system = `You maintain the private knowledge file that a portfolio chatbot uses to answer questions about Sakebul Islam.
 Merge the NEW NOTE into the EXISTING KNOWLEDGE and return the full, updated file as plain text.
@@ -131,7 +131,7 @@ Strict honesty rules:
       totalMs: 90_000,
     });
     const text = raw.replace(/^```\w*\s*|```\s*$/g, "").trim();
-    if (text.length < 10) throw new AiError("Empty response — please try again.");
+    if (text.length < 10) throw new AiError("Empty response. Please try again.");
     const before = new Set(existing.split("\n").map((l) => l.trim()).filter(Boolean));
     const added = text.split("\n").filter((l) => l.trim() && !before.has(l.trim())).length;
     return { text, added };

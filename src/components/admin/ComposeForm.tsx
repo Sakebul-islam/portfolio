@@ -99,7 +99,12 @@ export default function ComposeForm({ senders, initial, signature }: { senders: 
   const isEmpty = !draft.to && !draft.cc && !draft.subject && !draft.body;
 
   async function send(form: FormData) {
-    const r = await sendEmail(undefined, form);
+    let r;
+    try {
+      r = await sendEmail(undefined, form);
+    } catch {
+      return void toast.error("Couldn't confirm it was sent. Check your Sent mail before trying again.", { duration: 8000 });
+    }
     if (r?.error) return void toast.error(r.error, { duration: 8000 });
     if (r?.ok) {
       toast.success(`Sent to ${r.sentTo}`);
@@ -116,7 +121,7 @@ export default function ComposeForm({ senders, initial, signature }: { senders: 
   };
 
   const note = !sender
-    ? "Email isn't set up — add Gmail or your domain mailbox in Settings → Email."
+    ? "Email isn't set up. Add Gmail or your domain mailbox in Settings > Email."
     : sender.via === "domain"
       ? `Sends from ${sender.from}`
       : sender.replyTo
@@ -138,7 +143,7 @@ export default function ComposeForm({ senders, initial, signature }: { senders: 
             setDraft(saved);
             setShowCc(Boolean(saved.cc));
           }}
-          className="flex w-full items-center gap-2 rounded-lg border border-volt/30 bg-volt/[0.06] px-3 py-2 text-left text-sm text-volt"
+          className="flex w-full items-center gap-2 rounded-lg border border-line bg-ink-3 px-3 py-2 text-left text-sm text-paper"
         >
           <History className="size-4 shrink-0" />
           <span className="truncate">Restore your unsent draft{saved.subject ? `: “${saved.subject}”` : ""}</span>
@@ -148,7 +153,7 @@ export default function ComposeForm({ senders, initial, signature }: { senders: 
         <span className="mb-1.5 flex items-center justify-between text-xs text-dim">
           To
           {!showCc && (
-            <button type="button" onClick={() => setShowCc(true)} className="text-volt hover:underline">
+            <button type="button" onClick={() => setShowCc(true)} className="text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper">
               Add Cc
             </button>
           )}
@@ -170,7 +175,7 @@ export default function ComposeForm({ senders, initial, signature }: { senders: 
           Message
         </label>
         {/* One box like Gmail's: you type above, your email signature sits underneath and is added when it's sent. */}
-        <div className="rounded-lg border border-line bg-ink transition focus-within:border-volt/60">
+        <div className="rounded-lg border border-line bg-ink transition focus-within:border-paper/40">
           <textarea
             id="compose-body"
             name="body"

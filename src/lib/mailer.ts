@@ -35,7 +35,7 @@ export async function sendMail(opts: {
   headers?: Record<string, string>;
 }) {
   const c = await mailConfig();
-  if (!c.user || !c.pass) throw new Error("Gmail isn't set up (Admin → Settings → Contact form email).");
+  if (!c.user || !c.pass) throw new Error("Gmail isn't set up (Admin > Settings > Contact form email).");
   const id = `${c.user}:${c.pass.length}`;
   if (cached?.id !== id) cached = { id, t: nodemailer.createTransport({ service: "gmail", auth: { user: c.user, pass: c.pass } }) };
   return cached.t.sendMail({
@@ -155,8 +155,8 @@ export async function sendReply(
 ) {
   const senders = await mailSenders();
   const sender = (via && senders.find((x) => x.via === via)) || senders[0];
-  if (!sender) throw new Error("Email isn't set up — add Gmail or your domain mailbox in Admin → Settings → Email.");
-  if (via && sender.via !== via) throw new Error(via === "domain" ? "Your domain mailbox isn't set up (Settings → Email)." : "Gmail isn't set up (Settings → Email).");
+  if (!sender) throw new Error("Email isn't set up. Add Gmail or your domain mailbox in Admin > Settings > Email.");
+  if (via && sender.via !== via) throw new Error(via === "domain" ? "Your domain mailbox isn't set up (Settings > Email)." : "Gmail isn't set up (Settings > Email).");
   const { name } = await mailConfig();
   if (sender.via === "gmail") {
     const info = await sendMail({ ...opts, fromName: name, replyTo: sender.replyTo });

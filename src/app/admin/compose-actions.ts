@@ -51,7 +51,7 @@ export async function sendEmail(_: ComposeState, form: FormData): Promise<Compos
 
   // Generous for real use, but stops a runaway loop or a stolen session from spamming people.
   const limit = await rateLimit("compose:admin", 30, 3600);
-  if (!limit.ok) return { error: `You've sent a lot of emails in a short time — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `You've sent a lot of emails in a short time. Try again in ${waitText(limit.retryAfterSec)}.` };
 
   const profile = await getProfile();
   const { html, text } = personalEmail(body, signatureFromProfile(profile));

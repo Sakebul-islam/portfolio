@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { BrainCircuit, Check, LoaderCircle, MessageCircleQuestion, X } from "lucide-react";
+import Pager, { usePaged } from "@/components/admin/Pager";
 import { addQuestionToKnowledge, dismissChatLog } from "@/app/admin/ai-insights-actions";
 
 export type UnansweredItem = { id: string; question: string; reply: string; when: string; ago: string; inKnowledge: boolean };
@@ -17,6 +18,7 @@ export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [, startTransition] = useTransition();
   const visible = items.filter((i) => !gone.has(i.id));
+  const paged = usePaged(visible, 10);
 
   function addToKnowledge(id: string) {
     setBusy(id);
@@ -30,7 +32,7 @@ export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
           <span className="text-sm">
             {r.already ? "Already in your AI knowledge. " : "Added as a TODO to your AI knowledge. "}
             <Link href="/admin/knowledge" onClick={() => toast.dismiss(t.id)} className="font-medium underline underline-offset-2">
-              Write the answer →
+              Write the answer
             </Link>
           </span>
         ),
@@ -60,19 +62,20 @@ export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
   if (!visible.length) {
     return (
       <p className="flex items-center gap-2 rounded-lg border border-dashed border-line px-4 py-6 text-sm text-dim">
-        <Check className="size-4 text-volt" /> Nothing here — the assistant answered every question in this period.
+        <Check className="size-4 text-ok" /> Every question in this period was answered.
       </p>
     );
   }
 
   return (
+    <>
     <ul className="divide-y divide-line">
-      {visible.map((q) => {
+      {paged.rows.map((q) => {
         const inKnowledge = q.inKnowledge || added.has(q.id);
         return (
           <li key={q.id} className="py-3">
             <div className="flex items-start gap-3">
-              <MessageCircleQuestion className="mt-0.5 size-4 shrink-0 text-iris" />
+              <MessageCircleQuestion className="mt-0.5 size-4 shrink-0 text-dim" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm break-words">{q.question}</p>
                 <p className="mt-1 text-xs text-dim" title={q.when}>
@@ -86,16 +89,16 @@ export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
               {inKnowledge ? (
                 <Link
                   href="/admin/knowledge"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-volt/30 bg-volt/10 px-3 text-xs text-volt hover:brightness-110"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-ink-3 px-3 text-xs text-paper hover:border-paper/30"
                 >
-                  <Check className="size-3.5" /> In AI knowledge — write the answer
+                  <Check className="size-3.5" /> Added. Write the answer
                 </Link>
               ) : (
                 <button
                   type="button"
                   disabled={busy === q.id}
                   onClick={() => addToKnowledge(q.id)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-paper transition hover:border-volt/50 hover:text-volt disabled:opacity-60"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-paper transition hover:border-paper/30 hover:text-paper disabled:opacity-60"
                 >
                   {busy === q.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <BrainCircuit className="size-3.5" />}
                   Add to AI knowledge
@@ -114,5 +117,7 @@ export default function UnansweredList({ items }: { items: UnansweredItem[] }) {
         );
       })}
     </ul>
+    <Pager {...paged.pager} label="Unanswered questions pages" className="mt-3 border-t border-line pt-4" />
+    </>
   );
 }

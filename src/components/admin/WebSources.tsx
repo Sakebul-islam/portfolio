@@ -2,7 +2,7 @@
 import { confirmDialog } from "@/components/admin/confirm";
 import { useState, useTransition } from "react";
 import toast from "react-hot-toast";
-import { ExternalLink, Globe, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, LoaderCircle, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { addWebSource, refreshWebSources, removeWebSource, type WebSource } from "@/app/admin/knowledge-actions";
 import { inputCls } from "./fields";
 
@@ -20,7 +20,7 @@ export default function WebSources({ sources }: { sources: WebSource[] }) {
       const t = toast.loading("Reading the page…");
       const r = await addWebSource(url, label);
       if (r.ok) {
-        toast.success(r.ai ? "Added — facts extracted with AI" : "Added (AI busy — stored a text excerpt; refresh later to summarise)", { id: t, duration: 5000 });
+        toast.success(r.ai ? "Added" : "Added as plain text because the AI is busy. Refresh it later", { id: t, duration: 5000 });
         setUrl("");
         setLabel("");
       } else toast.error(r.error ?? "Failed", { id: t, duration: 7000 });
@@ -41,7 +41,7 @@ export default function WebSources({ sources }: { sources: WebSource[] }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-medium">
-            <Globe className="size-4" /> Web sources
+            Web sources
           </h2>
           <p className="mt-0.5 text-sm text-dim">Public pages about you. The AI reads them and keeps the facts.</p>
         </div>
@@ -71,7 +71,7 @@ export default function WebSources({ sources }: { sources: WebSource[] }) {
           </button>
         </div>
         <p className="text-xs text-dim">
-          Ideas: {IDEAS.join(" · ")}. <span className="text-amber-300/90">{BLOCKED.join(", ")} block automated reading</span> — paste
+          Ideas: {IDEAS.join(" · ")}. <span className="text-amber-300/90">{BLOCKED.join(", ")} block automated reading</span>. Paste
           your About text into Quick add instead.
         </p>
       </div>
@@ -81,10 +81,10 @@ export default function WebSources({ sources }: { sources: WebSource[] }) {
           {sources.map((s) => (
             <li key={s.url} className="p-3 text-sm">
               <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setOpen(open === s.url ? null : s.url)} className="min-w-0 flex-1 truncate text-left font-medium hover:text-volt">
+                <button type="button" onClick={() => setOpen(open === s.url ? null : s.url)} className="min-w-0 flex-1 truncate text-left font-medium hover:text-paper">
                   {s.label}
                 </button>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[0.65rem] ${s.ai ? "bg-volt/15 text-volt" : "bg-amber-400/10 text-amber-300"}`}>
+                <span className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] ${s.ai ? "bg-ink-3 text-paper" : "bg-amber-400/10 text-amber-300"}`}>
                   {s.ai ? "AI summary" : "Excerpt"}
                 </span>
                 <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label="Open page" className="text-dim hover:text-paper">
@@ -106,7 +106,7 @@ export default function WebSources({ sources }: { sources: WebSource[] }) {
                   <Trash2 className="size-3.5" />
                 </button>
               </div>
-              <p className="mt-0.5 truncate font-mono text-xs text-dim">
+              <p className="mt-0.5 truncate text-xs text-dim tabular-nums">
                 {s.url.replace(/^https:\/\//, "")} · read {s.fetchedAt}
               </p>
               {open === s.url && (

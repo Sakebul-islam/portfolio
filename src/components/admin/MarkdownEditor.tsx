@@ -300,7 +300,7 @@ export default function MarkdownEditor({
   return (
     <div className="min-w-0 rounded-xl border border-line bg-ink">
       {/* Top bar: view switch + stats (sticks while you scroll a long post) */}
-      <div className="sticky top-0 z-20 rounded-t-xl border-b border-line bg-ink-2/95 backdrop-blur">
+      <div className="sticky top-0 z-20 rounded-t-xl border-b border-line bg-ink-2/95">
         <div className="flex items-center justify-between gap-3 px-2">
           <div className="flex" role="tablist" aria-label="Editor view">
             {(
@@ -317,14 +317,14 @@ export default function MarkdownEditor({
                 aria-selected={mode === id}
                 onClick={() => onModeChange(id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-sm transition ${
-                  mode === id ? "text-paper shadow-[inset_0_-2px_0_var(--volt)]" : "text-dim hover:text-paper"
+                  mode === id ? "text-paper shadow-[inset_0_-2px_0_var(--paper)]" : "text-dim hover:text-paper"
                 } ${id === "split" ? "max-lg:hidden" : ""}`}
               >
                 <Icon className="size-3.5" /> {label}
               </button>
             ))}
           </div>
-          <span className="hidden pr-2 font-mono text-xs text-dim sm:inline">
+          <span className="hidden pr-2 text-xs text-dim tabular-nums sm:inline">
             {words} words · {Math.max(1, Math.round(words / 220))} min read
           </span>
         </div>
@@ -358,7 +358,7 @@ export default function MarkdownEditor({
                         setMenu(null);
                       }}
                       className={`flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition hover:bg-ink-3 ${
-                        st.id === lineStyle ? "text-volt" : "text-paper"
+                        st.id === lineStyle ? "text-ok" : "text-paper"
                       } ${st.id === "h2" ? "text-lg font-medium" : st.id === "h3" ? "text-base font-medium" : "text-sm"}`}
                     >
                       <st.icon className="size-4 shrink-0 text-dim" /> {st.label}
@@ -425,7 +425,7 @@ export default function MarkdownEditor({
                       role="menuitem"
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => codeBlock(l)}
-                      className="rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-paper transition hover:bg-ink-3 hover:text-volt"
+                      className="rounded-md px-2.5 py-1.5 text-left font-mono text-xs text-paper transition hover:bg-ink-3 hover:text-paper"
                     >
                       {l}
                     </button>

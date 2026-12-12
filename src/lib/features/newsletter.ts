@@ -283,8 +283,8 @@ ${post.excerpt ? `<p style="margin:0 0 22px;font-size:16px;line-height:1.6;color
 export async function sendTestToOwner(): Promise<{ to: string; title: string }> {
   if (!db) throw new Error("Database not connected.");
   const c = await mailConfig();
-  if (!c.user || !c.pass) throw new Error("Gmail isn't set up (Admin → Settings → Contact form email).");
-  if (!c.owner) throw new Error("No owner email set (Settings → Contact form email or Profile email).");
+  if (!c.user || !c.pass) throw new Error("Gmail isn't set up (Admin > Settings > Contact form email).");
+  if (!c.owner) throw new Error("No owner email set (Settings > Contact form email or Profile email).");
   const [post] = await db
     .select({ id: schema.posts.id, slug: schema.posts.slug, title: schema.posts.title, excerpt: schema.posts.excerpt, coverUrl: schema.posts.coverUrl })
     .from(schema.posts)
@@ -423,7 +423,7 @@ async function runBatch(): Promise<string> {
       if (isSystemic(err)) {
         // Don't move the cursor: this person gets it on the next run.
         console.warn("[newsletter] paused —", (err as Error).message);
-        stopReason = `paused — ${(err as Error).message.slice(0, 120)}`;
+        stopReason = `paused: ${(err as Error).message.slice(0, 120)}`;
         break;
       }
       console.warn(`[newsletter] skipped ${s.email}:`, (err as Error).message);

@@ -1,5 +1,6 @@
 "use client";
 import { confirmDialog } from "@/components/admin/confirm";
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -29,7 +30,7 @@ function Stars({ value, onChange }: { value: number; onChange?: (n: number) => v
     return (
       <span role="img" aria-label={`Rated ${value} out of 5`} className="flex gap-0.5">
         {[1, 2, 3, 4, 5].map((n) => (
-          <Star key={n} aria-hidden className={`size-4 ${n <= value ? "fill-volt text-volt" : "text-paper/20"}`} />
+          <Star key={n} aria-hidden className={`size-4 ${n <= value ? "fill-amber-300 text-amber-300" : "text-paper/20"}`} />
         ))}
       </span>
     );
@@ -38,9 +39,9 @@ function Stars({ value, onChange }: { value: number; onChange?: (n: number) => v
     <fieldset className="flex items-center gap-0.5">
       <legend className="sr-only">Rating</legend>
       {[1, 2, 3, 4, 5].map((n) => (
-        <label key={n} className="cursor-pointer rounded p-0.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-volt/70">
+        <label key={n} className="cursor-pointer rounded p-0.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-paper/50">
           <input type="radio" name="rating" value={n} checked={value === n} onChange={() => onChange(n)} className="sr-only" />
-          <Star aria-hidden className={`size-5 ${n <= value ? "fill-volt text-volt" : "text-paper/25"}`} />
+          <Star aria-hidden className={`size-5 ${n <= value ? "fill-amber-300 text-amber-300" : "text-paper/25"}`} />
           <span className="sr-only">
             {n} star{n > 1 ? "s" : ""}
           </span>
@@ -71,7 +72,7 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
 
   if (editing) {
     return (
-      <li className="rounded-2xl border border-volt/30 bg-ink-2 p-5">
+      <li className="rounded-xl border border-line bg-ink-2 p-5">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -88,14 +89,14 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
               ] as const
             ).map(([k, label]) => (
               <label key={k} className="block space-y-1.5">
-                <span className="text-xs font-medium tracking-wide text-paper/80">{label}</span>
+                <span className="text-xs text-dim">{label}</span>
                 <input value={draft[k]} maxLength={80} required={k === "name"} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} className={inputCls} />
               </label>
             ))}
           </div>
           <Stars value={draft.rating} onChange={(rating) => setDraft({ ...draft, rating })} />
           <label className="block space-y-1.5">
-            <span className="flex items-baseline justify-between text-xs font-medium tracking-wide text-paper/80">
+            <span className="flex items-baseline justify-between text-xs text-dim">
               Text <span className="font-mono font-normal text-dim">{draft.text.trim().length} / 1000</span>
             </span>
             <textarea
@@ -128,11 +129,11 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
   }
 
   return (
-    <li className={`rounded-2xl border bg-ink-2 p-5 ${t.featured && t.status === "approved" ? "border-volt/30" : "border-line"}`}>
+    <li className={`rounded-xl border bg-ink-2 p-5 ${t.featured && t.status === "approved" ? "border-paper/20" : "border-line"}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Stars value={t.rating} />
         <span className="flex items-center gap-2 text-xs text-dim">
-          {t.featured && t.status === "approved" && <span className="rounded-full border border-volt/40 bg-volt/10 px-2 py-0.5 text-volt">Featured</span>}
+          {t.featured && t.status === "approved" && <span className="rounded-md border border-line bg-ink-3 px-2 py-0.5 text-paper">Featured</span>}
           <span>Submitted {fmt(t.createdAt)}</span>
         </span>
       </div>
@@ -141,9 +142,9 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
         <span className="font-medium">{t.name}</span>
         {who && <span className="text-dim">{who}</span>}
         {t.email && (
-          <a href={`mailto:${encodeURIComponent(t.email).replace(/%40/g, "@")}`} className="inline-flex items-center gap-1 text-xs text-dim hover:text-paper" title="Private — never shown on the site">
+          <Link href={`/admin/compose?to=${encodeURIComponent(t.email)}`} className="inline-flex items-center gap-1 text-xs text-dim hover:text-paper" title="Write an email from the admin. The address is never shown on the site.">
             <Mail className="size-3.5" /> {t.email}
-          </a>
+          </Link>
         )}
       </div>
 
@@ -152,7 +153,7 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(() => setTestimonialStatus(t.id, "approved"), "Approved — it's on the homepage")}
+            onClick={() => run(() => setTestimonialStatus(t.id, "approved"), "Approved. It's on the homepage")}
             className={`${btn} border-volt bg-volt font-medium text-ink`}
           >
             <Check className="size-4" /> Approve
@@ -163,10 +164,10 @@ export default function TestimonialCard({ t }: { t: AdminTestimonial }) {
             type="button"
             disabled={busy}
             aria-pressed={t.featured}
-            onClick={() => run(() => setTestimonialFeatured(t.id, !t.featured), t.featured ? "No longer featured" : "Featured — shown first")}
-            className={`${btn} ${t.featured ? "border-volt/40 bg-volt/10 text-volt" : "border-line text-dim hover:text-paper"}`}
+            onClick={() => run(() => setTestimonialFeatured(t.id, !t.featured), t.featured ? "No longer featured" : "Featured. It's shown first")}
+            className={`${btn} ${t.featured ? "border-line bg-ink-3 text-paper" : "border-line text-dim hover:text-paper"}`}
           >
-            <Star className={`size-4 ${t.featured ? "fill-volt" : ""}`} /> {t.featured ? "Featured" : "Feature"}
+            <Star className={`size-4 ${t.featured ? "fill-amber-300" : ""}`} /> {t.featured ? "Featured" : "Feature"}
           </button>
         )}
         {t.status !== "rejected" && (

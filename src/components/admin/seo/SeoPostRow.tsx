@@ -13,7 +13,6 @@ import {
   LoaderCircle,
   PenLine,
   ShieldQuestion,
-  Sparkles,
   TriangleAlert,
   Unlink,
   X,
@@ -26,12 +25,12 @@ import ScoreRing from "./ScoreRing";
 const SEV: Record<Severity, { icon: typeof Info; cls: string; label: string }> = {
   error: { icon: CircleAlert, cls: "text-red-300", label: "Error" },
   warn: { icon: TriangleAlert, cls: "text-amber-300", label: "Warning" },
-  info: { icon: Info, cls: "text-iris", label: "Tip" },
+  info: { icon: Info, cls: "text-dim", label: "Tip" },
 };
 
 const STATUS: Record<PostAudit["status"], string> = {
-  published: "bg-volt/15 text-volt",
-  scheduled: "border border-volt/40 text-volt",
+  published: "bg-ink-3 text-paper",
+  scheduled: "border border-line text-dim",
   draft: "bg-ink-3 text-dim",
 };
 
@@ -64,7 +63,7 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
     try {
       return await fn();
     } catch {
-      toast.error("Something went wrong — please try again.");
+      toast.error("Something went wrong. Please try again.");
       return null;
     } finally {
       setBusy(null);
@@ -114,9 +113,9 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="truncate font-medium">{audit.title}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[11px] capitalize ${STATUS[audit.status]}`}>{audit.status}</span>
+            <span className={`rounded-md px-1.5 py-0.5 text-[11px] capitalize ${STATUS[audit.status]}`}>{audit.status}</span>
           </span>
-          <span className="mt-0.5 block truncate font-mono text-xs text-dim">/blog/{audit.slug}</span>
+          <span className="mt-0.5 block truncate text-xs text-dim tabular-nums">/blog/{audit.slug}</span>
           <span className="mt-1 block text-xs text-dim">{audit.issues.length ? counts(audit.issues) : "No issues found"}</span>
         </span>
         <ChevronDown className={`size-4 shrink-0 text-dim transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
@@ -124,7 +123,7 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
 
       {open && (
         <div id={panelId} className="border-t border-line p-4 sm:p-5">
-          <div className="mb-4 flex flex-wrap gap-x-5 gap-y-1 font-mono text-[11px] text-dim">
+          <div className="mb-4 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-dim tabular-nums">
             <span>{audit.stats.words.toLocaleString("en-US")} words</span>
             <span>{audit.stats.headings} sections</span>
             <span>title {audit.stats.titleLen} ch</span>
@@ -142,7 +141,7 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
                     <s.icon className={`mt-0.5 size-4 shrink-0 ${s.cls}`} aria-label={s.label} />
                     <div className="min-w-0">
                       <p className="font-medium">
-                        {i.label} <span className="font-normal text-dim">— {i.detail}</span>
+                        {i.label} <span className="ml-1 font-normal text-dim">{i.detail}</span>
                       </p>
                       <p className="mt-0.5 text-xs text-dim">
                         <span className="text-paper/70">Fix:</span> {i.fix}
@@ -153,17 +152,17 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
               })}
             </ul>
           ) : (
-            <p className="flex items-center gap-2 rounded-lg border border-volt/30 bg-volt/5 p-3 text-sm text-volt">
-              <CircleCheck className="size-4" /> This post passes every check.
+            <p className="flex items-center gap-2 rounded-lg border border-line bg-ink-3 p-3 text-sm text-paper">
+              <CircleCheck className="size-4 text-ok" /> This post passes every check.
             </p>
           )}
 
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" onClick={suggest} disabled={busy !== null || !hasAi} title={hasAi ? undefined : "Add a Gemini key in Settings → AI"} className={`${btn} border-iris/40 text-iris hover:border-iris`}>
-              {busy === "ai" ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-              Fix title & description with AI
+            <button type="button" onClick={suggest} disabled={busy !== null || !hasAi} title={hasAi ? undefined : "Add a Gemini key in Settings > AI"} className={`${btn} border-line text-dim hover:border-paper/30`}>
+              {busy === "ai" ? <LoaderCircle className="size-4 animate-spin" /> : <PenLine className="size-4" />}
+              Fix title and description with AI
             </button>
-            <button type="button" onClick={related} disabled={busy !== null} className={`${btn} ${hasRelated ? "border-volt/40 text-volt hover:border-volt" : ""}`}>
+            <button type="button" onClick={related} disabled={busy !== null} className={`${btn} ${hasRelated ? "border-paper/30 hover:border-paper/30" : ""}`}>
               {busy === "related" ? <LoaderCircle className="size-4 animate-spin" /> : <Link2 className="size-4" />}
               Add related links
             </button>
@@ -172,7 +171,7 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
               {busy === "links" ? "Checking links…" : "Check outbound links"}
             </button>
             <Link href={`/admin/posts/${audit.id}`} className={btn}>
-              <PenLine className="size-4" /> Edit post
+              Edit post
             </Link>
             {audit.status === "published" && (
               <Link href={`/blog/${audit.slug}`} target="_blank" className={`${btn} text-dim`}>
@@ -191,7 +190,7 @@ export default function SeoPostRow({ audit, open, onToggle, hasAi }: { audit: Po
 
 function Counter({ n, min, max }: { n: number; min: number; max: number }) {
   const ok = n >= min && n <= max;
-  return <span className={`font-mono text-[11px] ${ok ? "text-volt" : "text-amber-300"}`}>{n} ch</span>;
+  return <span className={`font-mono text-[11px] ${ok ? "text-ok" : "text-amber-300"}`}>{n} ch</span>;
 }
 
 function Proposal({
@@ -208,10 +207,10 @@ function Proposal({
   applying: boolean;
 }) {
   return (
-    <section aria-label="AI suggestion" className="mt-4 rounded-xl border border-iris/30 bg-iris/[0.05] p-4">
+    <section aria-label="AI suggestion" className="mt-4 rounded-xl border border-line bg-ink-3/40 p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-sm font-medium text-iris">
-          <Sparkles className="size-4" /> AI suggestion — review before applying
+        <p className="flex items-center gap-2 text-sm font-medium text-dim">
+          Suggested by AI
         </p>
         <button type="button" onClick={onCancel} aria-label="Discard suggestion" className="grid size-8 place-items-center rounded-lg text-dim hover:text-paper">
           <X className="size-4" />
@@ -220,7 +219,7 @@ function Proposal({
 
       <div className="mt-3 grid gap-4 lg:grid-cols-2">
         <div className="space-y-3 text-sm">
-          <p className="text-xs font-medium tracking-wide text-dim uppercase">Current</p>
+          <p className="text-xs font-medium text-dim">Current</p>
           <div>
             <p className="text-xs text-dim">Title · {proposal.oldTitle.length} ch</p>
             <p className="mt-1 text-paper/80 line-through decoration-dim/60">{proposal.oldTitle}</p>
@@ -231,7 +230,7 @@ function Proposal({
           </div>
         </div>
         <div className="space-y-3">
-          <p className="text-xs font-medium tracking-wide text-iris uppercase">Suggested (you can edit)</p>
+          <p className="text-xs font-medium text-dim">Suggested (you can edit)</p>
           <label className="block space-y-1">
             <span className="flex items-center justify-between text-xs text-dim">
               Title <Counter n={proposal.title.length} min={1} max={60} />
@@ -274,7 +273,7 @@ function Proposal({
 }
 
 const LINK_STYLE: Record<LinkCheck["status"], { icon: typeof Info; cls: string; label: string }> = {
-  ok: { icon: CircleCheck, cls: "text-volt", label: "Works" },
+  ok: { icon: CircleCheck, cls: "text-ok", label: "Works" },
   broken: { icon: CircleAlert, cls: "text-red-300", label: "Broken" },
   unverified: { icon: ShieldQuestion, cls: "text-amber-300", label: "Couldn't verify" },
 };
@@ -289,7 +288,7 @@ function LinkResults({ results, total, onClose }: { results: LinkCheck[]; total:
         <p className="text-sm font-medium">
           Outbound links{" "}
           <span className="font-normal text-dim">
-            — {n("ok")} working · {n("broken")} broken · {n("unverified")} couldn’t verify
+            {n("ok")} working · {n("broken")} broken · {n("unverified")} couldn’t verify
             {total > results.length && ` · checked the first ${results.length} of ${total}`}
           </span>
         </p>
@@ -307,12 +306,12 @@ function LinkResults({ results, total, onClose }: { results: LinkCheck[]; total:
               <li key={r.url} className="flex items-start gap-2.5 text-sm">
                 <s.icon className={`mt-0.5 size-4 shrink-0 ${s.cls}`} aria-hidden />
                 <div className="min-w-0">
-                  <a href={r.url} target="_blank" rel="noreferrer noopener" className="block truncate text-paper/90 hover:text-volt">
+                  <a href={r.url} target="_blank" rel="noreferrer noopener" className="block truncate text-paper/90 hover:text-paper">
                     {r.url}
                   </a>
                   <p className={`text-xs ${r.status === "ok" ? "text-dim" : s.cls}`}>
                     {s.label}
-                    {r.note && ` — ${r.note}`}
+                    {r.note && `: ${r.note}`}
                   </p>
                 </div>
               </li>

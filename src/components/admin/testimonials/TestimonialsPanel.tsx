@@ -1,14 +1,15 @@
 "use client";
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Check, Copy, Link2, MessageSquareQuote } from "lucide-react";
+import { Check, Copy, MessageSquareQuote } from "lucide-react";
 import TestimonialCard, { type AdminTestimonial } from "./TestimonialCard";
+import Pager, { usePaged } from "@/components/admin/Pager";
 import { inputCls } from "../fields";
 
 type Tab = "pending" | "approved" | "rejected";
 const TABS: { id: Tab; label: string; empty: string }[] = [
   { id: "pending", label: "Pending", empty: "Nothing waiting for review. Share the link below with a happy client." },
-  { id: "approved", label: "Approved", empty: "No approved testimonials yet — the homepage section stays hidden until you approve one." },
+  { id: "approved", label: "Approved", empty: "None approved yet. The homepage section stays hidden until you approve one." },
   { id: "rejected", label: "Rejected", empty: "Nothing rejected." },
 ];
 
@@ -18,7 +19,7 @@ async function copyText(text: string, what: string) {
     toast.success(`${what} copied`);
     return true;
   } catch {
-    toast.error("Couldn't copy — please select the text instead.");
+    toast.error("Couldn't copy. Please select the text instead.");
     return false;
   }
 }
@@ -29,10 +30,11 @@ export default function TestimonialsPanel({ items, shareUrl, ownerName }: { item
   const [tab, setTab] = useState<Tab>(counts.pending || !counts.approved ? "pending" : "approved");
   const [copied, setCopied] = useState(false);
   const [message, setMessage] = useState(
-    `Hi [name], it was great working with you on [project]! If you have two minutes, I'd really appreciate a short testimonial about the experience — it helps future clients a lot:\n\n${shareUrl}\n\nThank you!\n${ownerName}`,
+    `Hi [name], it was great working with you on [project]! If you have two minutes, I'd appreciate a short testimonial about the experience. It helps future clients a lot:\n\n${shareUrl}\n\nThank you!\n${ownerName}`,
   );
 
   const list = items.filter((t) => t.status === tab);
+  const paged = usePaged(list, 10, tab);
   const featuredCount = items.filter((t) => t.status === "approved" && t.featured).length;
 
   return (
@@ -48,9 +50,9 @@ export default function TestimonialsPanel({ items, shareUrl, ownerName }: { item
               aria-selected={tab === t.id}
               aria-controls={`panel-${t.id}`}
               onClick={() => setTab(t.id)}
-              className={`rounded-full border px-3.5 py-1.5 transition ${tab === t.id ? "border-volt bg-volt text-ink" : "border-line text-dim hover:text-paper"}`}
+              className={`rounded-md border px-2.5 py-1.5 transition ${tab === t.id ? "border-transparent bg-ink-3 text-paper" : "border-transparent text-dim hover:text-paper"}`}
             >
-              {t.label} <span className="font-mono text-xs opacity-70">{counts[t.id]}</span>
+              {t.label} <span className="text-xs tabular-nums opacity-70">{counts[t.id]}</span>
             </button>
           ))}
         </div>
@@ -67,20 +69,23 @@ export default function TestimonialsPanel({ items, shareUrl, ownerName }: { item
               {TABS.find((t) => t.id === tab)!.empty}
             </div>
           ) : (
+            <>
             <ul className="space-y-4">
-              {list.map((t) => (
+              {paged.rows.map((t) => (
                 <TestimonialCard key={t.id} t={t} />
               ))}
             </ul>
+            <Pager {...paged.pager} label="Testimonial pages" className="mt-5" />
+            </>
           )}
         </div>
       </div>
 
       {/* ───────── Share ───────── */}
       <aside className="min-w-0">
-        <section className="rounded-2xl border border-line bg-ink-2 p-5 sm:p-6 xl:sticky xl:top-8">
+        <section className="rounded-xl border border-line bg-ink-2 p-5 sm:p-6 xl:sticky xl:top-8">
           <h2 className="flex items-center gap-2 text-base font-medium">
-            <Link2 className="size-4 text-volt" /> Ask a client
+            Ask a client
           </h2>
           <p className="mt-2 text-sm text-dim">Send this private link to someone you&apos;ve worked with. The page isn&apos;t indexed by search engines.</p>
           <div className="mt-4 flex gap-2">
@@ -93,14 +98,14 @@ export default function TestimonialsPanel({ items, shareUrl, ownerName }: { item
                   setTimeout(() => setCopied(false), 1800);
                 }
               }}
-              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition ${copied ? "bg-volt/20 text-volt" : "bg-volt text-ink hover:brightness-95"}`}
+              className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3.5 text-sm font-medium transition ${copied ? "bg-ink-3 text-ok" : "bg-volt text-ink hover:brightness-95"}`}
             >
               {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? "Copied" : "Copy share link"}
             </button>
           </div>
 
           <label className="mt-6 block space-y-1.5">
-            <span className="text-xs font-medium tracking-wide text-paper/80">Message to send with it</span>
+            <span className="text-xs text-dim">Message to send with it</span>
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={9} className={`${inputCls} resize-y leading-relaxed`} />
             <span className="block text-xs text-dim">Replace [name] and [project] before sending.</span>
           </label>

@@ -207,21 +207,21 @@ export function auditPost(p: AuditInput, ctx: { siteUrl?: string; titleCounts?: 
   // Title
   if (!title) add("title-missing", "error", "No title", "The post has no title.", "Add a clear, specific title (30–65 characters).", "ai-meta");
   else if (title.length < tMin)
-    add("title-short", "warn", "Title too short", `${title.length} characters — aim for ${tMin}–${tMax}.`, "Add the main topic and a specific detail so it stands out in search results.", "ai-meta");
+    add("title-short", "warn", "Title too short", `${title.length} characters. Aim for ${tMin}–${tMax}.`, "Add the main topic and a specific detail so it stands out in search results.", "ai-meta");
   else if (title.length > tMax)
-    add("title-long", "warn", "Title too long", `${title.length} characters — Google cuts titles off after about ${tMax}.`, "Shorten it to the essential words; put the main keyword first.", "ai-meta");
+    add("title-long", "warn", "Title too long", `${title.length} characters. Google cuts titles off after about ${tMax}.`, "Shorten it to the essential words; put the main keyword first.", "ai-meta");
 
   // Meta description (excerpt)
   if (!excerpt)
     add("excerpt-missing", "error", "No meta description", "The excerpt is empty, so search engines will pick random text.", `Write a ${eMin}–${eMax} character summary that makes people want to click.`, "ai-meta");
   else if (excerpt.length < eMin)
-    add("excerpt-short", "warn", "Meta description too short", `${excerpt.length} characters — aim for ${eMin}–${eMax}.`, "Add what the reader will learn and why it matters.", "ai-meta");
+    add("excerpt-short", "warn", "Meta description too short", `${excerpt.length} characters. Aim for ${eMin}–${eMax}.`, "Add what the reader will learn and why it matters.", "ai-meta");
   else if (excerpt.length > eMax)
-    add("excerpt-long", "warn", "Meta description too long", `${excerpt.length} characters — it gets cut off after about ${eMax}.`, "Trim it to one or two tight sentences.", "ai-meta");
+    add("excerpt-long", "warn", "Meta description too long", `${excerpt.length} characters. It gets cut off after about ${eMax}.`, "Trim it to one or two tight sentences.", "ai-meta");
 
   // Slug
   if (p.slug.length > LIMITS.slugMax)
-    add("slug-long", "info", "Long URL slug", `${p.slug.length} characters — short slugs (≤ ${LIMITS.slugMax}) are easier to share.`, "Shorten the slug in the editor (old links will stop working, so do it before sharing).");
+    add("slug-long", "info", "Long URL slug", `${p.slug.length} characters. Short slugs (≤ ${LIMITS.slugMax}) are easier to share.`, "Shorten the slug in the editor (old links will stop working, so do it before sharing).");
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(p.slug)) {
     const unicodeOk = /^[\p{Ll}\p{Lo}\p{M}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{M}\p{N}]+)*$/u.test(p.slug);
     add(
@@ -243,12 +243,12 @@ export function auditPost(p: AuditInput, ctx: { siteUrl?: string; titleCounts?: 
       "thin-content",
       words < 150 ? "error" : "warn",
       "Thin content",
-      `${plural(words, "word")} — posts under ${LIMITS.minWords} words rarely rank.`,
+      `${plural(words, "word")}. Posts under ${LIMITS.minWords} words rarely rank.`,
       "Expand it with examples, steps or your own take on the topic.",
     );
   const headings = h2Headings(content).length;
   if (headings < LIMITS.minHeadings)
-    add("few-headings", "warn", "Few section headings", `${plural(headings, "“## ” heading")} — aim for at least ${LIMITS.minHeadings}.`, "Break the post into sections with ## headings that describe each part.");
+    add("few-headings", "warn", "Few section headings", `${plural(headings, "“## ” heading")}. Aim for at least ${LIMITS.minHeadings}.`, "Break the post into sections with ## headings that describe each part.");
 
   // Images
   const imgs = [...stripCode(content).matchAll(IMAGE_RE)];
@@ -262,18 +262,18 @@ export function auditPost(p: AuditInput, ctx: { siteUrl?: string; titleCounts?: 
   const internal = targets.filter((h) => isInternal(h, siteHost)).length;
   const external = targets.filter((h) => /^https?:\/\//i.test(h) && !isInternal(h, siteHost)).length;
   if (!internal)
-    add("no-internal-link", "warn", "No internal links", "Nothing links to your other posts or pages.", "Link to at least one related post — use “Add related links”.", "related");
+    add("no-internal-link", "warn", "No internal links", "Nothing links to your other posts or pages.", "Link to at least one related post. Use “Add related links”.", "related");
 
   // Tags
   const [tagMin, tagMax] = LIMITS.tags;
   if (p.tags.length < tagMin)
-    add("tags-few", p.tags.length ? "info" : "warn", p.tags.length ? "Only one tag" : "No tags", `Use ${tagMin}–${tagMax} tags.`, "Add tags for the main topics — they power related posts.");
+    add("tags-few", p.tags.length ? "info" : "warn", p.tags.length ? "Only one tag" : "No tags", `Use ${tagMin}–${tagMax} tags.`, "Add tags for the main topics. They power related posts.");
   else if (p.tags.length > tagMax)
-    add("tags-many", "info", "Too many tags", `${p.tags.length} tags — ${tagMin}–${tagMax} focused tags work better.`, "Keep only the tags that describe the main topics.");
+    add("tags-many", "info", "Too many tags", `${p.tags.length} tags. ${tagMin}–${tagMax} focused tags work better.`, "Keep only the tags that describe the main topics.");
 
   // Duplicates across posts
   if (title && (ctx.titleCounts?.get(norm(title)) ?? 0) > 1)
-    add("dup-title", "error", "Duplicate title", "Another post has the same title — search engines can't tell them apart.", "Make the title unique.", "ai-meta");
+    add("dup-title", "error", "Duplicate title", "Another post has the same title. Search engines can't tell them apart.", "Make the title unique.", "ai-meta");
   if (excerpt && (ctx.excerptCounts?.get(norm(excerpt)) ?? 0) > 1)
     add("dup-excerpt", "warn", "Duplicate meta description", "Another post uses the same excerpt.", "Write a unique summary for this post.", "ai-meta");
 
@@ -281,7 +281,7 @@ export function auditPost(p: AuditInput, ctx: { siteUrl?: string; titleCounts?: 
   const keyword = mainKeyword(title);
   const intro = firstParagraph(content);
   if (keyword && intro && !mentions(intro, keyword))
-    add("keyword-intro", "info", "Main keyword missing from intro", `“${keyword}” (from the title) isn't in the first paragraph.`, "Mention the main topic early — it helps readers and search engines.");
+    add("keyword-intro", "info", "Main keyword missing from intro", `“${keyword}” (from the title) isn't in the first paragraph.`, "Mention the main topic early. It helps readers and search engines.");
 
   issues.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
   const score = Math.max(0, Math.min(100, 100 - issues.reduce((s, i) => s + PENALTY[i.severity], 0)));

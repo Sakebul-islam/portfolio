@@ -1,13 +1,14 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, count, countDistinct, desc, eq, gte, inArray, like, lt, ne, sql } from "drizzle-orm";
+import { and, count, countDistinct, desc, eq, gte, ilike, inArray, like, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { db, schema } from "@/db";
 
 /**
- * Analytics (feature 1) — privacy-friendly page-view counting.
+ * Analytics (feature 1): page-view counting without cookies.
  *
- * - No cookies, no raw IPs, no full user agents are stored. A visitor is a daily-rotating, salted hash
- *   (UTC date + ADMIN_SECRET + IP + UA), so the same person can't be followed across days.
+ * - Each view keeps the visitor's IP, city, browser and system, for the owner only. These are personal data,
+ *   so they are never sent anywhere else and are deleted with the row.
+ * - Unique visitors are counted with a daily-rotating, salted hash (UTC date + ADMIN_SECRET + IP + UA).
  * - Collected by src/app/api/track/route.ts (beacon from src/components/Tracker.tsx).
  * - Rows older than RETENTION_DAYS are deleted by the daily maintenance job.
  */
@@ -124,25 +125,38 @@ export function classifySource(host: string, medium = ""): Source {
   return "referral";
 }
 
+/** Text from a header or the visitor's browser: no control characters, one line, cut to `max`. */
+const tidy = (v: unknown, max: number) =>
+  typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").replace(/\s+/g, " ").trim().slice(0, max) : "";
+
 /**
- * Two-letter country code from Netlify's geo header ("" when unknown). Only Netlify's own header is used:
+ * Country, city and region from Netlify's geo header ("" when unknown). Only Netlify's own header is used:
  * headers like cf-ipcountry or x-country pass straight through from the visitor, so they could be faked.
  */
-export function countryFrom(headers: Headers): string {
-  const ok = (v: unknown) => {
-    const c = typeof v === "string" ? v.trim().toUpperCase() : "";
-    return /^[A-Z]{2}$/.test(c) && c !== "XX" ? c : "";
-  };
-  const nf = headers.get("x-nf-geo"); // Netlify: base64-encoded JSON { country: { code } }
-  if (nf) {
-    for (const decode of [() => Buffer.from(nf, "base64").toString("utf8"), () => nf]) {
-      try {
-        const code = ok((JSON.parse(decode()) as { country?: { code?: string } })?.country?.code);
-        if (code) return code;
-      } catch {}
-    }
+export function geoFrom(headers: Headers): { country: string; city: string; region: string } {
+  const none = { country: "", city: "", region: "" };
+  const nf = headers.get("x-nf-geo"); // base64 JSON: { city, country: { code }, subdivision: { name } }
+  if (!nf) return none;
+  for (const decode of [() => Buffer.from(nf, "base64").toString("utf8"), () => nf]) {
+    try {
+      const geo = JSON.parse(decode()) as { city?: unknown; country?: { code?: unknown }; subdivision?: { name?: unknown } } | null;
+      if (!geo || typeof geo !== "object") continue;
+      const code = tidy(geo.country?.code, 10).toUpperCase();
+      return { country: /^[A-Z]{2}$/.test(code) && code !== "XX" ? code : "", city: tidy(geo.city, 100), region: tidy(geo.subdivision?.name, 100) };
+    } catch {}
   }
-  return "";
+  return none;
+}
+
+/** Browser language ("en-GB"), screen size ("1920x1080") and utm_campaign sent by the tracker; "" when they look wrong. */
+export function clientDetails(body: { lang?: unknown; screen?: unknown; campaign?: unknown }) {
+  const language = tidy(body.lang, 20);
+  const screen = tidy(body.screen, 12);
+  return {
+    language: /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(language) ? language : "",
+    screen: /^[1-9]\d{1,4}x[1-9]\d{1,4}$/.test(screen) ? screen : "",
+    campaign: tidy(body.campaign, 60),
+  };
 }
 
 export const deviceFrom = (ua: string): Device => (/ipad|tablet/i.test(ua) ? "tablet" : /mobi|android|iphone/i.test(ua) ? "mobile" : "desktop");
@@ -153,11 +167,13 @@ export function visitorId(ip: string, ua: string, now = new Date()) {
   return createHash("sha256").update(`${day}:${process.env.ADMIN_SECRET ?? ""}:${ip}:${ua}`).digest("hex").slice(0, 32);
 }
 
-/** Rate-limit key for the beacon — a salted hash, so raw IPs never reach the rate_limits table. */
+/** Rate-limit key for the beacon — a salted hash, so the rate_limits table holds no IPs. */
 export const trackLimitKey = (ip: string) =>
   `track:${createHash("sha256").update(`${process.env.ADMIN_SECRET ?? ""}:rl:${ip}`).digest("hex").slice(0, 24)}`;
 
-export type ViewInput = { path: string; referrer: string; source: Source; country: string; device: Device; visitor: string };
+export type ViewInput = { path: string; referrer: string; source: Source; country: string; device: Device; visitor: string } & VisitDetails;
+/** What is kept about the visitor of one view. */
+export type VisitDetails = { ip: string; city: string; region: string; browser: string; os: string; language: string; screen: string; campaign: string };
 
 export async function recordView(view: ViewInput & { id?: string }) {
   if (!db) return;
@@ -232,7 +248,8 @@ export type DayPoint = { date: string; views: number; visitors: number; ai: numb
 export type Totals = { views: number; visitors: number; ai: number };
 
 export type AnalyticsReport = {
-  range: Range;
+  /** Number of days, today included (1 = today only). */
+  range: number;
   /** Any page view recorded at all (also outside the range)? */
   hasData: boolean;
   days: DayPoint[];
@@ -245,12 +262,28 @@ export type AnalyticsReport = {
   ai: { host: string; visits: number }[];
   countries: { code: string; visitors: number; views: number }[];
   devices: { device: Device; visitors: number }[];
+  /** Only views that recorded these (collected since December 2026). */
+  cities: { city: string; country: string; visitors: number }[];
+  browsers: { name: string; visitors: number }[];
+  systems: { name: string; visitors: number }[];
+  languages: { code: string; visitors: number }[];
 };
 
 const PAGE_TITLES: Record<string, string> = { "/": "Home", "/blog": "Blog", "/contact": "Contact", "/experience": "Experience" };
 
+/** The ten values of one column with the most visitors; views without a value are left out. */
+function top(col: typeof pv.browser | typeof pv.os | typeof pv.language, period: SQL) {
+  return db!
+    .select({ name: sql<string>`${col}`, visitors: countDistinct(pv.visitor) })
+    .from(pv)
+    .where(and(period, ne(col, "")))
+    .groupBy(col)
+    .orderBy(desc(countDistinct(pv.visitor)), col)
+    .limit(10);
+}
+
 /** Everything the analytics dashboard shows, as SQL aggregates (rows are never loaded into memory). */
-export async function getAnalytics(range: Range): Promise<AnalyticsReport | null> {
+export async function getAnalytics(range: Range | 1): Promise<AnalyticsReport | null> {
   if (!db) return null;
   const start = windowStart(range);
   const prevStart = new Date(start.getTime() - range * DAY_MS);
@@ -263,7 +296,7 @@ export async function getAnalytics(range: Range): Promise<AnalyticsReport | null
     .orderBy(pv.visitor, pv.createdAt)
     .as("entries");
 
-  const [byDay, pages, sources, referrers, ai, countries, devices] = await Promise.all([
+  const [byDay, pages, sources, referrers, ai, countries, devices, cities, browsers, systems, languages] = await Promise.all([
     daily(prevStart),
     db
       .select({ path: pv.path, views: count(), visitors: countDistinct(pv.visitor) })
@@ -294,6 +327,16 @@ export async function getAnalytics(range: Range): Promise<AnalyticsReport | null
       .orderBy(desc(countDistinct(pv.visitor)), pv.country)
       .limit(10),
     db.select({ device: pv.device, visitors: countDistinct(pv.visitor) }).from(pv).where(cur).groupBy(pv.device).orderBy(desc(countDistinct(pv.visitor))),
+    db
+      .select({ city: pv.city, country: pv.country, visitors: countDistinct(pv.visitor) })
+      .from(pv)
+      .where(and(cur, ne(pv.city, "")))
+      .groupBy(pv.city, pv.country)
+      .orderBy(desc(countDistinct(pv.visitor)), pv.city)
+      .limit(10),
+    top(pv.browser, cur),
+    top(pv.os, cur),
+    top(pv.language, cur),
   ]);
 
   // Totals for this period and the one before (same length), from the per-day rows.
@@ -333,6 +376,101 @@ export async function getAnalytics(range: Range): Promise<AnalyticsReport | null
     ai,
     countries,
     devices: devices.map((d) => ({ device: d.device as Device, visitors: d.visitors })),
+    cities,
+    browsers,
+    systems,
+    languages: languages.map((l) => ({ code: l.name, visitors: l.visitors })),
+  };
+}
+
+/* ───────── Today ───────── */
+
+export type Visit = { id: string; at: Date; path: string; title: string | null; source: string; referrer: string; country: string; device: string; ms: number; scroll: number } & VisitDetails;
+export type TodayReport = AnalyticsReport & {
+  /** The calendar day shown (YYYY-MM-DD, Dhaka). */
+  date: string;
+  /** Hour of the day right now (0-23, Dhaka). */
+  hour: number;
+  hours: { views: number; visitors: number }[];
+  /** Average visible time per view that reported it. */
+  avgMs: number | null;
+  /** Newest first. */
+  visits: Visit[];
+};
+
+/** Views one by one, newest first. */
+async function visitRows(where: SQL | undefined, limit: number, offset = 0): Promise<Visit[]> {
+  const rows = await db!
+    .select({
+      id: pv.id,
+      at: pv.createdAt,
+      path: pv.path,
+      title: schema.posts.title,
+      source: pv.source,
+      referrer: pv.referrer,
+      country: pv.country,
+      device: pv.device,
+      ms: pv.durationMs,
+      scroll: pv.scroll,
+      ip: pv.ip,
+      city: pv.city,
+      region: pv.region,
+      browser: pv.browser,
+      os: pv.os,
+      language: pv.language,
+      screen: pv.screen,
+      campaign: pv.campaign,
+    })
+    .from(pv)
+    .leftJoin(schema.posts, eq(sql`'/blog/' || ${schema.posts.slug}`, pv.path))
+    .where(where)
+    .orderBy(desc(pv.createdAt), pv.id)
+    .limit(limit)
+    .offset(offset);
+  return rows.map((r) => ({ ...r, title: r.title ?? PAGE_TITLES[r.path] ?? null }));
+}
+
+export const VISITS_PER_PAGE = 25;
+
+/** One page of the visit list for a range of days. `q` looks in the IP, city, page, referrer, browser and system. */
+export async function getVisits(range: Range, page: number, q = "") {
+  if (!db) return null;
+  const like = `%${q.trim().slice(0, 100).replace(/[\\%_]/g, "\\$&")}%`;
+  const where = and(
+    gte(pv.createdAt, windowStart(range)),
+    q.trim() ? or(...[pv.ip, pv.city, pv.region, pv.path, pv.referrer, pv.browser, pv.os].map((c) => ilike(c, like))) : undefined,
+  );
+  const [{ total }] = await db.select({ total: count() }).from(pv).where(where);
+  const pages = Math.max(1, Math.ceil(total / VISITS_PER_PAGE));
+  const at = Math.min(Math.max(1, page), pages);
+  const from = (at - 1) * VISITS_PER_PAGE;
+  return { rows: await visitRows(where, VISITS_PER_PAGE, from), page: at, pages, from, size: VISITS_PER_PAGE, total };
+}
+
+/** Most views listed one by one; totals above the list always count every view. */
+export const TODAY_VISITS = 300;
+
+/** The current Dhaka calendar day only: it starts empty at midnight and never includes another day. */
+export async function getToday(): Promise<TodayReport | null> {
+  if (!db) return null;
+  const now = new Date();
+  const today = gte(pv.createdAt, windowStart(1, now));
+  const [report, hourRows, [time], rows] = await Promise.all([
+    getAnalytics(1),
+    db.select({ hour: dhakaHour, views: count(), visitors: countDistinct(pv.visitor) }).from(pv).where(today).groupBy(dhakaHour),
+    db.select({ avgMs: avgMsExpr }).from(pv).where(today),
+    visitRows(today, TODAY_VISITS),
+  ]);
+  if (!report) return null;
+  const hours = Array.from({ length: 24 }, () => ({ views: 0, visitors: 0 }));
+  for (const h of hourRows) hours[h.hour] = { views: h.views, visitors: h.visitors };
+  return {
+    ...report,
+    date: localDay(now),
+    hour: Number(new Intl.DateTimeFormat("en-GB", { timeZone: ANALYTICS_TZ, hour: "2-digit", hourCycle: "h23" }).format(now)),
+    hours,
+    avgMs: time?.avgMs ?? null,
+    visits: rows,
   };
 }
 
@@ -542,7 +680,7 @@ export async function getPostDetail(slug: string, days = 30): Promise<PostDetail
 
 /** 95_000 → "1m 35s" */
 export function fmtDuration(ms: number | null | undefined) {
-  if (ms == null) return "—";
+  if (ms == null) return "–";
   const s = Math.round(ms / 1000);
   if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);

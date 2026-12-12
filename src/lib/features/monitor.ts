@@ -1,5 +1,6 @@
 import "server-only";
 import { and, desc, eq, gte, like, lt, or, sql } from "drizzle-orm";
+import { shortDevice } from "@/lib/user-agent";
 import { db, schema } from "@/db";
 import { clearSettingsMemo } from "@/lib/settings";
 import { escapeHtml, mailConfig, notifyOwner } from "@/lib/mailer";
@@ -177,9 +178,9 @@ export type Incident = { start: Date; end: Date | null; checks: number; outage: 
 
 const pct = (ok: number, total: number) => (total ? (ok / total) * 100 : null);
 
-/** An uptime % for display: "99.86%", "100%", or "—" before the first check (never the raw float). */
+/** An uptime % for display: "99.86%", "100%", or "–" before the first check (never the raw float). */
 export const uptimeText = (p: number | null | undefined) =>
-  p == null ? "—" : p >= 99.995 ? "100%" : `${p.toFixed(p >= 99 ? 2 : 1)}%`;
+  p == null ? "–" : p >= 99.995 ? "100%" : `${p.toFixed(p >= 99 ? 2 : 1)}%`;
 
 function toRounds(rows: { createdAt: Date; target: string; ok: boolean; status: number; ms: number }[]): CheckRound[] {
   const map = new Map<number, CheckItem[]>();
@@ -279,50 +280,9 @@ export async function getUptimeOverview() {
 
 /* ───────── security ───────── */
 
-/** 103.21.44.9 → 103.21.x.x · 2001:db8:85a3::1 → 2001:db8:x:x… — enough to recognise a network, not a person. */
-export function maskIp(ip: string) {
-  const v = (ip ?? "").trim();
-  if (!v) return "—";
-  if (v === "local" || v === "::1" || v.startsWith("127.") || v === "::ffff:127.0.0.1") return "local";
-  const v4 = v.match(/(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/);
-  if (v4) return `${v4[1]}.${v4[2]}.x.x`;
-  if (v.includes(":")) return `${v.split(":").filter(Boolean).slice(0, 2).join(":")}:x:x…`;
-  return "hidden";
-}
-
-/** "Chrome · Windows" from a user agent string. */
-export function shortDevice(ua: string) {
-  if (!ua) return "";
-  const browser = /Edg\//.test(ua)
-    ? "Edge"
-    : /OPR\/|Opera/.test(ua)
-      ? "Opera"
-      : /Firefox\//.test(ua)
-        ? "Firefox"
-        : /Chrome\//.test(ua)
-          ? "Chrome"
-          : /Safari\//.test(ua)
-            ? "Safari"
-            : /curl|bot|python|node/i.test(ua)
-              ? "Script/bot"
-              : "Other";
-  const os = /Windows/.test(ua)
-    ? "Windows"
-    : /Android/.test(ua)
-      ? "Android"
-      : /iPhone|iPad/.test(ua)
-        ? "iOS"
-        : /Mac OS/.test(ua)
-          ? "macOS"
-          : /Linux/.test(ua)
-            ? "Linux"
-            : "";
-  return [browser, os].filter(Boolean).join(" · ");
-}
-
 export type SecurityEvent = { id: string; at: Date; event: string; ok: boolean; ip: string; device: string; detail: string };
 
-/** Sign-in / password activity from the audit log (IPs masked, user agents shortened). */
+/** Sign-in / password activity from the audit log (user agents shortened). */
 export async function getSecurityOverview() {
   if (!db) return null;
   const a = schema.auditLog;
@@ -354,9 +314,9 @@ export async function getSecurityOverview() {
     failed7: counts?.fail7 ?? 0,
     lockouts7: counts?.locked7 ?? 0,
     passwordFails7: counts?.pwFail7 ?? 0,
-    lastLogin: lastLogin ? { at: lastLogin.at, ip: maskIp(lastLogin.ip), device: shortDevice(lastLogin.userAgent) } : null,
+    lastLogin: lastLogin ? { at: lastLogin.at, ip: lastLogin.ip, device: shortDevice(lastLogin.userAgent) } : null,
     lastPasswordChange: lastPassword?.at ?? null,
-    events: events.map((e): SecurityEvent => ({ id: e.id, at: e.at, event: e.event, ok: e.ok, ip: maskIp(e.ip), device: shortDevice(e.userAgent), detail: e.detail })),
+    events: events.map((e): SecurityEvent => ({ id: e.id, at: e.at, event: e.event, ok: e.ok, ip: e.ip || "–", device: shortDevice(e.userAgent), detail: e.detail })),
   };
 }
 

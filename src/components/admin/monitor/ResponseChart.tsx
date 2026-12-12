@@ -12,8 +12,8 @@ export type ChartPoint = {
 
 const H = 200;
 const PAD = { top: 12, right: 6, bottom: 22, left: 44 };
-const COLOR = { ok: "var(--volt)", partial: "#fbbf24", down: "#f87171" } as const; // volt · amber-400 · red-400
-const LABEL = { ok: "All pages OK", partial: "Some pages failing", down: "Down — every page failed" } as const;
+const COLOR = { ok: "var(--ok)", partial: "#fbbf24", down: "#f87171" } as const; // ok · amber-400 · red-400
+const LABEL = { ok: "All pages OK", partial: "Some pages failing", down: "Down" } as const;
 
 function niceMax(v: number) {
   const p = 10 ** Math.floor(Math.log10(Math.max(1, v)));
@@ -75,7 +75,7 @@ export default function ResponseChart({ points, start, end }: { points: ChartPoi
           {[0, max / 2, max].map((v) => (
             <g key={v}>
               <line x1={PAD.left} x2={w - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray={v ? "2 4" : undefined} />
-              <text x={PAD.left - 8} y={y(v) + 3} textAnchor="end" className="fill-dim font-mono text-[10px]">
+              <text x={PAD.left - 8} y={y(v) + 3} textAnchor="end" className="fill-dim text-[11px] tabular-nums">
                 {msText(v)}
               </text>
             </g>
@@ -86,9 +86,9 @@ export default function ResponseChart({ points, start, end }: { points: ChartPoi
               x={x(end - hAgo * 3_600_000)}
               y={H - 6}
               textAnchor={hAgo === 24 ? "start" : hAgo === 0 ? "end" : "middle"}
-              className="fill-dim font-mono text-[10px]"
+              className="fill-dim text-[11px] tabular-nums"
             >
-              {hAgo ? `${hAgo} h ago` : "now"}
+              {hAgo === 24 ? "24 h ago" : hAgo ? `${hAgo} h` : "now"}
             </text>
           ))}
           {points.map((p, i) => {
@@ -107,7 +107,7 @@ export default function ResponseChart({ points, start, end }: { points: ChartPoi
         </svg>
         {h && (
           <div
-            className="pointer-events-none absolute top-0 z-10 w-56 rounded-lg border border-line bg-ink/95 p-3 text-xs shadow-xl backdrop-blur"
+            className="pointer-events-none absolute top-0 z-10 w-56 rounded-lg border border-line bg-ink/95 p-3 text-xs shadow-xl"
             style={{ left: Math.min(Math.max(0, x(h.t) - 112), w - 224) }}
           >
             <p className="text-paper">{h.when}</p>

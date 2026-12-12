@@ -29,7 +29,7 @@ export async function GET(req: Request) {
 
   const { ip } = await clientInfo();
   const limit = await rateLimit(`backup-download:${ip}`, 30, 3600);
-  if (!limit.ok) return new Response("Too many downloads — try again later.", { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
+  if (!limit.ok) return new Response("Too many downloads. Try again later.", { status: 429, headers: { "Retry-After": String(limit.retryAfterSec) } });
 
   try {
     const data = await createBackup();

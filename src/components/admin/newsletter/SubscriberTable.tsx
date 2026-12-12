@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Download, Search, Trash2, Users } from "lucide-react";
 import { deleteSubscriber } from "@/app/admin/newsletter-actions";
+import Pager, { usePaged } from "@/components/admin/Pager";
 import { inputCls } from "../fields";
 
 type Subscriber = { id: string; email: string; status: string; source: string; createdAt: string; confirmedAt: string | null };
 type Filter = "all" | "active" | "pending" | "unsubscribed";
 
 const STATUS_STYLE: Record<string, string> = {
-  active: "border-volt/40 bg-volt/10 text-volt",
+  active: "border-line bg-ink-3 text-paper",
   pending: "border-amber-400/40 bg-amber-400/10 text-amber-200",
   unsubscribed: "border-line text-dim",
 };
@@ -39,6 +40,7 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
     const needle = q.trim().toLowerCase();
     return subscribers.filter((s) => (filter === "all" || s.status === filter) && (!needle || s.email.includes(needle) || s.source.includes(needle)));
   }, [subscribers, q, filter]);
+  const paged = usePaged(rows, 25, `${filter}|${q}`);
 
   function exportCsv() {
     const active = subscribers.filter((s) => s.status === "active");
@@ -60,7 +62,7 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
       title: "Remove this subscriber?",
       message: (
         <>
-          <span className="text-paper">{s.email}</span> stops getting new posts. This can&apos;t be undone — they can subscribe again later.
+          <span className="text-paper">{s.email}</span> stops getting new posts. They can subscribe again later.
         </>
       ),
       confirmLabel: "Remove",
@@ -78,10 +80,10 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-ink-2 p-5 pb-24 sm:p-6">
+    <section className="rounded-xl border border-line bg-ink-2 p-5 pb-24 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="flex items-center gap-2 text-base font-medium">
-          <Users className="size-4 text-volt" /> Subscribers
+          Subscribers
         </h2>
         <button
           type="button"
@@ -105,9 +107,9 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
               type="button"
               aria-pressed={filter === f}
               onClick={() => setFilter(f)}
-              className={`rounded-full border px-3 py-1.5 capitalize transition ${filter === f ? "border-volt bg-volt text-ink" : "border-line text-dim hover:text-paper"}`}
+              className={`rounded-md border px-2.5 py-1.5 capitalize transition ${filter === f ? "border-transparent bg-ink-3 text-paper" : "border-transparent text-dim hover:text-paper"}`}
             >
-              {f} <span className="font-mono text-xs opacity-70">{counts[f]}</span>
+              {f} <span className="text-xs tabular-nums opacity-70">{counts[f]}</span>
             </button>
           ))}
         </div>
@@ -121,7 +123,7 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
       ) : rows.length === 0 ? (
         <p className="mt-5 rounded-xl border border-dashed border-line p-8 text-center text-sm text-dim">No subscribers match.</p>
       ) : (
-        <div className="mt-5 overflow-x-auto rounded-xl border border-line">
+        <div className="mt-5 relative overflow-x-auto rounded-xl border border-line">
           <table className="w-full min-w-[560px] text-left text-sm">
             <thead className="border-b border-line bg-ink/40 text-xs text-dim">
               <tr>
@@ -135,13 +137,13 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.slice(0, 500).map((s) => (
+              {paged.rows.map((s) => (
                 <tr key={s.id} className="hover:bg-ink/30">
                   <td className="max-w-[18rem] truncate px-4 py-2.5">{s.email}</td>
                   <td className="px-4 py-2.5">
-                    <span className={`rounded-full border px-2 py-0.5 text-xs ${STATUS_STYLE[s.status] ?? "border-line text-dim"}`}>{s.status}</span>
+                    <span className={`rounded-md border px-1.5 py-0.5 text-xs ${STATUS_STYLE[s.status] ?? "border-line text-dim"}`}>{s.status}</span>
                   </td>
-                  <td className="max-w-[12rem] truncate px-4 py-2.5 font-mono text-xs text-dim">{s.source || "—"}</td>
+                  <td className="max-w-[12rem] truncate px-4 py-2.5 text-xs text-dim tabular-nums">{s.source || "–"}</td>
                   <td className="px-4 py-2.5 text-xs whitespace-nowrap text-dim" title={s.confirmedAt ? `Active since ${fmtDay(s.confirmedAt)}` : "Not active"}>
                     {fmtDay(s.createdAt)}
                   </td>
@@ -160,9 +162,9 @@ export default function SubscriberTable({ subscribers }: { subscribers: Subscrib
               ))}
             </tbody>
           </table>
-          {rows.length > 500 && <p className="border-t border-line px-4 py-2.5 text-xs text-dim">Showing 500 of {rows.length} — search to narrow it down.</p>}
         </div>
       )}
+      <Pager {...paged.pager} label="Subscriber pages" className="mt-4" />
     </section>
   );
 }

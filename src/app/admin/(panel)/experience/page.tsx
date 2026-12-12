@@ -26,14 +26,14 @@ export default async function ExperienceAdmin() {
       <PageHead title="Experience" newHref="/admin/experience/new" newLabel="Add role" />
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line p-10 text-center text-dim">
-          No roles in the database yet — the site shows the built-in one. Run <code className="text-paper">npm run db:seed</code>, or{" "}
-          <Link href="/admin/experience/new" className="text-volt">add a role →</Link>
+          No roles in the database yet. The site shows the built-in one. Run <code className="text-paper">npm run db:seed</code>, or{" "}
+          <Link href="/admin/experience/new" className="text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper">add a role</Link>
         </div>
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => (
             <li key={r.id}>
-              <Link href={`/admin/experience/${r.id}`} className="flex items-center gap-4 rounded-xl border border-line bg-ink-2 p-4 transition hover:border-volt/40">
+              <Link href={`/admin/experience/${r.id}`} className="flex items-center gap-4 rounded-xl border border-line bg-ink-2 p-4 transition hover:border-paper/30">
                 <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-paper font-mono text-sm font-bold text-ink">{r.monogram}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{r.title}</span>
@@ -42,7 +42,7 @@ export default async function ExperienceAdmin() {
                   </span>
                 </span>
                 <span className="hidden shrink-0 text-sm text-dim sm:block">
-                  {fmt(r.start)} — {fmt(r.end)}
+                  {fmt(r.start)} – {fmt(r.end)}
                 </span>
               </Link>
             </li>

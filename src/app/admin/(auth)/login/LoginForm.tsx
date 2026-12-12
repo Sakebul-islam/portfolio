@@ -24,7 +24,7 @@ function CodeStep({ onRestart }: { onRestart: () => void }) {
   return (
     <form action={action} className="space-y-4 rounded-xl border border-line bg-ink-2 p-5">
       <div className="flex items-start gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-volt/30 bg-volt/10 text-volt">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg border border-line bg-ink-3 text-paper">
           {recovery ? <KeyRound className="size-4" /> : <Smartphone className="size-4" />}
         </span>
         <p className="text-sm text-dim">
@@ -48,14 +48,14 @@ function CodeStep({ onRestart }: { onRestart: () => void }) {
           placeholder={recovery ? "xxxx-xxxx" : "123 456"}
           spellCheck={false}
           autoCapitalize="off"
-          className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-center font-mono text-lg tracking-[0.3em] outline-none focus:border-volt/60"
+          className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-center font-mono text-lg tracking-[0.3em] outline-none focus:border-paper/40"
         />
       </label>
 
       <ErrorLine error={state?.error} locked={state?.locked} />
 
       {expired ? (
-        <button type="button" onClick={onRestart} className="flex h-10 w-full items-center justify-center rounded-lg border border-line text-sm hover:border-volt/50">
+        <button type="button" onClick={onRestart} className="flex h-10 w-full items-center justify-center rounded-lg border border-line text-sm hover:border-paper/30">
           Back to password
         </button>
       ) : (
@@ -69,7 +69,7 @@ function CodeStep({ onRestart }: { onRestart: () => void }) {
       )}
 
       <div className="flex justify-between text-xs">
-        <button type="button" onClick={() => setRecovery((r) => !r)} className="text-volt hover:underline">
+        <button type="button" onClick={() => setRecovery((r) => !r)} className="text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper">
           {recovery ? "Use the authenticator app" : "Lost your phone? Use a recovery code"}
         </button>
         <button type="button" onClick={onRestart} className="text-dim hover:text-paper">
@@ -114,7 +114,7 @@ function PasskeyButton({ rememberRef }: { rememberRef: React.RefObject<HTMLInput
           setError(e);
           setBusy(false);
         }}
-        className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line text-sm transition hover:border-volt/50 hover:text-volt disabled:opacity-60"
+        className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line text-sm transition hover:border-paper/30 hover:text-paper disabled:opacity-60"
       >
         {busy ? <LoaderCircle className="size-4 animate-spin" /> : <Fingerprint className="size-4" />}
         {busy ? "Waiting for your fingerprint, face or PIN…" : "Sign in with a passkey"}
@@ -180,7 +180,7 @@ export default function LoginForm({ passkeys = false }: { passkeys?: boolean }) 
           maxLength={254}
           spellCheck={false}
           autoCapitalize="off"
-          className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-volt/60"
+          className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-paper/40"
         />
       </label>
       <label className="block space-y-1.5">
@@ -194,7 +194,7 @@ export default function LoginForm({ passkeys = false }: { passkeys?: boolean }) 
             maxLength={200}
             spellCheck={false}
             autoCapitalize="off"
-            className="w-full rounded-lg border border-line bg-ink py-2.5 pr-11 pl-3.5 text-sm outline-none focus:border-volt/60"
+            className="w-full rounded-lg border border-line bg-ink py-2.5 pr-11 pl-3.5 text-sm outline-none focus:border-paper/40"
           />
           <button
             type="button"

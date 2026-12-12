@@ -1,6 +1,6 @@
-/** Circular 0–100 score (red < 50, amber < 80, volt ≥ 80). */
+/** Circular 0–100 score (red < 50, amber < 80, green ≥ 80). */
 export function scoreTone(score: number) {
-  if (score >= 80) return { text: "text-volt", stroke: "stroke-volt", bg: "bg-volt/10 border-volt/30" };
+  if (score >= 80) return { text: "text-ok", stroke: "stroke-ok", bg: "bg-ok/10 border-paper/20" };
   if (score >= 50) return { text: "text-amber-300", stroke: "stroke-amber-300", bg: "bg-amber-300/10 border-amber-300/30" };
   return { text: "text-red-300", stroke: "stroke-red-400", bg: "bg-red-400/10 border-red-400/30" };
 }
@@ -15,7 +15,7 @@ export default function ScoreRing({ score, size = 44, label }: { score: number; 
         <circle cx="20" cy="20" r={r} fill="none" strokeWidth="3.5" className="stroke-ink-3" />
         <circle cx="20" cy="20" r={r} fill="none" strokeWidth="3.5" strokeLinecap="round" className={tone.stroke} strokeDasharray={c} strokeDashoffset={c * (1 - score / 100)} />
       </svg>
-      <span className={`font-mono font-semibold ${tone.text}`} style={{ fontSize: size * 0.3 }} aria-hidden>
+      <span className={`font-medium tabular-nums ${tone.text}`} style={{ fontSize: size * 0.3 }} aria-hidden>
         {score}
       </span>
     </span>

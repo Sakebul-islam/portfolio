@@ -1,8 +1,9 @@
 import { after } from "next/server";
 import {
   classifySource,
-  countryFrom,
+  clientDetails,
   deviceFrom,
+  geoFrom,
   hostsOf,
   isBot,
   isViewId,
@@ -17,15 +18,16 @@ import {
 import { isLocalNetwork, isOwnerNetwork } from "@/lib/features/owner-network";
 import { checkLimits, ipFromRequest, isCrossSite, rateLimit } from "@/lib/security";
 import { getSetting } from "@/lib/settings";
+import { readUserAgent } from "@/lib/user-agent";
 
 /**
- * Page-view beacon (POST {path, ref?, utm?: {source, medium}}) from src/components/Tracker.tsx.
+ * Page-view beacon (POST {path, ref?, lang?, screen?, utm?: {source, medium, campaign}}) from src/components/Tracker.tsx.
  * Always answers 204 immediately — the view is stored after the response, and nothing (bots, bad input,
  * rate limits, DB errors) is ever reported back to the client.
  */
 const done = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
 
-type Body = { type?: unknown; id?: unknown; path?: unknown; ref?: unknown; utm?: unknown; ms?: unknown; scroll?: unknown };
+type Body = { type?: unknown; id?: unknown; path?: unknown; ref?: unknown; utm?: unknown; lang?: unknown; screen?: unknown; ms?: unknown; scroll?: unknown };
 
 /** Local dev or a local `next start` — never counted (they share the production database). */
 function isLocalRequest(req: Request) {
@@ -94,7 +96,7 @@ export async function POST(req: Request) {
     const path = normalizePath(body.path);
     if (!path) return done();
 
-    const utm = typeof body.utm === "string" ? { source: body.utm } : ((body.utm ?? {}) as { source?: unknown; medium?: unknown });
+    const utm = typeof body.utm === "string" ? { source: body.utm, campaign: undefined } : ((body.utm ?? {}) as { source?: unknown; medium?: unknown; campaign?: unknown });
     const medium = typeof utm.medium === "string" ? utm.medium.slice(0, 40) : "";
     const fromUtm = utmSource(utm.source);
     const ref = referrerHost(body.ref);
@@ -103,7 +105,10 @@ export async function POST(req: Request) {
     const view = {
       ...(isViewId(body.id) ? { id: body.id } : {}),
       path,
-      country: countryFrom(req.headers),
+      ip: ip === "local" || ip === "unknown" ? "" : ip,
+      ...geoFrom(req.headers),
+      ...readUserAgent(ua),
+      ...clientDetails({ lang: body.lang, screen: body.screen, campaign: utm.campaign }),
       device: deviceFrom(ua),
       visitor: visitorId(ip, ua),
     };

@@ -32,7 +32,7 @@ async function LoginGate() {
           </>
         ) : (
           <>
-            Add them in your host&apos;s environment variables (Netlify: <span className="text-paper">Site configuration → Environment variables</span>), then
+            Add them in your host&apos;s environment variables (Netlify: <span className="text-paper">Site configuration &gt; Environment variables</span>), then
             redeploy.
           </>
         )}

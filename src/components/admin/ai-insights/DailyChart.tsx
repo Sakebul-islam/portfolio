@@ -65,7 +65,7 @@ export default function DailyChart({ days }: { days: DayPoint[] }) {
           {[0, max / 2, max].map((v) => (
             <g key={v}>
               <line x1={PAD.left} x2={w - PAD.right} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray={v ? "2 4" : undefined} />
-              <text x={PAD.left - 8} y={y(v) + 3} textAnchor="end" className="fill-dim font-mono text-[10px]">
+              <text x={PAD.left - 8} y={y(v) + 3} textAnchor="end" className="fill-dim text-[11px] tabular-nums">
                 {v}
               </text>
             </g>
@@ -82,7 +82,7 @@ export default function DailyChart({ days }: { days: DayPoint[] }) {
                 {answered > 0 && <path d={bar(x, aTop, bw, y(0) - aTop, d.unanswered ? 0 : 4)} fill="var(--volt)" />}
                 {d.unanswered > 0 && <path d={bar(x, uTop, bw, aTop - uTop - sep, 4)} fill="var(--iris)" />}
                 {i % tickEvery === 0 && (
-                  <text x={x + bw / 2} y={H - 6} textAnchor="middle" className="fill-dim font-mono text-[10px]">
+                  <text x={x + bw / 2} y={H - 6} textAnchor="middle" className="fill-dim text-[11px] tabular-nums">
                     {d.label.replace(/^\w+,?\s*/, "")}
                   </text>
                 )}

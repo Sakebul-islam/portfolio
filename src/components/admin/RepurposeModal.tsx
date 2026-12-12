@@ -29,16 +29,16 @@ const primaryLink = "inline-flex h-9 items-center gap-2 rounded-lg bg-volt px-4 
 const copy = (text: string, what: string) =>
   navigator.clipboard.writeText(text).then(
     () => toast.success(`${what} copied`),
-    () => toast.error("Couldn't copy — select the text and copy it manually"),
+    () => toast.error("Couldn't copy. Select the text and copy it manually"),
   );
 
 function Counter({ n, max, hint }: { n: number; max?: number; hint?: string }) {
   const over = max !== undefined && n > max;
   return (
-    <span className={`font-mono text-xs tabular-nums ${over ? "font-medium text-red-400" : "text-dim"}`} aria-live={over ? "polite" : undefined}>
+    <span className={`text-xs tabular-nums ${over ? "font-medium text-red-400" : "text-dim"}`} aria-live={over ? "polite" : undefined}>
       {n.toLocaleString()}
       {max !== undefined && ` / ${max.toLocaleString()}`}
-      {over ? " — too long" : hint ? ` · ${hint}` : ""}
+      {over ? ", too long" : hint ? ` · ${hint}` : ""}
     </span>
   );
 }
@@ -66,7 +66,7 @@ export function RepurposeButton({ published = true, ...src }: Source & { publish
         setGenKey(key);
         setEdited(false);
       } else {
-        setError(r.error ?? "Something went wrong — please try again.");
+        setError(r.error ?? "Something went wrong. Please try again.");
         if (draft) toast.error(r.error ?? "Couldn't regenerate", { duration: 7000 });
       }
     });
@@ -83,7 +83,7 @@ export function RepurposeButton({ published = true, ...src }: Source & { publish
       <button
         type="button"
         onClick={openModal}
-        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-iris/40 bg-iris/10 px-4 text-sm text-iris transition hover:bg-iris hover:text-ink"
+        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-line bg-ink-3 px-4 text-sm text-dim transition hover:border-paper/30"
       >
         <Megaphone className="size-4" /> Repurpose for social
       </button>
@@ -110,7 +110,6 @@ export function RepurposeButton({ published = true, ...src }: Source & { publish
                       message: "Your changes to these drafts will be lost.",
                       confirmLabel: "Regenerate",
                       tone: "danger",
-                      icon: "warning",
                     }))
                   )
                     return;
@@ -192,7 +191,7 @@ export default function RepurposeModal({
 
   return (
     <motion.div
-      className="fixed inset-0 z-[95] grid place-items-center bg-black/70 p-3 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-[95] grid place-items-center bg-black/70 p-3 sm:p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -207,10 +206,10 @@ export default function RepurposeModal({
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 20, scale: 0.97 }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
-        className="flex max-h-[92svh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-line bg-ink-2 shadow-2xl"
+        className="flex max-h-[92svh] w-full max-w-3xl flex-col overflow-hidden rounded-xl border border-line bg-ink-2 shadow-2xl"
       >
         <header className="flex items-start gap-3 border-b border-line p-5">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-iris/15 text-iris">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-ink-3 text-dim">
             <Megaphone className="size-5" />
           </span>
           <div className="min-w-0 flex-1">
@@ -228,18 +227,18 @@ export default function RepurposeModal({
           <div className="space-y-1 border-b border-line bg-amber-400/[0.06] px-5 py-2.5 text-xs text-amber-200">
             {!source.slug ? (
               <p className="flex items-center gap-1.5">
-                <CircleAlert className="size-3.5 shrink-0" /> This post has no slug yet — the link will be missing until you save it.
+                <CircleAlert className="size-3.5 shrink-0" /> This post has no slug yet. The link will be missing until you save it.
               </p>
             ) : (
               !published && (
                 <p className="flex items-center gap-1.5">
-                  <CircleAlert className="size-3.5 shrink-0" /> This post isn&apos;t published yet — the link will only work once it&apos;s saved and published.
+                  <CircleAlert className="size-3.5 shrink-0" /> This post isn&apos;t published yet. The link will only work once it&apos;s saved and published.
                 </p>
               )
             )}
             {stale && (
               <p className="flex items-center gap-1.5">
-                <CircleAlert className="size-3.5 shrink-0" /> The post changed since these were written — regenerate to include your edits.
+                <CircleAlert className="size-3.5 shrink-0" /> The post changed since these were written. Regenerate to include your edits.
               </p>
             )}
           </div>
@@ -264,11 +263,11 @@ export default function RepurposeModal({
                 document.getElementById(`${uid}-tab-${next.id}`)?.focus();
               }}
               className={`-mb-px rounded-t-lg border-b-2 px-3.5 py-2 text-sm transition ${
-                tab === t.id ? "border-volt text-paper" : "border-transparent text-dim hover:text-paper"
+                tab === t.id ? "border-paper text-paper" : "border-transparent text-dim hover:text-paper"
               }`}
             >
               {t.label}
-              {t.id === "x" && tweets.length > 0 && <span className="ml-1.5 font-mono text-xs text-dim">{tweets.length}</span>}
+              {t.id === "x" && tweets.length > 0 && <span className="ml-1.5 text-xs text-dim tabular-nums">{tweets.length}</span>}
             </button>
           ))}
         </div>
@@ -284,7 +283,7 @@ export default function RepurposeModal({
           {loading ? (
             <div aria-label="Writing your social posts…" className="space-y-3">
               <p className="flex items-center gap-2 text-sm text-dim">
-                <LoaderCircle className="size-4 animate-spin text-volt" /> Writing LinkedIn, X and Facebook versions… this takes ~10–30 seconds.
+                <LoaderCircle className="size-4 animate-spin text-dim" /> Writing LinkedIn, X and Facebook versions… this takes ~10–30 seconds.
               </p>
               <div className="h-4 w-3/4 animate-pulse rounded bg-ink-3" />
               <div className="h-4 w-full animate-pulse rounded bg-ink-3" />
@@ -329,7 +328,7 @@ export default function RepurposeModal({
                       </a>
                     </div>
                   </div>
-                  <p className="text-xs text-dim">Opening LinkedIn copies the post first — just paste it into the composer.</p>
+                  <p className="text-xs text-dim">Opening LinkedIn copies the post first, just paste it into the composer.</p>
                 </div>
               )}
 
@@ -339,7 +338,7 @@ export default function RepurposeModal({
                     {tweets.map((t, i) => (
                       <li key={i} className="rounded-xl border border-line bg-ink p-3">
                         <div className="mb-2 flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs text-dim">
+                          <span className="text-xs text-dim tabular-nums">
                             Tweet {i + 1} of {tweets.length}
                           </span>
                           <div className="flex items-center gap-2">
@@ -372,7 +371,7 @@ export default function RepurposeModal({
                       Open X <ExternalLink className="size-3.5" />
                     </a>
                   </div>
-                  <p className="text-xs text-dim">Opening X copies tweet 1 — post it, then reply with the next tweets (or use + in the composer).</p>
+                  <p className="text-xs text-dim">Opening X copies tweet 1. Post it, then reply with the next tweets (or use + in the composer).</p>
                 </div>
               )}
 
@@ -398,7 +397,7 @@ export default function RepurposeModal({
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line p-4">
-          <span className="text-xs text-dim">AI drafts — check facts and tone before posting.</span>
+          <span className="text-xs text-dim">AI drafts. Check facts and tone before posting.</span>
           <button type="button" disabled={pending} onClick={onRegenerate} className={ghostBtn}>
             {pending ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} {pending ? "Writing…" : "Regenerate"}
           </button>

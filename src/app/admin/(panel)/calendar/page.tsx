@@ -18,11 +18,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHead title="Calendar" newHref="/admin/posts/new" newLabel="New post" />
-      <p className="-mt-4 mb-6 max-w-3xl text-sm text-dim">
-        Everything you’ve published, everything that’s scheduled, and the auto-blog’s upcoming slots. Drag a draft onto a day to schedule it,
-        or drag a scheduled post to move it.
-      </p>
+      <PageHead title="Calendar" intro="Drag a draft onto a day to schedule it, or a scheduled post to move it." newHref="/admin/posts/new" newLabel="New post" />
       <CalendarBoard key={data.month} data={data} />
     </>
   );

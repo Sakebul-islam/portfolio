@@ -58,7 +58,7 @@ export default function DailyChart({ days }: { days: ChartDay[] }) {
 
       <div className="flex">
         {/* y axis */}
-        <div aria-hidden className="relative h-56 w-10 shrink-0 font-mono text-[10px] text-dim tabular-nums">
+        <div aria-hidden className="relative h-56 w-10 shrink-0 text-[11px] text-dim tabular-nums">
           {ticks.map((t) => (
             <span key={t} className="absolute right-2 translate-y-1/2" style={{ bottom: `${pct(t)}%` }}>
               {fmtNum(t)}
@@ -71,7 +71,7 @@ export default function DailyChart({ days }: { days: ChartDay[] }) {
           tabIndex={0}
           role="group"
           aria-label="Daily views and unique visitors. Use the left and right arrow keys to read each day."
-          className="relative h-56 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-volt/60"
+          className="relative h-56 flex-1 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-paper/50"
           onKeyDown={move}
           onFocus={() => setActive((a) => a ?? n - 1)}
           onBlur={() => setActive(null)}
@@ -133,7 +133,7 @@ export default function DailyChart({ days }: { days: ChartDay[] }) {
       </div>
 
       {/* x axis */}
-      <div aria-hidden className="ml-10 flex h-6 font-mono text-[10px] text-dim">
+      <div aria-hidden className="ml-10 flex h-6 text-[11px] text-dim tabular-nums">
         {days.map((d, i) => (
           <div key={d.date} className="relative flex-1">
             {(n - 1 - i) % labelEvery === 0 && (

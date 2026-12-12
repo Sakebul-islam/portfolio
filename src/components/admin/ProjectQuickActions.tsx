@@ -24,7 +24,7 @@ function QuickToggle({ id, field, on }: { id: string; field: "visible" | "featur
         disabled={pending}
         title={label}
         className={`inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs whitespace-nowrap transition disabled:opacity-60 ${
-          active ? "border-paper bg-paper text-ink hover:bg-paper/85" : "border-line text-dim hover:border-volt/40 hover:text-paper"
+          active ? "border-paper bg-paper text-ink hover:bg-paper/85" : "border-line text-dim hover:border-paper/30 hover:text-paper"
         }`}
       >
         <Icon aria-hidden className={`size-3.5 ${pending ? "animate-spin" : ""}`} />
@@ -43,7 +43,6 @@ function QuickDelete({ id, title }: { id: string; title: string }) {
       message: "The project and its screenshot are removed for good. This can't be undone.",
       confirmLabel: "Delete",
       tone: "danger",
-      icon: "delete",
     });
     if (!ok) return;
     const form = new FormData();

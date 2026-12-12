@@ -52,7 +52,7 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
       startTransition(() => router.refresh());
       return true;
     } catch {
-      toast.error("Something went wrong — please try again.");
+      toast.error("Something went wrong. Please try again.");
       return false;
     } finally {
       setBusy(false);
@@ -79,7 +79,7 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
     if (!d || isPast(date)) return;
     if (d.kind === "draft") {
       const time = defaultTime(date, data.publishTime, data.timezone);
-      if (!time) return void toast.error("Today is almost over — pick a later day.");
+      if (!time) return void toast.error("Today is almost over. Pick a later day.");
       setPop({ id: d.id, title: d.title, date, time, pickDate: false, change: false, pos: placeNear(e.clientX, e.clientY) });
     } else if (d.date !== date) {
       void act(() => reschedulePost(d.id, date), `Moved to ${dayLabel(date)}`);
@@ -151,7 +151,7 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
           </h2>
           {(refreshing || busy) && <LoaderCircle className="size-4 animate-spin text-dim" aria-label="Updating" />}
           <p className="ml-auto text-xs text-dim">
-            {scheduledCount > 0 && <span className="mr-3 text-volt">{scheduledCount} scheduled</span>}
+            {scheduledCount > 0 && <span className="mr-3 text-paper">{scheduledCount} scheduled</span>}
             Times in {data.timezone}
           </p>
         </div>
@@ -159,22 +159,22 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
         {/* Legend */}
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] text-dim">
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm bg-volt/60" /> Published
+            <span className="size-2.5 rounded-sm bg-ok/60" /> Published
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-sm border border-volt" /> Scheduled
+            <span className="size-2.5 rounded-sm border border-paper" /> Scheduled
           </span>
           <span className="flex items-center gap-1.5">
             <span className="size-2.5 rounded-sm border border-dashed border-iris" /> Auto-post{!data.autoblogOn && " (auto-blog is off)"}
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full ring-2 ring-volt/70" /> Today
+            <span className="size-2.5 rounded-full bg-paper" /> Today
           </span>
         </div>
 
         {/* ───────── Month grid (desktop) ───────── */}
-        <div className="hidden overflow-hidden rounded-2xl border border-line lg:block">
-          <div className="grid grid-cols-7 border-b border-line bg-ink-2 text-center text-[11px] font-medium tracking-wide text-dim uppercase">
+        <div className="hidden overflow-hidden rounded-xl border border-line lg:block">
+          <div className="grid grid-cols-7 border-b border-line bg-ink-2 text-center text-[11px] font-medium text-dim">
             {WEEKDAYS.map((w) => (
               <div key={w} className="py-2">
                 {w}
@@ -193,18 +193,18 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
                   {...dropProps(d)}
                   aria-label={dayLabel(d, true)}
                   className={`relative flex min-h-28 flex-col gap-1 p-1.5 transition ${inMonth(d) ? "bg-ink" : "bg-ink/60"} ${past ? "opacity-70" : ""} ${
-                    over === d ? "bg-volt/[0.07] ring-2 ring-volt/60 ring-inset" : droppable ? "ring-1 ring-volt/20 ring-inset" : ""
+                    over === d ? "bg-paper/[0.06] ring-2 ring-paper/30 ring-inset" : droppable ? "ring-1 ring-paper/30 ring-inset" : ""
                   }`}
                 >
                   <div className="flex items-center justify-between px-0.5">
                     <span
-                      className={`grid size-6 place-items-center rounded-full font-mono text-xs ${
-                        today ? "bg-volt font-semibold text-ink" : inMonth(d) ? "text-paper/80" : "text-dim/50"
+                      className={`grid size-6 place-items-center rounded-full text-xs tabular-nums ${
+                        today ? "bg-paper font-medium text-ink" : inMonth(d) ? "text-paper/80" : "text-dim/50"
                       }`}
                     >
                       {dayOfMonth(d)}
                     </span>
-                    {today && <span className="text-[10px] font-medium tracking-wide text-volt uppercase">Today</span>}
+                    {today && <span className="text-[11px] text-dim">Today</span>}
                   </div>
                   {items?.posts.map((p) => chip(p))}
                   {items?.slots.map((s) => <SlotChip key={s.date} slot={s} />)}
@@ -222,10 +222,10 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
             agendaDays.map((d) => {
               const items = byDay.get(d);
               return (
-                <section key={d} aria-label={dayLabel(d, true)} className={`rounded-xl border bg-ink-2 p-3 ${d === data.today ? "border-volt/50" : "border-line"}`}>
+                <section key={d} aria-label={dayLabel(d, true)} className={`rounded-xl border bg-ink-2 p-3 ${d === data.today ? "border-paper/30" : "border-line"}`}>
                   <p className="mb-2 flex items-center gap-2 text-sm font-medium">
                     {dayLabel(d)}
-                    {d === data.today && <span className="rounded-full bg-volt px-2 py-px text-[10px] font-semibold text-ink uppercase">Today</span>}
+                    {d === data.today && <span className="text-xs font-normal text-dim">Today</span>}
                   </p>
                   <div className="space-y-1.5">
                     {items?.posts.map((p) => chip(p, true))}
@@ -278,7 +278,7 @@ export default function CalendarBoard({ data }: { data: CalendarData }) {
           busy={busy}
           onClose={() => setMenu(null)}
           onPublishNow={async () => {
-            if (await act(() => publishNow(menu.post.id), "Published — it's live now")) setMenu(null);
+            if (await act(() => publishNow(menu.post.id), "Published")) setMenu(null);
           }}
           onUnschedule={async () => {
             if (await act(() => unschedulePost(menu.post.id), "Moved back to drafts")) setMenu(null);

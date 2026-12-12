@@ -20,11 +20,7 @@ export default async function SeoPage() {
 
   return (
     <>
-      <PageHead title="SEO Doctor" />
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        A check-up for every post — published, scheduled and drafts. Each post gets a score out of 100 with what to fix; open a post to fix its
-        title and description with AI, add related links, or check its outbound links.
-      </p>
+      <PageHead title="SEO Doctor" intro="Each post scored out of 100. Open one to see what to fix." />
       <SeoDoctor audits={audits} summary={summarize(audits)} hasAi={Boolean(geminiKey)} />
     </>
   );

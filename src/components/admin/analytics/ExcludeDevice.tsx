@@ -60,8 +60,8 @@ export default function ExcludeDevice() {
       onClick={toggle}
       className="inline-flex h-9 items-center gap-2.5 rounded-lg border border-line px-3 text-xs text-dim transition hover:text-paper"
     >
-      <span className={`relative h-4 w-7 rounded-full transition ${counted ? "bg-ink-3" : "bg-volt"}`}>
-        <span className={`absolute top-0.5 size-3 rounded-full transition-all ${counted ? "left-0.5 bg-dim" : "left-3.5 bg-ink"}`} />
+      <span className={`relative h-4 w-7 rounded-full transition ${counted ? "bg-ink-3" : "bg-paper"}`}>
+        <span className={`absolute top-0.5 size-3 rounded-full transition-[left] ${counted ? "left-0.5 bg-dim" : "left-3.5 bg-ink"}`} />
       </span>
       Ignore my visits from this browser
     </button>

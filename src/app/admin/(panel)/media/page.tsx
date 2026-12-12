@@ -23,11 +23,7 @@ export default async function MediaPage() {
   }
   return (
     <>
-      <PageHead title="Media" />
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Upload images, video, audio and documents, and share them with a link on your own domain. Files are stored in Cloudinary (portfolio/media) and
-        checked by their real content before they&apos;re kept.
-      </p>
+      <PageHead title="Media" intro="Files you can share with a link on your own domain. Stored in Cloudinary." />
       <MediaLibrary initial={items} ready={ready} error={error} />
     </>
   );

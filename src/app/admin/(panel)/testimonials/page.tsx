@@ -23,11 +23,7 @@ export default async function TestimonialsPage() {
 
   return (
     <>
-      <PageHead title="Testimonials" />
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Clients submit testimonials from a private page. Nothing appears on the homepage until you approve it; featured ones are shown first (up to 9 in
-        total).
-      </p>
+      <PageHead title="Testimonials" intro="Nothing shows on the homepage until you approve it. Up to 9 are shown, featured ones first." />
       <TestimonialsPanel
         shareUrl={`${seo.siteUrl}/testimonial`}
         ownerName={profile.name.split(" ")[0] || profile.name}

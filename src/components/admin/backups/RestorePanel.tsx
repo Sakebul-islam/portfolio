@@ -74,7 +74,7 @@ export default function RestorePanel() {
     setResults(null);
     setFile(null);
     if (!f) return;
-    if (f.size > MAX_BYTES) return setError(`That file is ${kb(f.size)} — backups can be at most 15 MB.`);
+    if (f.size > MAX_BYTES) return setError(`That file is ${kb(f.size)}. Backups can be at most 15 MB.`);
     try {
       const data = JSON.parse(await f.text()) as { format?: unknown; version?: unknown; createdAt?: unknown; site?: unknown; tables?: unknown };
       if (data?.format !== FORMAT) return setError("This isn't a backup file from this site.");
@@ -84,20 +84,19 @@ export default function RestorePanel() {
       for (const [k, v] of Object.entries(data.tables as Record<string, unknown>)) if (Array.isArray(v)) tables[k] = v;
       setFile({ name: f.name, size: f.size, createdAt: String(data.createdAt ?? ""), site: String(data.site ?? ""), tables });
     } catch {
-      setError("Couldn't read that file — is it a .json backup?");
+      setError("Couldn't read that file. Is it a .json backup?");
     }
   }
 
   async function restore() {
     if (!file) return;
     const chosen = OPTIONS.filter((o) => pick[o.key] && file.tables[o.key]?.length);
-    if (!chosen.length) return void toast.error("Nothing to restore — pick at least one table that has rows.");
+    if (!chosen.length) return void toast.error("Nothing to restore. Pick at least one table that has rows.");
     const ok = await confirmDialog({
       title: "Restore missing items from this backup?",
       message: "Only items that are missing on the site are added. Nothing existing is changed or deleted.",
       confirmLabel: "Restore missing items",
       tone: "primary",
-      icon: "info",
     });
     if (!ok) return;
 
@@ -135,8 +134,8 @@ export default function RestorePanel() {
     }
     const added = Object.values(out).reduce((n, r) => n + (r?.inserted ?? 0), 0);
     const failed = Object.values(out).some((r) => r?.error);
-    if (failed) toast.error("Some tables couldn't be restored — see below.");
-    else toast.success(added ? `Restored ${added} missing item${added === 1 ? "" : "s"}` : "Nothing was missing — your site already has everything.");
+    if (failed) toast.error("Some tables couldn't be restored. Details below.");
+    else toast.success(added ? `Restored ${added} missing item${added === 1 ? "" : "s"}` : "Nothing was missing. Your site already has everything.");
     router.refresh();
   }
 
@@ -145,13 +144,13 @@ export default function RestorePanel() {
   return (
     <section className={card}>
       <h2 className={h2}>
-        <ArchiveRestore className="size-4 text-volt" /> Restore from a backup
+        Restore from a backup
       </h2>
       <p className="mt-3 flex gap-2 rounded-lg border border-line bg-ink/60 p-3 text-sm leading-relaxed text-dim">
-        <Info className="mt-0.5 size-4 shrink-0 text-volt" />
+        <Info className="mt-0.5 size-4 shrink-0 text-dim" />
         <span>
           Restore <strong className="font-medium text-paper">only adds what&apos;s missing</strong>. Anything that already exists on the site
-          (same ID, or the same slug / email / setting name) is left exactly as it is — nothing is deleted or overwritten. Use it to bring back
+          (same ID, or the same slug / email / setting name) is left exactly as it is. Nothing is deleted or overwritten. Use it to bring back
           items that were deleted by mistake, or to fill an empty database.
         </span>
       </p>
@@ -161,9 +160,9 @@ export default function RestorePanel() {
         {!file ? (
           <label
             htmlFor="backup-file"
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-dim transition hover:border-volt/50 hover:text-paper"
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border border-dashed border-line px-6 py-8 text-center text-sm text-dim transition hover:border-paper/30 hover:text-paper"
           >
-            <FileJson className="size-6 text-volt" />
+            <FileJson className="size-6 text-dim" />
             <span>
               <span className="text-paper">Choose a backup file</span> (.json, up to 15 MB)
             </span>
@@ -189,22 +188,22 @@ export default function RestorePanel() {
             </div>
 
             <fieldset className="mt-4" disabled={running}>
-              <legend className="label mb-2">What to restore</legend>
+              <legend className="text-sm text-dim mb-2">What to restore</legend>
               <ul className="grid gap-2 sm:grid-cols-2">
                 {OPTIONS.map((o) => {
                   const n = file.tables[o.key]?.length ?? 0;
                   const r = results?.[o.key];
                   return (
                     <li key={o.key}>
-                      <label className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm ${pick[o.key] && n ? "border-volt/40 bg-volt/5" : "border-line"}`}>
+                      <label className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-sm ${pick[o.key] && n ? "border-paper/25 bg-ink-3" : "border-line"}`}>
                         <input
                           type="checkbox"
                           checked={pick[o.key]}
                           onChange={(e) => setPick((p) => ({ ...p, [o.key]: e.target.checked }))}
-                          className="size-4 accent-volt"
+                          className="size-4 accent-[var(--paper)]"
                         />
                         <span className="flex-1">{o.label}</span>
-                        <span className="font-mono text-xs text-dim">{n} in file</span>
+                        <span className="text-xs text-dim tabular-nums">{n} in file</span>
                       </label>
                       {r && (
                         <p className={`mt-1 px-1 text-xs ${r.error ? "text-red-300" : "text-dim"}`}>
@@ -212,7 +211,7 @@ export default function RestorePanel() {
                             <>Failed: {r.error}</>
                           ) : (
                             <>
-                              <span className={r.inserted ? "text-volt" : ""}>+{r.inserted} added</span> · {r.skipped} already there
+                              <span className={r.inserted ? "text-ok" : ""}>+{r.inserted} added</span> · {r.skipped} already there
                               {r.invalid ? <span className="text-amber-300"> · {r.invalid} invalid (ignored)</span> : null}
                             </>
                           )}
@@ -226,7 +225,7 @@ export default function RestorePanel() {
             {pick.settings && (
               <p className="mt-3 flex gap-2 text-xs leading-relaxed text-amber-200/90">
                 <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-                Only setting names that don&apos;t exist yet are added. Secret settings were saved encrypted — they only work if
+                Only setting names that don&apos;t exist yet are added. Secret settings were saved encrypted. They only work if
                 SETTINGS_ENCRYPTION_KEY is the same as when the backup was made.
               </p>
             )}

@@ -24,7 +24,6 @@ export default function OwnerNetworks({ thisNetwork, local, count }: { thisNetwo
       message: `The ${count === 1 ? "network" : `${count} networks`} you've used the admin from will be counted again until you next open the admin from them. Past stats don't change.`,
       confirmLabel: "Forget",
       tone: "danger",
-      icon: "delete",
     });
     if (!ok) return;
     start(async () => {
@@ -37,14 +36,14 @@ export default function OwnerNetworks({ thisNetwork, local, count }: { thisNetwo
     <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-ink-2 px-4 py-3 text-sm">
       {thisNetwork ? (
         <span className="inline-flex items-center gap-2 text-paper">
-          <ShieldCheck className="size-4 text-volt" />
-          {local ? "This is a local network — never counted." : "Your visits from this network (all its devices) aren't counted."}
+          <ShieldCheck className="size-4 text-ok" />
+          {local ? "This is a local network. It is never counted." : "Your visits from this network (all its devices) aren't counted."}
         </span>
       ) : (
         <span className="inline-flex items-center gap-2 text-paper">
           <ShieldOff className="size-4 text-amber-400" />
           This network is still counted.
-          <button type="button" onClick={exclude} disabled={pending} className="text-volt hover:underline disabled:opacity-60">
+          <button type="button" onClick={exclude} disabled={pending} className="text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper disabled:opacity-60">
             Exclude it
           </button>
         </span>

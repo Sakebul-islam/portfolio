@@ -17,10 +17,10 @@ const VIEW_COOKIE = "admin_projects_view"; // set by setProjectsView()
 function Badges({ visible, sortOrder, featured }: { visible: boolean; sortOrder: number; featured: boolean }) {
   return (
     <>
-      <span className={`rounded-full px-2 py-0.5 text-xs ${visible ? "bg-volt/15 text-volt" : "bg-ink-3 text-dim"}`}>
+      <span className={`rounded-md px-1.5 py-0.5 text-xs ${visible ? "bg-ink-3 text-paper" : "bg-ink-3 text-dim"}`}>
         {visible ? `#${sortOrder}` : "Hidden"}
       </span>
-      {featured && <span className="rounded-full bg-paper px-2 py-0.5 text-xs text-ink">★ Pinned</span>}
+      {featured && <span className="rounded-md bg-paper px-1.5 py-0.5 text-xs text-ink">★ Pinned</span>}
     </>
   );
 }
@@ -47,15 +47,15 @@ export default async function ProjectsAdmin() {
             </span>{" "}
             pinned to the home page{featured < FEATURED_MAX && ` (the other ${FEATURED_MAX - featured} home slot${FEATURED_MAX - featured === 1 ? "" : "s"} show your best sellers)`} · all{" "}
             {rows.filter((r) => r.visible).length} visible projects are on{" "}
-            <Link href="/work" target="_blank" className="text-volt">/work</Link>.
+            <Link href="/work" target="_blank" className="text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper">/work</Link>.
           </p>
           <ViewToggle value={view} />
         </div>
       )}
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line p-10 text-center text-dim">
-          No projects in the database yet — the site shows the built-in ones. Run <code className="text-paper">npm run db:seed</code> to import them, or{" "}
-          <Link href="/admin/projects/new" className="text-volt">add one →</Link>
+          No projects in the database yet. The site shows the built-in ones. Run <code className="text-paper">npm run db:seed</code> to import them, or{" "}
+          <Link href="/admin/projects/new" className="text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper">add one</Link>
         </div>
       ) : view === "list" ? (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-ink-2">
@@ -69,7 +69,7 @@ export default async function ProjectsAdmin() {
                   )}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium group-hover:text-volt">{r.title}</span>
+                  <span className="block truncate font-medium group-hover:text-paper">{r.title}</span>
                   <span className="block truncate text-xs text-dim">{r.tag}</span>
                 </span>
                 <span className="hidden truncate text-xs text-dim lg:block lg:max-w-48">{r.role}</span>
@@ -84,7 +84,7 @@ export default async function ProjectsAdmin() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((r) => (
-            <div key={r.id} className={`group overflow-hidden rounded-xl border border-line bg-ink-2 transition hover:border-volt/40 ${r.visible ? "" : "opacity-70"}`}>
+            <div key={r.id} className={`group overflow-hidden rounded-xl border border-line bg-ink-2 transition hover:border-paper/30 ${r.visible ? "" : "opacity-70"}`}>
               <Link href={`/admin/projects/${r.id}`} className="block">
                 <div className="aspect-[16/9] bg-ink">
                   {r.imageUrl && (
@@ -94,7 +94,7 @@ export default async function ProjectsAdmin() {
                 </div>
                 <div className="flex items-start justify-between gap-3 p-4 pb-3">
                   <div>
-                    <p className="font-medium group-hover:text-volt">{r.title}</p>
+                    <p className="font-medium group-hover:text-paper">{r.title}</p>
                     <p className="text-xs text-dim">{r.tag}</p>
                   </div>
                   <div className="flex shrink-0 flex-col items-end gap-1">

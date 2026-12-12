@@ -3,7 +3,7 @@ import { Suspense, useEffect } from "react";
 import { usePathname } from "next/navigation";
 
 /**
- * Privacy-friendly page-view beacon (no cookies, nothing personal stored — see /api/track).
+ * Page-view beacon, without cookies. What is stored is listed in /api/track and the page_views table.
  * Sends one beacon per route change; pages that load prerendered or in a background tab are only
  * counted once they are actually shown.
  */
@@ -13,7 +13,7 @@ export const ANALYTICS_OPT_OUT_KEY = "sk:analytics-optout";
 const ENTRY_KEY = "sk:analytics-entry"; // sessionStorage: referrer already sent this session
 const ENDPOINT = "/api/track";
 
-type Payload = { id: string; path: string; ref?: string; utm?: { source: string; medium: string } };
+type Payload = { id: string; path: string; ref?: string; lang?: string; screen?: string; utm?: { source: string; medium: string; campaign: string } };
 
 /** The current page view: its id, and engagement (visible time + deepest scroll) measured while it's open. */
 type View = { id: string; path: string; at: number; visibleMs: number; visibleSince: number | null; scroll: number };
@@ -81,12 +81,13 @@ function start(path: string): View {
     ss?.setItem(ENTRY_KEY, "1");
   } catch {}
 
-  const body: Payload = { id: view.id, path };
+  const body: Payload = { id: view.id, path, lang: navigator.language, screen: `${window.screen.width}x${window.screen.height}` };
   if (first && document.referrer) body.ref = document.referrer.slice(0, 1000);
   const q = new URLSearchParams(window.location.search);
   const source = q.get("utm_source") ?? "";
   const medium = q.get("utm_medium") ?? "";
-  if (source || medium) body.utm = { source: source.slice(0, 100), medium: medium.slice(0, 40) };
+  const campaign = q.get("utm_campaign") ?? "";
+  if (source || medium || campaign) body.utm = { source: source.slice(0, 100), medium: medium.slice(0, 40), campaign: campaign.slice(0, 60) };
   post(body);
   return view;
 }

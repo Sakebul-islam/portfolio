@@ -1,11 +1,15 @@
 "use client";
 import { confirmDialog } from "@/components/admin/confirm";
+import Link from "next/link";
 import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import toast from "react-hot-toast";
-import { AlarmClock, Copy, LoaderCircle, Mail, RefreshCw, Save, Sparkles, Trash2, X } from "lucide-react";
+import { AlarmClock, CircleCheck, Copy, LoaderCircle, Mail, PenLine, RefreshCw, Save, Send, Trash2, X } from "lucide-react";
 import { draftLeadReply, saveLeadNotes, setLeadFollowUp, type ReplyDraft } from "@/app/admin/leads-actions";
+import { replyToMessage } from "@/app/admin/inbox-actions";
 import { inputCls } from "@/components/admin/fields";
+import SenderPicker, { useSenderChoice } from "@/components/admin/SenderPicker";
+import type { MailSender } from "@/lib/mailer";
 import { queryLabel } from "@/lib/query-types";
 import {
   BADGE,
@@ -27,6 +31,7 @@ type Props = {
   lead: Lead;
   now: number;
   aiReady: boolean;
+  senders: MailSender[];
   onClose: () => void;
   onMove: (stage: Stage) => void;
   onPatch: (p: Partial<Lead>) => void;
@@ -34,7 +39,7 @@ type Props = {
 };
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-const label = "text-xs font-medium tracking-wide text-paper/80";
+const label = "text-xs text-dim";
 const ghostBtn = "inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 text-xs text-dim transition hover:border-paper/30 hover:text-paper disabled:opacity-40";
 
 const mailtoHref = (email: string, subject = "", body = "") =>
@@ -43,10 +48,10 @@ const mailtoHref = (email: string, subject = "", body = "") =>
 const copy = (text: string, what: string) =>
   navigator.clipboard.writeText(text).then(
     () => toast.success(`${what} copied`),
-    () => toast.error("Couldn't copy — select the text and copy it manually"),
+    () => toast.error("Couldn't copy. Select the text and copy it manually"),
   );
 
-export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatch, onDelete }: Props) {
+export default function LeadDrawer({ lead, now, aiReady, senders, onClose, onMove, onPatch, onDelete }: Props) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
@@ -63,6 +68,10 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
   const [savingFu, startFu] = useTransition();
   const [savingNotes, startNotes] = useTransition();
   const [drafting, startDraft] = useTransition();
+  const [sender, setVia] = useSenderChoice(senders);
+  const [sending, setSending] = useState(false);
+  const [sentFrom, setSentFrom] = useState("");
+  const [unsaved, setUnsaved] = useState(false);
 
   const notesDirty = notes !== lead.notes;
   const fuState = leadFollowUpState(lead, now);
@@ -75,7 +84,6 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
         message: "Your unsaved notes will be lost.",
         confirmLabel: "Discard notes",
         tone: "danger",
-        icon: "warning",
       }))
     )
       return;
@@ -141,9 +149,37 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
   function draftReply() {
     startDraft(async () => {
       const r = await draftLeadReply(lead.id);
-      if (r.draft) setReply(r.draft);
-      else toast.error(r.error ?? "Couldn't draft a reply", { duration: 7000 });
+      if (r.draft) {
+        setReply(r.draft);
+        setSentFrom("");
+      } else toast.error(r.error ?? "Couldn't draft a reply", { duration: 7000 });
     });
+  }
+
+  /** Emails the edited draft. It's also kept under this message in Inbox, and a new lead moves to Talking. */
+  async function sendDraft() {
+    if (!reply?.body.trim() || !sender || sending) return;
+    const ok = await confirmDialog({
+      title: `Send this reply to ${lead.name}?`,
+      message: `It goes to ${lead.email} from ${sender.from}, with your signature added.`,
+      confirmLabel: "Send reply",
+      tone: "primary",
+    });
+    if (!ok) return;
+    setSending(true);
+    try {
+      const r = await replyToMessage(lead.id, reply.body, sender.via, reply.subject);
+      if ("error" in r) return void toast.error(r.error, { duration: 8000 });
+      setReply(null);
+      setSentFrom(r.reply.fromAddress);
+      setUnsaved(Boolean(r.unsaved));
+      onPatch({ read: true, ...(lead.stage === "new" && { stage: "talking" as const }) });
+      toast.success(r.unsaved ? `Sent to ${lead.email}, but the copy couldn't be saved here` : `Reply sent to ${lead.email}`);
+    } catch {
+      toast.error("Couldn't confirm it was sent. Check your Sent mail before trying again.", { duration: 8000 });
+    } finally {
+      setSending(false);
+    }
   }
 
   const quick: { label: string; title?: string; at: () => string | null }[] = [
@@ -154,7 +190,7 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
 
   return (
     <motion.div
-      className="fixed inset-0 z-[90] flex justify-end bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[90] flex justify-end bg-black/60"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -173,13 +209,13 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
       >
         {/* header */}
         <header className="flex items-start gap-4 border-b border-line p-5">
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-volt text-lg font-medium text-ink">{lead.name.charAt(0).toUpperCase()}</span>
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink-3 text-base font-medium text-paper">{lead.name.charAt(0).toUpperCase()}</span>
           <div className="min-w-0 flex-1">
             <p id="lead-title" className="truncate font-medium">
               {lead.name}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-dim">
-              <span className="rounded border border-volt/30 bg-volt/10 px-1.5 py-px text-[0.65rem] text-volt">{queryLabel(lead.type)}</span>
+              <span className="rounded border border-line bg-ink-3 px-1.5 py-px text-xs font-normal text-dim">{queryLabel(lead.type)}</span>
               <span title={new Date(lead.createdAt).toLocaleString("en-US", { timeZone: TZ, dateStyle: "full", timeStyle: "short" })}>
                 Received {ago(lead.createdAt, now)}
               </span>
@@ -196,16 +232,20 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
             <div className="min-w-0 space-y-1.5">
               <span className={label}>Email</span>
               <div className="flex items-center gap-2">
-                <a href={mailtoHref(lead.email, "Re: your message")} className="truncate text-sm text-volt hover:underline">
+                <Link
+                  href={`/admin/compose?to=${encodeURIComponent(lead.email)}&subject=${encodeURIComponent("Re: your message")}`}
+                  title="Write an email from the admin"
+                  className="truncate text-sm text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper"
+                >
                   {lead.email}
-                </a>
+                </Link>
                 <button type="button" onClick={() => copy(lead.email, "Email")} aria-label="Copy email address" className="grid size-7 shrink-0 place-items-center rounded-md text-dim hover:bg-ink-3 hover:text-paper">
                   <Copy className="size-3.5" />
                 </button>
               </div>
             </div>
             <label className="block space-y-1.5">
-              <span className={label}>Stage</span>
+              <span className={`block ${label}`}>Stage</span>
               <select
                 value={lead.stage}
                 onChange={(e) => {
@@ -303,28 +343,34 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
           </section>
 
           {/* AI reply */}
-          <section className="relative overflow-hidden rounded-xl border border-iris/30 bg-gradient-to-br from-iris/[0.08] via-ink-2 to-ink-2 p-4">
+          <section className="relative overflow-hidden rounded-xl border border-line bg-ink-2 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="flex items-center gap-2 text-sm font-medium">
-                  <Sparkles className="size-4 text-iris" /> Reply with AI
+                <p className="text-sm font-medium">
+                  Reply with AI
                 </p>
-                <p className="mt-0.5 text-xs text-dim">A short, warm draft in your voice — nothing is sent. Review it before you send.</p>
+                <p className="mt-0.5 text-xs text-dim">Gemini writes a draft you can edit. Nothing is sent until you press Send reply.</p>
               </div>
               {!reply && (
                 <button
                   type="button"
                   disabled={drafting || !aiReady}
                   onClick={draftReply}
-                  title={aiReady ? undefined : "Add a Gemini API key in Settings → AI assistant"}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-iris px-4 text-sm font-medium text-ink disabled:opacity-50"
+                  title={aiReady ? undefined : "Add a Gemini API key in Settings > AI assistant"}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-paper px-4 text-sm font-medium text-ink disabled:opacity-50"
                 >
-                  {drafting ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+                  {drafting ? <LoaderCircle className="size-4 animate-spin" /> : <PenLine className="size-4" />}
                   {drafting ? "Writing…" : "Draft reply with AI"}
                 </button>
               )}
             </div>
-            {!aiReady && <p className="mt-2 text-xs text-amber-300">Add a Gemini API key in Settings → AI assistant to use this.</p>}
+            {!aiReady && <p className="mt-2 text-xs text-amber-300">Add a Gemini API key in Settings &gt; AI assistant to use this.</p>}
+
+            {sentFrom && !reply && (
+              <p role="status" className="mt-3 flex items-start gap-2 text-xs text-ok">
+                <CircleCheck className="size-4 shrink-0" /> Sent from {sentFrom}. {unsaved ? "The copy couldn't be saved in Inbox." : "You can see it under this message in Inbox."}
+              </p>
+            )}
 
             {drafting && !reply && (
               <div aria-hidden className="mt-4 space-y-2">
@@ -334,10 +380,10 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
             )}
 
             {reply && (
-              <div className={`mt-4 space-y-3 transition ${drafting ? "pointer-events-none opacity-50" : ""}`} aria-busy={drafting}>
+              <div className={`mt-4 space-y-3 transition ${drafting || sending ? "pointer-events-none opacity-50" : ""}`} aria-busy={drafting || sending}>
                 <label className="block space-y-1.5">
                   <span className={label}>Subject</span>
-                  <input value={reply.subject} onChange={(e) => setReply({ ...reply, subject: e.target.value })} className={inputCls} />
+                  <input value={reply.subject} maxLength={200} disabled={sending} onChange={(e) => setReply({ ...reply, subject: e.target.value })} className={inputCls} />
                 </label>
                 <label className="block space-y-1.5">
                   <span className={label}>Reply</span>
@@ -345,20 +391,39 @@ export default function LeadDrawer({ lead, now, aiReady, onClose, onMove, onPatc
                     value={reply.body}
                     onChange={(e) => setReply({ ...reply, body: e.target.value })}
                     rows={10}
+                    maxLength={10000}
+                    disabled={sending}
                     className={`${inputCls} resize-y leading-relaxed`}
                   />
                 </label>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-dim">
+                  {sender ? (
+                    <>
+                      <span>From</span>
+                      <SenderPicker compact senders={senders} value={sender} onChange={setVia} />
+                      <span>Your signature is added automatically.</span>
+                    </>
+                  ) : (
+                    <span className="text-amber-300">Email isn&apos;t set up. Add Gmail or your domain mailbox in Settings &gt; Email.</span>
+                  )}
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={mailtoHref(lead.email, reply.subject, reply.body)}
-                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-volt px-4 text-sm font-medium text-ink"
+                  <button
+                    type="button"
+                    disabled={!sender || sending || drafting || !reply.body.trim()}
+                    onClick={sendDraft}
+                    className="inline-flex h-9 items-center gap-2 rounded-lg bg-volt px-4 text-sm font-medium text-ink disabled:opacity-50"
                   >
-                    <Mail className="size-4" /> Open in email
+                    {sending ? <LoaderCircle className="size-4 animate-spin" /> : <Send className="size-4" />}
+                    {sending ? "Sending…" : "Send reply"}
+                  </button>
+                  <a href={mailtoHref(lead.email, reply.subject, reply.body)} className={ghostBtn}>
+                    <Mail className="size-3.5" /> Open in email app
                   </a>
                   <button type="button" onClick={() => copy(reply.body, "Reply")} className={ghostBtn}>
                     <Copy className="size-3.5" /> Copy
                   </button>
-                  <button type="button" disabled={drafting} onClick={draftReply} className={ghostBtn}>
+                  <button type="button" disabled={drafting || sending} onClick={draftReply} className={ghostBtn}>
                     {drafting ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Regenerate
                   </button>
                 </div>

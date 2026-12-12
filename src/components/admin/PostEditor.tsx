@@ -3,7 +3,7 @@ import { confirmDialog } from "@/components/admin/confirm";
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { ExternalLink, LoaderCircle, RefreshCw, Sparkles, Wand2, X } from "lucide-react";
+import { ExternalLink, LoaderCircle, PenLine, RefreshCw, X } from "lucide-react";
 import { savePost } from "@/app/admin/actions";
 import { generatePostDraft, type DraftRequest } from "@/app/admin/ai-actions";
 import Markdown from "@/components/Markdown";
@@ -38,18 +38,17 @@ function AiWriter({ onDraft, onClose }: { onDraft: (d: Awaited<ReturnType<typeof
   const [pending, start] = useTransition();
 
   const pill = (active: boolean) =>
-    `rounded-full border px-3 py-1 text-xs capitalize transition ${active ? "border-volt bg-volt text-ink" : "border-line text-dim hover:text-paper"}`;
+    `rounded-md border px-2.5 py-1.5 text-xs capitalize transition ${active ? "border-transparent bg-ink-3 text-paper" : "border-transparent text-dim hover:text-paper"}`;
 
   return (
-    <div className="relative overflow-hidden rounded-xl border border-volt/30 bg-gradient-to-br from-volt/[0.07] via-ink-2 to-ink-2 p-5">
-      <span aria-hidden className="absolute -top-16 -right-16 size-40 rounded-full bg-volt/10 blur-3xl" />
+    <div className="relative overflow-hidden rounded-xl border border-line bg-ink-2 p-5">
       <div className="relative flex items-start justify-between gap-3">
         <div>
-          <p className="flex items-center gap-2 font-medium">
-            <Sparkles className="size-4 text-volt" /> Write with AI
+          <p className="font-medium">
+            Write with AI
           </p>
           <p className="mt-0.5 text-sm text-dim">
-            Paste notes, bullet points or a rough draft — Gemini turns it into a complete post. You review before publishing.
+            Paste notes or a rough draft and Gemini writes the post. Nothing is published until you save it.
           </p>
         </div>
         <button type="button" onClick={onClose} aria-label="Close AI writer" className="grid size-8 place-items-center rounded-lg text-dim hover:bg-ink-3 hover:text-paper">
@@ -94,7 +93,7 @@ function AiWriter({ onDraft, onClose }: { onDraft: (d: Awaited<ReturnType<typeof
       </div>
 
       <div className="relative mt-4 flex items-center justify-between gap-3">
-        <span className="font-mono text-xs text-dim">{notes.length.toLocaleString()} / 12,000</span>
+        <span className="text-xs text-dim tabular-nums">{notes.length.toLocaleString()} / 12,000</span>
         <button
           type="button"
           disabled={pending || notes.trim().length < 20}
@@ -106,18 +105,18 @@ function AiWriter({ onDraft, onClose }: { onDraft: (d: Awaited<ReturnType<typeof
                 res = await generatePostDraft({ notes, tone, length, language });
               } catch {
                 // The request itself failed (cut off by the server or a dropped connection) — keep the page and the notes.
-                toast.error("The writer was cut off before it finished — Gemini is probably overloaded. Your notes are still here; try again in a minute or pick a shorter length.", { id: t, duration: 9000 });
+                toast.error("The writer was cut off before it finished. Gemini is probably overloaded. Your notes are still here; try again in a minute or pick a shorter length.", { id: t, duration: 9000 });
                 return;
               }
               if (res.draft) {
                 onDraft(res.draft);
-                toast.success("Draft ready — review it, then save", { id: t });
+                toast.success("Draft ready. Read it through, then save", { id: t });
               } else toast.error(res.error ?? "Something went wrong", { id: t, duration: 7000 });
             })
           }
           className="inline-flex h-10 items-center gap-2 rounded-lg bg-volt px-5 text-sm font-medium text-ink transition disabled:opacity-50"
         >
-          {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Wand2 className="size-4" />}
+          {pending ? <LoaderCircle className="size-4 animate-spin" /> : <PenLine className="size-4" />}
           {pending ? "Writing…" : "Generate post"}
         </button>
       </div>
@@ -135,7 +134,7 @@ function ArticlePreview({ title, excerpt, tags, coverUrl, content, date }: { tit
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {tags.map((t) => (
-              <span key={t} className="rounded-full border border-volt/30 bg-volt/10 px-3 py-1 text-xs text-volt">
+              <span key={t} className="rounded-md border border-line bg-ink-3 px-3 py-1 text-xs text-paper">
                 {t}
               </span>
             ))}
@@ -149,7 +148,7 @@ function ArticlePreview({ title, excerpt, tags, coverUrl, content, date }: { tit
           <AuthorAvatar className="size-9" />
           <div className="leading-tight">
             <p className="text-sm font-medium">Sakebul Islam</p>
-            <p className="font-mono text-xs text-dim">
+            <p className="text-xs text-dim tabular-nums">
               {fmtDate(date)} · {Math.max(1, Math.round(words / 220))} min read
             </p>
           </div>
@@ -157,7 +156,7 @@ function ArticlePreview({ title, excerpt, tags, coverUrl, content, date }: { tit
       </div>
       {coverUrl && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={coverUrl} alt="" className="mx-auto mt-8 aspect-[16/9] w-full max-w-3xl rounded-2xl border border-line object-cover" />
+        <img src={coverUrl} alt="" className="mx-auto mt-8 aspect-[16/9] w-full max-w-3xl rounded-xl border border-line object-cover" />
       )}
       <div className="mx-auto mt-8 max-w-2xl break-words">
         {content.trim() ? <Markdown className="prose-lg">{content}</Markdown> : <p className="text-dim">Start writing to see the article here.</p>}
@@ -192,7 +191,6 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
         message: "The current title, excerpt, tags and content will be replaced.",
         confirmLabel: "Use AI draft",
         tone: "danger",
-        icon: "warning",
       }))
     )
       return;
@@ -217,9 +215,9 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
           <button
             type="button"
             onClick={() => setAiOpen(true)}
-            className="inline-flex items-center gap-2 rounded-lg border border-volt/40 bg-volt/10 px-3.5 py-2 text-sm text-volt transition hover:bg-volt hover:text-ink"
+            className="inline-flex items-center gap-2 rounded-lg border border-line bg-ink-3 px-3.5 py-2 text-sm text-paper transition hover:border-paper/30"
           >
-            <Sparkles className="size-4" /> Write with AI
+            <PenLine className="size-4" /> Write with AI
           </button>
         )}
 
@@ -261,7 +259,7 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
           </button>
         </div>
 
-        <Field label="Excerpt" hint="A short 1–2 sentence summary (not tags) — shown under the title on the blog and in link previews.">
+        <Field label="Excerpt" hint="One or two sentences, shown under the title and in link previews.">
           <textarea name="excerpt" value={excerpt} onChange={(e) => setExcerpt(e.target.value)} rows={2} maxLength={500} className={inputCls} />
         </Field>
 
@@ -301,7 +299,7 @@ export default function PostEditor({ post, created, allTags = [] }: { post: Post
         <div className="space-y-4 rounded-xl border border-line bg-ink-2 p-5">
           <ImageField name="coverUrl" label="Cover image" defaultValue={post.coverUrl} folder="blog" onChange={setCoverUrl} />
           <div className="space-y-1.5">
-            <span className="text-xs font-medium tracking-wide text-paper/80">Tags</span>
+            <span className="text-xs text-dim">Tags</span>
             <TagInput name="tags" value={tagList} onChange={setTagList} suggestions={allTags} />
           </div>
         </div>

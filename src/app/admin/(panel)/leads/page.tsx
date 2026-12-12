@@ -5,6 +5,7 @@ import { NoDb, PageHead } from "@/components/admin/PageHead";
 import LeadsBoard from "@/components/admin/leads/LeadsBoard";
 import { isStage, type Lead } from "@/components/admin/leads/shared";
 import { isUuid } from "@/lib/ids";
+import { mailSenders } from "@/lib/mailer";
 import { getSetting } from "@/lib/settings";
 
 import { requireAdmin } from "@/lib/auth";
@@ -18,7 +19,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   const { lead } = await searchParams;
   const m = schema.messages;
-  const [rows, geminiKey] = await Promise.all([
+  const [rows, geminiKey, senders] = await Promise.all([
     db
       .select({
         id: m.id,
@@ -36,6 +37,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
       .orderBy(desc(m.createdAt))
       .limit(500),
     getSetting("ai.geminiKey"),
+    mailSenders(),
   ]);
 
   const leads: Lead[] = rows.map((r) => ({
@@ -48,12 +50,8 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageHead title="Leads" />
-      <p className="-mt-4 mb-6 max-w-3xl text-sm text-dim">
-        Every contact-form message is a lead. Drag cards between stages, keep notes, set a follow-up date (you get one email when it&apos;s
-        due) and draft a reply with AI.
-      </p>
-      <LeadsBoard leads={leads} serverNow={new Date().getTime()} initialOpenId={openId} aiReady={Boolean(geminiKey)} />
+      <PageHead title="Leads" intro="Everyone who wrote through the contact form. Drag a card to change its stage." />
+      <LeadsBoard leads={leads} serverNow={new Date().getTime()} initialOpenId={openId} aiReady={Boolean(geminiKey)} senders={senders} />
     </>
   );
 }

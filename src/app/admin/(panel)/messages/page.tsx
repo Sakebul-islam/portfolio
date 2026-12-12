@@ -3,6 +3,7 @@ import Link from "next/link";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { CheckCheck, Inbox } from "lucide-react";
 import { db, schema } from "@/db";
+import { shortDevice } from "@/lib/user-agent";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import InboxList from "@/components/admin/InboxList";
 import { markAllRead } from "@/app/admin/inbox-actions";
@@ -23,7 +24,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
     .from(schema.messages)
     .where(unreadOnly ? eq(schema.messages.read, false) : undefined)
     .orderBy(desc(schema.messages.createdAt))
-    .limit(200);
+    .limit(1000);
   const unread = unreadOnly ? rows.length : rows.filter((r) => !r.read).length;
   // Replies sent from here, shown as a thread under each message; and who new replies come from.
   const [replies, senders] = await Promise.all([
@@ -58,7 +59,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
             key={String(href)}
             href={String(href)}
             aria-current={active ? "page" : undefined}
-            className={`rounded-full border px-3.5 py-1.5 ${active ? "border-volt bg-volt text-ink" : "border-line text-dim hover:text-paper"}`}
+            className={`rounded-md border px-2.5 py-1.5 ${active ? "border-transparent bg-ink-3 text-paper" : "border-transparent text-dim hover:text-paper"}`}
           >
             {label}
           </Link>
@@ -80,6 +81,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
               type: r.type,
               message: r.message,
               ip: r.ip,
+              device: shortDevice(r.userAgent),
               emailed: r.emailed,
               read: r.read,
               createdAt: r.createdAt.toISOString(),
@@ -89,7 +91,7 @@ export default async function MessagesPage({ searchParams }: PageProps<"/admin/m
             }))}
             senders={senders}
           />
-          <p className="mt-4 text-xs text-dim">Tip: open a message, then use ↑ / ↓ to move between messages and Esc to close.</p>
+          <p className="mt-4 text-xs text-dim">In an open message, the up and down keys move between messages and Esc closes it.</p>
         </>
       )}
     </>

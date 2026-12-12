@@ -1,16 +1,18 @@
 "use client";
+import { Figure, Figures } from "@/components/admin/Figures";
 import { confirmDialog } from "@/components/admin/confirm";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "motion/react";
 import toast from "react-hot-toast";
-import { AlarmClock, Inbox, Search, StickyNote, Trophy, X } from "lucide-react";
+import { AlarmClock, Inbox, Search, StickyNote, X } from "lucide-react";
 import { deleteLead, setLeadRead, setLeadStage } from "@/app/admin/leads-actions";
+import type { MailSender } from "@/lib/mailer";
 import { queryLabel } from "@/lib/query-types";
 import LeadDrawer from "./LeadDrawer";
 import { BADGE, STAGES, ago, followUpState, followUpText, isOpenStage, leadFollowUpState, stageLabel, type Lead, type Stage } from "./shared";
 
-type Props = { leads: Lead[]; serverNow: number; initialOpenId: string | null; aiReady: boolean };
+type Props = { leads: Lead[]; serverNow: number; initialOpenId: string | null; aiReady: boolean; senders: MailSender[] };
 
 /** Open stages with a follow-up come first (soonest first), then newest. */
 function byPriority(a: Lead, b: Lead) {
@@ -20,7 +22,7 @@ function byPriority(a: Lead, b: Lead) {
   return Date.parse(b.createdAt) - Date.parse(a.createdAt);
 }
 
-export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }: Props) {
+export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady, senders }: Props) {
   const router = useRouter();
   const hintId = useId();
   // A lead opened from a reminder link counts as read straight away.
@@ -110,7 +112,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
     setAnnounce(`${lead.name} moved to ${stageLabel(stage)}.`);
     start(async () => {
       const r = await setLeadStage(id, stage);
-      if (r.ok) toast.success(stage === "won" ? `${lead.name} marked as won — nice!` : `Moved to ${stageLabel(stage)}`);
+      if (r.ok) toast.success(stage === "won" ? `${lead.name} marked as won` : `Moved to ${stageLabel(stage)}`);
       else {
         patch(id, { stage: from });
         toast.error(r.error ?? "Couldn't move the lead");
@@ -137,39 +139,17 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
     });
   }
 
-  const stat = "rounded-xl border border-line bg-ink-2 px-4 py-3";
-
   return (
     <>
       {/* stats */}
-      <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <div className={stat}>
-          <p className="text-xs text-dim">Open leads</p>
-          <p className="mt-1 text-2xl font-medium tabular-nums">{stats.open}</p>
-        </div>
-        <div className={stat}>
-          <p className="flex items-center gap-1.5 text-xs text-dim">
-            <Trophy className="size-3.5 text-volt" /> Won
-          </p>
-          <p className="mt-1 text-2xl font-medium text-volt tabular-nums">{stats.won}</p>
-        </div>
-        <div className={stat}>
-          <p className="text-xs text-dim">Lost</p>
-          <p className="mt-1 text-2xl font-medium tabular-nums">{stats.lost}</p>
-        </div>
-        <div className={stat}>
-          <p className="text-xs text-dim">Win rate</p>
-          <p className="mt-1 text-2xl font-medium tabular-nums">{stats.rate === null ? "—" : `${stats.rate}%`}</p>
-          <p className="text-[0.7rem] text-dim">won ÷ (won + lost)</p>
-        </div>
-        <div className={`${stat} ${stats.due ? "border-red-400/40 bg-red-400/[0.06]" : ""} col-span-2 sm:col-span-1`}>
-          <p className="flex items-center gap-1.5 text-xs text-dim">
-            <AlarmClock className={`size-3.5 ${stats.due ? "text-red-300" : ""}`} /> Follow-ups due
-          </p>
-          <p className={`mt-1 text-2xl font-medium tabular-nums ${stats.due ? "text-red-300" : ""}`}>{stats.due}</p>
-          {stats.today > 0 && <p className="text-[0.7rem] text-amber-200">+{stats.today} later today</p>}
-        </div>
-      </div>
+      <Figures className="mb-6 sm:grid-cols-4">
+        <Figure label="Open leads" value={String(stats.open)} />
+        <Figure label="Won" value={String(stats.won)}>{stats.lost} lost</Figure>
+        <Figure label="Win rate" value={stats.rate === null ? "–" : `${stats.rate}%`}>of closed leads</Figure>
+        <Figure label="Follow-ups due" value={String(stats.due)}>
+          {stats.today > 0 ? `${stats.today} more today` : null}
+        </Figure>
+      </Figures>
 
       {/* search */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -180,7 +160,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search name, email, message, notes…"
-            className="h-10 w-full rounded-lg border border-line bg-ink pr-9 pl-9 text-sm outline-none placeholder:text-dim/70 focus:border-volt/60"
+            className="h-10 w-full rounded-lg border border-line bg-ink pr-9 pl-9 text-sm outline-none placeholder:text-dim/70 focus:border-paper/40"
           />
           {query && (
             <button
@@ -194,8 +174,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
           )}
         </label>
         <p id={hintId} className="text-xs text-dim">
-          Drag cards between columns · or focus a card and press <kbd className="font-mono">Alt</kbd> + <kbd className="font-mono">←</kbd>/
-          <kbd className="font-mono">→</kbd>
+          With the keyboard: focus a card, then Alt and an arrow key.
         </p>
       </div>
 
@@ -205,7 +184,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
           No leads yet. Every message from your contact form shows up here.
         </div>
       ) : (
-        <div className="-mx-1 grid snap-x auto-cols-[minmax(250px,1fr)] grid-flow-col gap-3 overflow-x-auto px-1 pb-4 [scrollbar-width:thin]">
+        <div className="-mx-1 grid snap-x auto-cols-[minmax(250px,1fr)] grid-flow-col gap-3 relative overflow-x-auto px-1 pb-4 [scrollbar-width:thin]">
           {columns.map((col) => {
             const isOver = over === col.id && dragId !== null && items.find((l) => l.id === dragId)?.stage !== col.id;
             return (
@@ -228,8 +207,8 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
                   setDragId(null);
                   if (id) move(id, col.id);
                 }}
-                className={`flex min-h-[320px] snap-start flex-col rounded-2xl border bg-ink-2/60 p-2.5 transition-colors ${
-                  isOver ? "border-volt/50 bg-volt/[0.04]" : "border-line"
+                className={`flex min-h-[320px] snap-start flex-col rounded-xl border bg-ink-2/60 p-2.5 transition-colors ${
+                  isOver ? "border-paper/25 bg-ink-3" : "border-line"
                 }`}
               >
                 <header className="flex items-center justify-between px-1.5 pt-1 pb-3">
@@ -237,7 +216,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
                     <span aria-hidden className={`size-2 rounded-full ${col.dot}`} />
                     {col.label}
                   </h2>
-                  <span className="rounded-full border border-line px-2 py-px font-mono text-[0.7rem] text-dim tabular-nums">{col.leads.length}</span>
+                  <span className="text-xs text-dim tabular-nums">{col.leads.length}</span>
                 </header>
 
                 <ul className="flex flex-1 flex-col gap-2">
@@ -265,7 +244,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
                   {col.leads.length === 0 && (
                     <li
                       className={`grid flex-1 place-items-center rounded-xl border border-dashed p-6 text-center text-xs text-dim ${
-                        isOver ? "border-volt/50" : "border-line"
+                        isOver ? "border-paper/30" : "border-line"
                       }`}
                     >
                       {query ? "No matches" : "Drop a lead here"}
@@ -289,6 +268,7 @@ export default function LeadsBoard({ leads, serverNow, initialOpenId, aiReady }:
             lead={current}
             now={now}
             aiReady={aiReady}
+            senders={senders}
             onClose={close}
             onMove={(stage) => move(current.id, stage)}
             onPatch={(p) => patch(current.id, p)}
@@ -350,8 +330,8 @@ function LeadCard({
         onDragStart();
       }}
       onDragEnd={onDragEnd}
-      className={`group block cursor-grab rounded-xl border bg-ink p-3.5 text-left transition outline-none select-none hover:border-paper/25 focus-visible:border-volt/70 focus-visible:ring-2 focus-visible:ring-volt/30 active:cursor-grabbing ${
-        lead.read ? "border-line" : "border-volt/25 bg-volt/[0.03]"
+      className={`group block cursor-grab rounded-xl border bg-ink p-3.5 text-left transition outline-none select-none hover:border-paper/25 focus-visible:border-paper/40 focus-visible:ring-2 focus-visible:ring-paper/50 active:cursor-grabbing ${
+        lead.read ? "border-line" : "border-paper/25 bg-ink-3"
       } ${dragging ? "opacity-40" : ""}`}
     >
       <div className="flex items-start justify-between gap-2">
@@ -362,9 +342,9 @@ function LeadCard({
         <span className="shrink-0 text-[0.7rem] text-dim">{ago(lead.createdAt, now)}</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <span className="rounded border border-volt/30 bg-volt/10 px-1.5 py-px text-[0.65rem] text-volt">{queryLabel(lead.type)}</span>
+        <span className="rounded border border-line bg-ink-3 px-1.5 py-px text-xs font-normal text-dim">{queryLabel(lead.type)}</span>
         {state && (
-          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-px text-[0.65rem] ${BADGE[state]}`}>
+          <span className={`inline-flex items-center gap-1 rounded border px-1.5 py-px text-[11px] ${BADGE[state]}`}>
             <AlarmClock aria-hidden className="size-3" /> {fu}
           </span>
         )}
