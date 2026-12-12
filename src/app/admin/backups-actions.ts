@@ -83,7 +83,7 @@ export async function restoreBatch(
 
   const { ip } = await clientInfo();
   const limit = await rateLimit(`backup-restore:${ip}`, 400, 3600);
-  if (!limit.ok) return { error: `Too many restore requests — wait ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `Too many restore requests. Wait ${waitText(limit.retryAfterSec)}.` };
 
   try {
     const r = await restoreRows(table, rows);

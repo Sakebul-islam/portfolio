@@ -77,7 +77,7 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-5">
         <div>
           <h2 className="flex items-center gap-2 font-medium">
-            <Fingerprint className="size-4 text-volt" /> Passkeys (fingerprint, face or PIN)
+            Passkeys (fingerprint, face or PIN)
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-dim">
             Sign in without a password: Windows Hello on this PC, Touch ID / Face ID, or your phone&apos;s fingerprint (scan the QR code Chrome
@@ -97,14 +97,14 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
 
       <div className="space-y-4 p-5">
         {adding && (
-          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-volt/30 bg-volt/[0.05] p-4">
+          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-paper/25 bg-ink-3 p-4">
             <label className="block min-w-56 flex-1 space-y-1.5">
               <span className="text-xs font-medium text-paper/80">Name (so you can tell them apart)</span>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={40}
-                className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-volt/60"
+                className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-paper/40"
               />
             </label>
             <label className="block min-w-48 flex-1 space-y-1.5">
@@ -114,7 +114,7 @@ export default function PasskeysPanel({ passkeys }: { passkeys: Passkey[] }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
-                className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-volt/60"
+                className="w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none focus:border-paper/40"
               />
             </label>
             <button

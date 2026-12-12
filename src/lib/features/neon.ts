@@ -106,7 +106,7 @@ async function neonApi<T>(key: string, path: string): Promise<T> {
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { message?: string };
-    if (res.status === 401) throw new Error("Neon rejected the API key (401). Create a new key and save it in Settings → Neon database.");
+    if (res.status === 401) throw new Error("Neon rejected the API key (401). Create a new key and save it in Settings > Neon database.");
     throw new Error(body.message ? `Neon API: ${body.message} (HTTP ${res.status})` : `Neon API error (HTTP ${res.status})`);
   }
   return (await res.json()) as T;
@@ -138,7 +138,7 @@ async function resolveProjectId(key: string, host: string): Promise<string> {
     }
   }
   if (projects.length === 1) return projects[0].id;
-  throw new Error("Couldn't find the Neon project behind DATABASE_URL with this API key. Paste the project ID in Settings → Neon database.");
+  throw new Error("Couldn't find the Neon project behind DATABASE_URL with this API key. Paste the project ID in Settings > Neon database.");
 }
 
 /** This period's data transfer straight from Neon, or null when the API isn't set up or fails. */

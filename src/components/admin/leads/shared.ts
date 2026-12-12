@@ -4,7 +4,7 @@ export const STAGES = [
   { id: "new", label: "New", dot: "bg-paper/70", ring: "border-paper/30" },
   { id: "talking", label: "Talking", dot: "bg-iris", ring: "border-iris/50" },
   { id: "proposal", label: "Proposal", dot: "bg-amber-300", ring: "border-amber-300/50" },
-  { id: "won", label: "Won", dot: "bg-volt", ring: "border-volt/50" },
+  { id: "won", label: "Won", dot: "bg-ok", ring: "border-ok/50" },
   { id: "lost", label: "Lost", dot: "bg-red-400", ring: "border-red-400/50" },
 ] as const;
 

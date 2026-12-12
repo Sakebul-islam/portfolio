@@ -27,7 +27,7 @@ export async function GET(req: Request) {
   const expected = Buffer.from((await cookies()).get("li_oauth_state")?.value ?? "");
   const given = Buffer.from(q.get("state") ?? "");
   if (!expected.length || expected.length !== given.length || !timingSafeEqual(expected, given)) {
-    return back(`linkedin_error=${encodeURIComponent("The LinkedIn sign-in expired or didn't match — try Connect LinkedIn again.")}`);
+    return back(`linkedin_error=${encodeURIComponent("The LinkedIn sign-in expired or didn't match. Try Connect LinkedIn again.")}`);
   }
   if (q.get("error")) return back(`linkedin_error=${encodeURIComponent((q.get("error_description") || q.get("error") || "LinkedIn sign-in was cancelled.").slice(0, 200))}`);
   const code = q.get("code");

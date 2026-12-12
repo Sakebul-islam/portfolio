@@ -25,7 +25,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "profile.email", label: "Public email", group: "profile", type: "email", default: "mdsakebul66@gmail.com", public: true },
   { key: "profile.phone", label: "Phone", group: "profile", type: "tel", default: "+880 1797-969040", public: true },
   { key: "profile.location", label: "Location", group: "profile", default: "Dhaka, Bangladesh", public: true },
-  { key: "profile.employerUrl", label: "Employer website", group: "profile", type: "url", default: "https://www.unlocklive.com", public: true, hint: "Your current company's website — connects you to it in Google's Knowledge Graph." },
+  { key: "profile.employerUrl", label: "Employer website", group: "profile", type: "url", default: "https://www.unlocklive.com", public: true, hint: "Your current company's website. Connects you to it in Google's Knowledge Graph." },
   { key: "profile.resume", label: "Resume link", group: "profile", type: "url", default: "https://drive.google.com/uc?export=download&id=1Zq_V83n_2IKy0IfZoZFVrqtY6DkHIyP9", public: true },
 
   // Social
@@ -42,8 +42,8 @@ export const SETTINGS: SettingDef[] = [
     type: "textarea",
     default: "",
     public: true,
-    placeholder: "One per line — e.g. https://dev.to/…, https://stackoverflow.com/users/…, https://medium.com/@…",
-    hint: "Every profile that is really you (and ideally links back to this site). Google uses these to recognise you as one person — the basis for a Knowledge Panel. Not shown on the page.",
+    placeholder: "One per line, e.g. https://dev.to/…, https://stackoverflow.com/users/…, https://medium.com/@…",
+    hint: "Every profile that is really you (and ideally links back to this site). Google uses these to recognise you as one person, the basis for a Knowledge Panel. Not shown on the page.",
   },
 
   // Availability
@@ -52,12 +52,12 @@ export const SETTINGS: SettingDef[] = [
 
   // Site features
   { key: "feature.chat", label: "AI chat assistant", group: "features", type: "toggle", default: "true", public: true, hint: "The “Ask my AI” button and pop-up." },
-  { key: "feature.preloader", label: "Intro loader", group: "features", type: "toggle", default: "true", public: true, hint: "The 0→100 counter on first visit." },
+  { key: "feature.preloader", label: "Intro loader", group: "features", type: "toggle", default: "true", public: true, hint: "The 0 to 100 counter on first visit." },
   { key: "feature.timeTab", label: "Local-time tab", group: "features", type: "toggle", default: "true", public: true, hint: "The clock tab on the right edge." },
   { key: "feature.contactForm", label: "Contact form", group: "features", type: "toggle", default: "true", public: true, hint: "When off, only your email/phone are shown." },
 
   // SEO
-  { key: "seo.siteUrl", label: "Site URL", group: "seo", type: "url", default: "https://sakebul.com", public: true, hint: "Your live domain — used for canonical links, sitemap and share images." },
+  { key: "seo.siteUrl", label: "Site URL", group: "seo", type: "url", default: "https://sakebul.com", public: true, hint: "Your live domain, used for canonical links, sitemap and share images." },
   { key: "seo.title", label: "Site title", group: "seo", default: "Sakebul Islam — Full-Stack Developer in Dhaka", public: true, hint: "Shown in Google results and browser tabs (≈ 50–60 characters)." },
   { key: "seo.description", label: "Meta description", group: "seo", type: "textarea", default: "Sakebul Islam is a full-stack developer from Dhaka, Bangladesh: React, Next.js and TypeScript on the front, Node.js, Express and PostgreSQL on the back. Mid-level Frontend Developer at Unlocklive IT Limited.", public: true, hint: "≈ 140–160 characters. Used by Google and AI assistants." },
   { key: "seo.keywords", label: "Keywords", group: "seo", default: "Sakebul Islam, full-stack developer, full-stack developer Bangladesh, React developer, Next.js developer, Node.js developer, PostgreSQL, Prisma ORM, web developer Dhaka, portfolio", public: true, hint: "Comma-separated." },
@@ -68,7 +68,7 @@ export const SETTINGS: SettingDef[] = [
     label: "Bing Webmaster API key",
     group: "seo",
     secret: true,
-    placeholder: "From Bing Webmaster Tools → Settings → API access",
+    placeholder: "From Bing Webmaster Tools > Settings > API access",
     hint: "Optional. Lets the site submit new and edited posts to Bing (which also feeds DuckDuckGo, Yahoo, ChatGPT search and Copilot) and resubmit pages Bing hasn't crawled yet, once a day.",
   },
   {
@@ -84,7 +84,7 @@ export const SETTINGS: SettingDef[] = [
 
   // AI (Gemini)
   { key: "ai.geminiKey", label: "Gemini API key", group: "ai", secret: true, env: "PORTFOLIO_GEMINI_API_KEY", hint: "From aistudio.google.com/apikey" },
-  { key: "ai.model", label: "Gemini model", group: "ai", env: "GEMINI_MODEL", default: "gemini-3.5-flash-lite", placeholder: "gemini-3.5-flash-lite", hint: "Tried first. Falls back to 3.1-flash-lite → 3.5-flash → 3.6-flash → 3.7-flash → 3.8-flash; a model that's busy or slow to start is tried last for a few minutes, and if Google has every model overloaded the chain is retried twice more. Flash-lite is the fastest (≈1 s)." },
+  { key: "ai.model", label: "Gemini model", group: "ai", env: "GEMINI_MODEL", default: "gemini-3.5-flash-lite", placeholder: "gemini-3.5-flash-lite", hint: "Tried first. Falls back to 3.1-flash-lite, then 3.5, 3.6, 3.7 and 3.8-flash; a model that's busy or slow to start is tried last for a few minutes, and if Google has every model overloaded the chain is retried twice more. Flash-lite is the fastest (≈1 s)." },
 
   // Email (Gmail SMTP)
   { key: "email.gmailUser", label: "Gmail address", group: "email", type: "email", env: "GMAIL_USER" },
@@ -98,7 +98,7 @@ export const SETTINGS: SettingDef[] = [
     type: "email",
     env: "REPLY_FROM",
     placeholder: "hello@sakebul.com",
-    hint: "Replies from Admin → Inbox show this address. Without the SMTP login below they're sent through Gmail with this as the reply-to address.",
+    hint: "Replies from Admin > Inbox show this address. Without the SMTP login below they're sent through Gmail with this as the reply-to address.",
   },
   { key: "email.smtpHost", label: "Domain SMTP server", group: "email", env: "SMTP_HOST", default: "smtp.zoho.com", hint: "Zoho Mail: smtp.zoho.com (or smtp.zoho.eu / smtp.zoho.in, matching your Zoho account's region)." },
   { key: "email.smtpPort", label: "Domain SMTP port", group: "email", env: "SMTP_PORT", default: "465", hint: "465 (SSL) or 587 (STARTTLS)." },
@@ -109,7 +109,7 @@ export const SETTINGS: SettingDef[] = [
     group: "email",
     secret: true,
     env: "SMTP_PASSWORD",
-    hint: "Zoho Mail → Settings → Security → App passwords → generate one for “sakebul.com”. Leave empty to send replies through Gmail.",
+    hint: "Zoho Mail > Settings > Security > App passwords > generate one for “sakebul.com”. Leave empty to send replies through Gmail.",
   },
 
   // AI knowledge (edited on Admin → AI knowledge, not on the Settings page)
@@ -124,13 +124,13 @@ export const SETTINGS: SettingDef[] = [
   { key: "media.apiSecret", label: "Cloudinary API secret", group: "media", secret: true, env: "CLOUDINARY_API_SECRET" },
 
   // LinkedIn (auto-share new auto-blog posts on your profile)
-  { key: "linkedin.clientId", label: "LinkedIn app Client ID", group: "linkedin", max: 100, hint: "From your app at linkedin.com/developers → Auth. The app needs the “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect” products." },
+  { key: "linkedin.clientId", label: "LinkedIn app Client ID", group: "linkedin", max: 100, hint: "From your app at linkedin.com/developers > Auth. The app needs the “Share on LinkedIn” and “Sign In with LinkedIn using OpenID Connect” products." },
   { key: "linkedin.clientSecret", label: "LinkedIn app Client Secret", group: "linkedin", secret: true, max: 200 },
   { key: "linkedin.reminderEmail", label: "Reconnect reminder email", group: "linkedin", type: "email", default: "mdsakebul66@gmail.com", max: 200, hint: "Gets an email a day before the 60-day LinkedIn connection runs out, so auto-sharing never stops by surprise." },
   { key: "linkedin.hashtags", label: "Hashtags on every post", group: "linkedin", default: "SakebulIslam, sakebulcom", max: 200, hint: "Comma-separated, without #. Added to every LinkedIn post after the topic hashtags." },
 
   // Neon (the database host) — read-only usage and project details for Admin → Neon database
-  { key: "neon.apiKey", label: "Neon API key", group: "neon", secret: true, env: "NEON_API_KEY", max: 200, hint: "Create one at console.neon.tech → Account settings → API keys. Used only to read usage and project details." },
+  { key: "neon.apiKey", label: "Neon API key", group: "neon", secret: true, env: "NEON_API_KEY", max: 200, hint: "Create one at console.neon.tech > Account settings > API keys. Used only to read usage and project details." },
   { key: "neon.projectId", label: "Neon project ID", group: "neon", max: 80, placeholder: "Found automatically from the database link", hint: "Optional. Leave empty and the site finds the project that matches DATABASE_URL." },
 ];
 
@@ -145,6 +145,6 @@ export const GROUPS: { id: SettingDef["group"]; title: string; description: stri
   { id: "ai", title: "AI assistant (Google Gemini)", description: "Powers the chat and the AI blog writer." },
   { id: "email", title: "Email", description: "Gmail sends contact-form notifications; your domain mailbox (optional) sends inbox replies from your own address." },
   { id: "media", title: "Image uploads (Cloudinary)", description: "All uploads are stored in the “portfolio” folder." },
-  { id: "neon", title: "Neon database", description: "Lets Admin → Neon database show this month's data transfer, compute and storage straight from Neon." },
-  { id: "linkedin", title: "LinkedIn", description: "Shares each new auto-blog post on your LinkedIn profile. Save the app keys here, then connect your profile in Admin → Auto-blog." },
+  { id: "neon", title: "Neon database", description: "Lets Admin > Neon database show this month's data transfer, compute and storage straight from Neon." },
+  { id: "linkedin", title: "LinkedIn", description: "Shares each new auto-blog post on your LinkedIn profile. Save the app keys here, then connect your profile in Admin > Auto-blog." },
 ];

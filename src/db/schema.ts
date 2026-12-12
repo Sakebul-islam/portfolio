@@ -189,7 +189,10 @@ export const messageReplies = pgTable("message_replies", {
 
 /* ───────── Growth & monitoring features ───────── */
 
-/** Privacy-friendly analytics: no cookies; `visitor` is a daily-salted hash (can't be traced across days). */
+/**
+ * Page views, without cookies. `ip` and the location are personal data: they are only shown in the admin and are
+ * deleted with the row after 90 days. `visitor` is a daily-salted hash, used to count unique visitors.
+ */
 export const pageViews = pgTable(
   "page_views",
   {
@@ -200,6 +203,15 @@ export const pageViews = pgTable(
     country: varchar("country", { length: 2 }).notNull().default(""),
     device: varchar("device", { length: 10 }).notNull().default("desktop"), // mobile | tablet | desktop
     visitor: varchar("visitor", { length: 32 }).notNull(),
+    /** Empty ("") for views recorded before these were collected, or when the host doesn't know. */
+    ip: varchar("ip", { length: 64 }).notNull().default(""), // IPv6 as its /64 network
+    city: varchar("city", { length: 100 }).notNull().default(""),
+    region: varchar("region", { length: 100 }).notNull().default(""),
+    browser: varchar("browser", { length: 40 }).notNull().default(""),
+    os: varchar("os", { length: 40 }).notNull().default(""),
+    language: varchar("language", { length: 20 }).notNull().default(""), // e.g. en-GB
+    screen: varchar("screen", { length: 12 }).notNull().default(""), // e.g. 1920x1080
+    campaign: varchar("campaign", { length: 60 }).notNull().default(""), // utm_campaign
     /** Engagement, reported when the reader leaves: time the page was actually visible, and deepest scroll (%). */
     durationMs: integer("duration_ms").notNull().default(0),
     scroll: integer("scroll").notNull().default(0),

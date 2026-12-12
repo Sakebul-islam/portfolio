@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { CalendarPlus, FileText, GripVertical, PenLine } from "lucide-react";
+import { CalendarPlus, GripVertical, PenLine } from "lucide-react";
 import type { CalendarDraft } from "@/lib/features/scheduling";
 
 /** Drafts sidebar: drag a draft onto a day, or use “Schedule…” (keyboard / touch friendly). */
@@ -18,17 +18,17 @@ export default function DraftList({
   onSchedule: (d: CalendarDraft, el: HTMLElement) => void;
 }) {
   return (
-    <section aria-labelledby="drafts-heading" className="rounded-2xl border border-line bg-ink-2 p-4">
+    <section aria-labelledby="drafts-heading" className="rounded-xl border border-line bg-ink-2 p-4">
       <h2 id="drafts-heading" className="flex items-center gap-2 text-sm font-medium">
-        <FileText className="size-4 text-iris" /> Drafts <span className="font-mono text-xs text-dim">{drafts.length}</span>
+        Drafts <span className="text-xs text-dim tabular-nums">{drafts.length}</span>
       </h2>
       <p className="mt-1 text-xs text-dim">Drag a draft onto a future day to schedule it.</p>
 
       {drafts.length === 0 ? (
         <p className="mt-4 rounded-lg border border-dashed border-line p-4 text-center text-xs text-dim">
           No drafts.{" "}
-          <Link href="/admin/posts/new" className="text-volt">
-            Write one →
+          <Link href="/admin/posts/new" className="text-ok">
+            Write one
           </Link>
         </p>
       ) : (
@@ -39,7 +39,7 @@ export default function DraftList({
               draggable
               onDragStart={(e) => onDragStart(d, e)}
               onDragEnd={onDragEnd}
-              className={`group flex items-center gap-2 rounded-lg border border-line bg-ink/60 py-2 pr-1.5 pl-2 transition hover:border-iris/40 ${
+              className={`group flex items-center gap-2 rounded-lg border border-line bg-ink/60 py-2 pr-1.5 pl-2 transition hover:border-line ${
                 draggingId === d.id ? "opacity-50" : ""
               } cursor-grab active:cursor-grabbing`}
             >

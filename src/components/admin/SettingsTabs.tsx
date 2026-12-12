@@ -68,11 +68,10 @@ export default function SettingsTabs({ tabs }: { tabs: Tab[] }) {
               aria-controls={`panel-${t.id}`}
               tabIndex={on ? 0 : -1}
               onClick={() => open(t.id)}
-              className={`relative shrink-0 rounded-lg px-3.5 py-2 text-left text-sm whitespace-nowrap transition ${
-                on ? "bg-volt/10 font-medium text-paper" : "text-dim hover:bg-ink-2 hover:text-paper"
+              className={`shrink-0 rounded-md px-3 py-1.5 text-left text-sm whitespace-nowrap transition ${
+                on ? "bg-ink-3 font-medium text-paper" : "text-dim hover:bg-ink-2 hover:text-paper"
               }`}
             >
-              {on && <span aria-hidden className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-volt lg:inset-x-auto lg:inset-y-2 lg:left-0 lg:h-auto lg:w-[3px]" />}
               {t.label}
             </button>
           );
@@ -87,7 +86,6 @@ export default function SettingsTabs({ tabs }: { tabs: Tab[] }) {
             role="tabpanel"
             aria-labelledby={`tab-${t.id}`}
             hidden={t.id !== active}
-            className="animate-[tab-in_.25s_ease-out]"
           >
             {t.content}
           </div>

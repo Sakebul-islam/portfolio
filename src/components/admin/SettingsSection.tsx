@@ -16,7 +16,7 @@ export type AdminSettingValue = {
 };
 
 const SOURCE: Record<AdminSettingValue["source"], { label: string; cls: string }> = {
-  admin: { label: "Saved here", cls: "bg-volt/15 text-volt" },
+  admin: { label: "Saved here", cls: "bg-ink-3 text-paper" },
   env: { label: "From .env", cls: "bg-sky-400/15 text-sky-300" },
   default: { label: "Default", cls: "bg-ink-3 text-dim" },
   none: { label: "Not set", cls: "bg-amber-400/10 text-amber-300" },
@@ -32,7 +32,7 @@ function SecretInput({ def, current }: { def: SettingDef; current: AdminSettingV
         rows={4}
         autoComplete="off"
         spellCheck={false}
-        placeholder={current.masked ? `${current.masked} — leave blank to keep` : def.placeholder || "Paste the key"}
+        placeholder={current.masked ? `${current.masked}, leave blank to keep` : def.placeholder || "Paste the key"}
         className={`${inputCls} font-mono text-xs [&:not(:focus)]:blur-[3px]`}
       />
     );
@@ -43,7 +43,7 @@ function SecretInput({ def, current }: { def: SettingDef; current: AdminSettingV
         type={show ? "text" : "password"}
         autoComplete="off"
         spellCheck={false}
-        placeholder={current.masked ? `${current.masked} — leave blank to keep` : "Paste the key"}
+        placeholder={current.masked ? `${current.masked}, leave blank to keep` : "Paste the key"}
         className={`${inputCls} pr-11 font-mono`}
       />
       <button
@@ -101,7 +101,7 @@ export default function SettingsSection({
                   else toast.error(r?.error ?? "Failed", { id: t, duration: 7000 });
                 })
               }
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-dim transition hover:border-volt/40 hover:text-paper disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line px-3 text-sm text-dim transition hover:border-paper/30 hover:text-paper disabled:opacity-50"
             >
               <PlugZap className="size-4" /> Test connection
             </button>
@@ -116,7 +116,6 @@ export default function SettingsSection({
                 message: "The values saved here are removed and the .env / default values are used again.",
                 confirmLabel: "Reset",
                 tone: "danger",
-                icon: "warning",
               });
               if (!ok) return;
               start(async () => {
@@ -141,8 +140,8 @@ export default function SettingsSection({
             return (
               <label key={def.key} className={`block space-y-1.5 ${def.type === "textarea" ? "sm:col-span-2" : ""}`}>
                 <span className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium tracking-wide text-paper/80">{def.label}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[0.65rem] ${badge.cls}`}>{badge.label}</span>
+                  <span className="text-xs text-dim">{def.label}</span>
+                  <span className={`rounded-md px-1.5 py-0.5 text-[11px] ${badge.cls}`}>{badge.label}</span>
                 </span>
                 {def.type === "toggle" ? (
                   <span className="flex items-center gap-3 rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm">
@@ -150,7 +149,7 @@ export default function SettingsSection({
                       type="checkbox"
                       name={def.key}
                       defaultChecked={cur?.value !== "false"}
-                      className="size-4 accent-[var(--volt)]"
+                      className="size-4 accent-[var(--paper)]"
                     />
                     Enabled
                   </span>

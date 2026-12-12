@@ -27,15 +27,12 @@ export default async function BackupsPage() {
 
   return (
     <>
-      <PageHead title="Backups" />
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        A backup is one JSON file with everything in the admin: posts, projects, experience, testimonials, subscribers, inbox, sent emails,
-        settings (secret settings stay encrypted), auto-blog history, analytics, AI chat questions, uptime and the security log.{" "}
-        {status.schedule.enabled
-          ? `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}) a copy is saved privately to Cloudinary`
-          : "Automatic backups are off; copies you make are saved privately to Cloudinary"}
-        ; the newest {status.keep} are kept.
-      </p>
+      <PageHead
+        title="Backups"
+        intro={`${
+          status.schedule.enabled ? `A copy of everything in the admin is saved to Cloudinary every day at ${fmt12(status.schedule.time)}.` : "Automatic backups are off."
+        } The newest ${status.keep} are kept.`}
+      />
       <div className="space-y-6 pb-24">
         <BackupsPanel status={status} cloud={cloud} timezones={BACKUP_TIMEZONES} keepOptions={KEEP_OPTIONS} />
         <RestorePanel />

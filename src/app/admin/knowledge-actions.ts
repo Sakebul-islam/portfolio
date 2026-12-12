@@ -116,7 +116,7 @@ export async function addWebSource(url: string, label: string): Promise<{ ok?: b
   try {
     await guard();
     const list = await readSources();
-    if (list.length >= MAX_SOURCES) return { error: `You can keep up to ${MAX_SOURCES} sources — remove one first.` };
+    if (list.length >= MAX_SOURCES) return { error: `You can keep up to ${MAX_SOURCES} sources. Remove one first.` };
     const page = await fetchPublicText(String(url ?? ""));
     if (list.some((s) => s.url === page.url)) return { error: "That page is already in your sources." };
     const { summary, ai } = await summarise(page);

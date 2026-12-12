@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Copy, Download, KeyRound, LoaderCircle, ShieldCheck, ShieldOff, Smartphone } from "lucide-react";
+import { Copy, Download, KeyRound, LoaderCircle, ShieldCheck, ShieldOff } from "lucide-react";
 import {
   confirmTwoFactor,
   newRecoveryCodes,
@@ -14,9 +14,9 @@ import {
 type Status = { enabled: boolean; enabledAt: string | null; recoveryLeft: number; bypassed: boolean };
 
 const input =
-  "w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 font-mono text-sm tracking-widest outline-none focus:border-volt/60";
+  "w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 font-mono text-sm tracking-widest outline-none focus:border-paper/40";
 const primary = "inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-volt px-4 text-sm font-medium text-ink disabled:opacity-60";
-const ghost = "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-volt/50 disabled:opacity-60";
+const ghost = "inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-paper/30 disabled:opacity-60";
 
 function CodeInput({ name = "code", label = "6-digit code from the app", allowRecovery = false }: { name?: string; label?: string; allowRecovery?: boolean }) {
   return (
@@ -39,11 +39,11 @@ function CodeInput({ name = "code", label = "6-digit code from the app", allowRe
 
 /** The recovery codes, shown once, with copy and download. */
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
-  const text = `sakebul.com admin — recovery codes\nEach code works once. Keep them somewhere safe (password manager or printed).\n\n${codes.join("\n")}\n`;
+  const text = `sakebul.com admin: recovery codes\nEach code works once. Keep them somewhere safe (password manager or printed).\n\n${codes.join("\n")}\n`;
   return (
-    <div className="space-y-4 rounded-lg border border-volt/30 bg-volt/[0.05] p-4">
+    <div className="space-y-4 rounded-lg border border-paper/25 bg-ink-3 p-4">
       <p className="flex items-center gap-2 text-sm font-medium">
-        <KeyRound className="size-4 text-volt" /> Save your recovery codes now
+        <KeyRound className="size-4 text-dim" /> Save your recovery codes now
       </p>
       <p className="text-xs leading-relaxed text-dim">
         If you lose your phone, each code signs you in once. They won&apos;t be shown again, so store them in your password manager or print
@@ -180,12 +180,12 @@ function EnabledView({ status }: { status: Status }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-4 text-sm">
-        <span className="inline-flex items-center gap-2 rounded-full border border-volt/40 bg-volt/10 px-3 py-1 text-volt">
-          <span className="size-2 rounded-full bg-volt" /> On
+        <span className="inline-flex items-center gap-2 rounded-md border border-line bg-ink-3 px-3 py-1 text-paper">
+          <span className="size-2 rounded-full bg-ok" /> On
         </span>
         <span className="text-dim">
           since{" "}
-          {status.enabledAt ? new Date(status.enabledAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" }) : "—"}
+          {status.enabledAt ? new Date(status.enabledAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" }) : "–"}
         </span>
         <span className={status.recoveryLeft <= 3 ? "text-amber-300" : "text-dim"}>{status.recoveryLeft} recovery codes left</span>
       </div>
@@ -245,7 +245,7 @@ export default function TwoFactorPanel({ status }: { status: Status }) {
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-5">
         <div>
           <h2 className="flex items-center gap-2 font-medium">
-            <Smartphone className="size-4 text-volt" /> Two-factor sign-in
+            Two-factor sign-in
           </h2>
           <p className="mt-1 max-w-2xl text-sm text-dim">
             After your password, sign-in also asks for a 6-digit code from an authenticator app on your phone. Someone who learns your password

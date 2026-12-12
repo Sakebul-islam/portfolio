@@ -7,6 +7,7 @@ import { CircleAlert, CloudUpload, Download, HardDriveDownload, LoaderCircle, Sh
 import { backupToCloudNow, deleteCloudBackup } from "@/app/admin/backups-actions";
 import type { BackupStatus, CloudBackup } from "@/lib/features/backups";
 import { LocalTime, card, h2, kb } from "./shared";
+import Pager, { usePaged } from "@/components/admin/Pager";
 import ScheduleCard from "./ScheduleCard";
 import { fmt12 } from "./time";
 import { useBackupWatch } from "./useBackupWatch";
@@ -22,6 +23,7 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
   const router = useRouter();
   const [busy, start] = useTransition();
   const r = status.lastResult;
+  const paged = usePaged(cloud.items, 10);
   const failed = r && !r.ok;
   // From the scheduled time until the new backup shows up, the page refreshes itself.
   const watching = useBackupWatch({ next: status.next, active: status.cloudReady && status.schedule.enabled, last: r });
@@ -39,10 +41,9 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
     <>
       {/* ───────── Status ───────── */}
       <section className={`${card} relative overflow-hidden`}>
-        <div aria-hidden className={`absolute -top-24 -right-24 size-64 rounded-full blur-3xl ${failed ? "bg-red-500/10" : status.last ? "bg-volt/15" : "bg-transparent"}`} />
         <div className="relative grid gap-5 sm:grid-cols-2">
           <div>
-            <p className="label">Last cloud backup</p>
+            <p className="text-sm text-dim">Last cloud backup</p>
             {status.last ? (
               <>
                 <p className="mt-2 text-2xl font-medium tracking-tight">
@@ -62,7 +63,7 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
             )}
           </div>
           <div>
-            <p className="label">Next automatic backup</p>
+            <p className="text-sm text-dim">Next automatic backup</p>
             <p className="mt-2 flex items-center gap-2.5 text-2xl font-medium tracking-tight" aria-live="polite">
               {!status.cloudReady ? (
                 "Paused"
@@ -70,7 +71,7 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
                 "Off"
               ) : watching ? (
                 <>
-                  <LoaderCircle aria-hidden className="size-5 animate-spin text-volt" /> Running now
+                  <LoaderCircle aria-hidden className="size-5 animate-spin text-dim" /> Running now
                 </>
               ) : status.next ? (
                 <LocalTime iso={status.next} />
@@ -80,11 +81,11 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
             </p>
             <p className="mt-2 text-sm text-dim">
               {!status.cloudReady
-                ? "Add your Cloudinary keys in Settings → Media."
+                ? "Add your Cloudinary keys in Settings > Media."
                 : !status.schedule.enabled
                   ? "Turn on the automatic backup below."
                   : watching
-                    ? "The scheduler runs every 5 minutes — this page updates by itself as soon as the backup is saved."
+                    ? "Starts within 5 minutes. This page updates when it is saved."
                     : `Every day at ${fmt12(status.schedule.time)} (${status.schedule.timezone}), within 5 minutes of that time. This page updates by itself.`}
             </p>
           </div>
@@ -111,14 +112,14 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
             type="button"
             onClick={backupNow}
             disabled={busy || !status.cloudReady}
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-volt/50 hover:text-volt disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-paper/30 hover:text-paper disabled:opacity-50"
           >
             {busy ? <LoaderCircle className="size-4 animate-spin" /> : <CloudUpload className="size-4" />}
             {busy ? "Backing up…" : "Back up to cloud now"}
           </button>
         </div>
         <p className="relative mt-4 flex gap-2 text-xs leading-relaxed text-dim">
-          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-volt" />
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-ok" />
           Every backup holds everything in the admin: posts, projects, experience, inbox, settings, auto-blog history, analytics, AI chat questions, uptime and the security log. It includes private data (messages, subscriber emails, encrypted keys), so keep downloaded copies somewhere safe.
         </p>
       </section>
@@ -136,9 +137,9 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className={h2}>
-            <CloudUpload className="size-4 text-volt" /> Cloud backups
+            Cloud backups
           </h2>
-          <span className="font-mono text-xs text-dim">
+          <span className="text-xs text-dim tabular-nums">
             {cloud.items.length} stored · newest {status.keep} kept
           </span>
         </div>
@@ -151,11 +152,14 @@ export default function BackupsPanel({ status, cloud, timezones, keepOptions }: 
             {status.cloudReady ? "No cloud backups yet." : "Cloudinary isn't set up yet."}
           </p>
         ) : (
+          <>
           <ul className="mt-4 divide-y divide-line overflow-hidden rounded-xl border border-line">
-            {cloud.items.map((b, i) => (
-              <CloudRow key={b.id} item={b} newest={i === 0} />
+            {paged.rows.map((b) => (
+              <CloudRow key={b.id} item={b} newest={b.id === cloud.items[0].id} />
             ))}
           </ul>
+          <Pager {...paged.pager} label="Backup pages" className="mt-4" />
+          </>
         )}
       </section>
     </>
@@ -193,9 +197,9 @@ function CloudRow({ item, newest }: { item: CloudBackup; newest: boolean }) {
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-2 text-sm">
           <LocalTime iso={item.createdAt} />
-          {newest && <span className="rounded-full border border-volt/40 bg-volt/10 px-2 py-px text-[10px] text-volt">latest</span>}
+          {newest && <span className="rounded-md border border-line bg-ink-3 px-2 py-px text-[11px] text-paper">latest</span>}
         </p>
-        <p className="truncate font-mono text-[11px] text-dim">
+        <p className="truncate text-[11px] text-dim tabular-nums">
           {item.name} · {kb(item.bytes)}
         </p>
       </div>

@@ -14,18 +14,16 @@ import { logout } from "@/app/admin/actions";
 export default function AdminMobileNav({ unread = 0 }: { unread?: number }) {
   const [open, setOpen] = useState(false);
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-ink-2/95 px-4 py-3 backdrop-blur md:hidden">
+    <header className="sticky top-0 z-40 flex items-center justify-between border-b border-line bg-ink-2 px-4 py-3 md:hidden">
       <Link href="/admin" className="flex min-w-0 items-center gap-2.5">
         <LogoMark className="size-8 shrink-0" />
-        <span className="truncate text-sm font-medium">
-          Admin <span className="text-dim">· sakebul</span>
-        </span>
+        <span className="truncate text-sm font-medium">sakebul.com</span>
       </Link>
 
       <Drawer open={open} onOpenChange={setOpen} swipeDirection="left">
         <DrawerTrigger
           aria-label="Open the admin menu"
-          className="relative grid size-10 place-items-center rounded-lg border border-line text-paper transition hover:border-volt/50"
+          className="relative grid size-10 place-items-center rounded-lg border border-line text-paper transition hover:border-paper/30"
         >
           <Menu className="size-5" />
           {unread > 0 && <span aria-hidden className="absolute -top-1 -right-1 size-2.5 rounded-full bg-volt ring-2 ring-ink-2" />}
@@ -37,7 +35,7 @@ export default function AdminMobileNav({ unread = 0 }: { unread?: number }) {
                 <LogoMark className="size-8" />
                 <div>
                   <DrawerTitle className="text-sm font-medium text-paper">
-                    Admin <span className="text-dim">· sakebul</span>
+                    sakebul.com
                   </DrawerTitle>
                   <DrawerDescription className="sr-only">Admin sections, view site and sign out</DrawerDescription>
                 </div>

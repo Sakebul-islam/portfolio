@@ -110,7 +110,7 @@ async function securityEmail(subject: string, body: string) {
       subject,
       html: `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#111">
 <h2 style="margin:0 0 12px">${subject.replace(/^[^A-Za-z]+/, "")}</h2>
-<p>${body} — <b>${when}</b> (Dhaka time).</p>
+<p>${body}: <b>${when}</b> (Dhaka time).</p>
 <p style="color:#555;font-size:13px">IP: ${ip.replace(/[^0-9a-fA-F:.]/g, "")}<br/>Device: ${userAgent.replace(/[<>&"]/g, "").slice(0, 160)}</p>
 <p>If this wasn't you, sign in, change your password and check Admin → Security right away.</p></div>`,
     });

@@ -40,7 +40,7 @@ export async function saveAutoblog(input: AutoblogConfig): Promise<Result> {
   if (!TIME.test(c.researchTime) || !TIME.test(c.publishTime)) return { error: "Times must look like 09:55." };
   const gap = toMinutes(c.publishTime) - toMinutes(c.researchTime);
   if (gap < 5) return { error: "Publish time must be at least 5 minutes after the research time (same day)." };
-  if (toMinutes(c.researchTime) % 5 || toMinutes(c.publishTime) % 5) return { error: "Use times in 5-minute steps — like 09:55 or 10:00." };
+  if (toMinutes(c.researchTime) % 5 || toMinutes(c.publishTime) % 5) return { error: "Use times in 5-minute steps, like 09:55 or 10:00." };
   if (!TIMEZONES.includes(c.timezone)) return { error: "Unknown time zone." };
   const days = [...new Set(c.days.map(Number))].filter((d) => d >= 0 && d <= 6).sort();
   if (!days.length) return { error: "Pick at least one posting day." };
@@ -105,7 +105,7 @@ export async function testSource(url: string): Promise<Result & { count?: number
   if (!https(url)) return { error: "Use an https:// feed URL." };
   try {
     const r = await testFeed(url);
-    if (!r.count) return { error: "No articles found — is this an RSS or Atom feed URL?" };
+    if (!r.count) return { error: "No articles found. Is this an RSS or Atom feed URL?" };
     return { ok: true, count: r.count, latest: r.latest ? { title: r.latest.title, date: r.latest.date } : null };
   } catch (err) {
     return { error: (err as Error).message };
@@ -143,7 +143,7 @@ export async function startRun(mode: "publish" | "draft"): Promise<Result & { ru
   await requireAdmin();
   const { ip } = await clientInfo();
   const limit = await rateLimit(`autoblog-run:${ip}`, 6, 3600);
-  if (!limit.ok) return { error: `Limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `Limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
   try {
     const run = await createManualRun(mode);
     await audit("autoblog_run", true, mode);
@@ -176,7 +176,7 @@ export async function cancelRun(id: string): Promise<Result> {
 export async function addCover(c: Cover): Promise<Result> {
   await requireAdmin();
   if (!https(c.url)) return { error: "Upload an image or paste an https:// image URL." };
-  if (!String(c.desc ?? "").trim()) return { error: "Describe what the photo shows — the AI uses it to match covers to posts." };
+  if (!String(c.desc ?? "").trim()) return { error: "Describe what the photo shows. The AI uses it to match covers to posts." };
   const list = await getCovers();
   if (list.some((x) => x.url === c.url)) return { error: "That photo is already in the library." };
   await saveCovers([
@@ -225,7 +225,7 @@ export async function shareLatestOnLinkedin(): Promise<Result> {
   if (!db) return { error: "Database not connected." };
   const { ip } = await clientInfo();
   const rl = await rateLimit(`linkedin-share:${ip}`, 5, 3600);
-  if (!rl.ok) return { error: `Too many shares — try again in ${waitText(rl.retryAfterSec)}.` };
+  if (!rl.ok) return { error: `Too many shares. Try again in ${waitText(rl.retryAfterSec)}.` };
   const post = await latestPublished();
   if (!post) return { error: "No published post yet." };
   try {

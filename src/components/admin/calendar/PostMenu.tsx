@@ -44,10 +44,10 @@ export default function PostMenu({
           </p>
         </div>
         <button data-autofocus type="button" role="menuitem" disabled={busy} onClick={onPublishNow} className={item}>
-          <Send className="size-4 text-volt" /> Publish now
+          <Send className="size-4 text-dim" /> Publish now
         </button>
         <button type="button" role="menuitem" disabled={busy} onClick={onChange} className={item}>
-          <CalendarClock className="size-4" /> Change date & time…
+          <CalendarClock className="size-4" /> Change date and time
         </button>
         <button type="button" role="menuitem" disabled={busy} onClick={onUnschedule} className={item}>
           <Undo2 className="size-4" /> Unschedule (back to draft)

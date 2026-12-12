@@ -8,12 +8,12 @@ import { discardUpload, type FormState } from "@/app/admin/actions";
 import { uploadToCloudinary } from "./cloudinary-upload";
 
 export const inputCls =
-  "w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none transition placeholder:text-dim/70 focus:border-volt/60";
+  "w-full rounded-lg border border-line bg-ink px-3.5 py-2.5 text-sm outline-none transition placeholder:text-dim/70 focus:border-paper/40";
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium tracking-wide text-paper/80">{label}</span>
+      <span className="text-xs text-dim">{label}</span>
       {children}
       {hint && <span className="block text-xs text-dim">{hint}</span>}
     </label>
@@ -24,7 +24,7 @@ export function Toggle({ name, defaultChecked, label }: { name: string; defaultC
   return (
     <label className="flex cursor-pointer items-center gap-3 text-sm select-none">
       <input type="checkbox" name={name} defaultChecked={defaultChecked} className="peer sr-only" />
-      <span className="relative h-6 w-11 rounded-full border border-line bg-ink-3 transition peer-checked:border-volt peer-checked:bg-volt after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-paper after:transition peer-checked:after:translate-x-5 peer-checked:after:bg-ink" />
+      <span className="relative h-6 w-11 rounded-full border border-line bg-ink-3 transition peer-checked:border-paper peer-checked:bg-paper after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-paper after:transition peer-checked:after:translate-x-5 peer-checked:after:bg-ink" />
       {label}
     </label>
   );
@@ -36,7 +36,7 @@ export function SaveButton({ label = "Save" }: { label?: string }) {
   return (
     <button
       disabled={pending}
-      className="inline-flex h-10 items-center gap-2 rounded-lg bg-volt px-5 text-sm font-medium text-ink transition hover:brightness-95 disabled:opacity-60"
+      className="inline-flex h-10 shrink-0 items-center whitespace-nowrap gap-2 rounded-lg bg-volt px-5 text-sm font-medium text-ink transition hover:brightness-95 disabled:opacity-60"
     >
       {pending ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
       {pending ? "Saving…" : label}
@@ -129,7 +129,7 @@ export function ImageField({
 
   return (
     <div className="space-y-2">
-      <span className="text-xs font-medium tracking-wide text-paper/80">{label}</span>
+      <span className="text-xs text-dim">{label}</span>
       <input type="hidden" name={name} value={url} />
       <div
         onDragOver={(e) => e.preventDefault()}
@@ -148,7 +148,7 @@ export function ImageField({
               type="button"
               onClick={() => replace("")}
               aria-label="Remove image"
-              className="absolute top-2 right-2 grid size-8 place-items-center rounded-lg bg-ink/80 text-paper backdrop-blur hover:bg-ink"
+              className="absolute top-2 right-2 grid size-8 place-items-center rounded-lg bg-ink/80 text-paper hover:bg-ink"
             >
               <X className="size-4" />
             </button>
@@ -160,9 +160,9 @@ export function ImageField({
             onClick={() => fileRef.current?.click()}
             className="flex flex-col items-center gap-2 p-6 text-sm text-dim transition hover:text-paper"
           >
-            {busy ? <LoaderCircle className="size-6 animate-spin text-volt" /> : <ImageUp className="size-6" />}
+            {busy ? <LoaderCircle className="size-6 animate-spin text-dim" /> : <ImageUp className="size-6" />}
             {busy ? "Uploading…" : "Drop an image or click to upload"}
-            <span className="text-xs text-dim/70">Saved to Cloudinary → portfolio/{folder}</span>
+            <span className="text-xs text-dim/70">JPG, PNG or WebP, up to 10 MB</span>
           </button>
         )}
       </div>
@@ -180,7 +180,7 @@ export function ImageField({
       <input
         value={url}
         onChange={(e) => replace(e.target.value)}
-        placeholder="…or paste an image URL"
+        placeholder="Or paste an image URL"
         className={inputCls}
       />
     </div>

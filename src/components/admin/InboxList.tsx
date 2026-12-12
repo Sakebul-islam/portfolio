@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, Copy, CornerDownRight, ExternalLink, LoaderC
 import { deleteMessage, replyToMessage, setMessageRead, type SentReply } from "@/app/admin/inbox-actions";
 import type { MailSender, ReplySender } from "@/lib/mailer";
 import SenderPicker, { useSenderChoice } from "./SenderPicker";
+import Pager, { usePaged } from "@/components/admin/Pager";
 import { queryLabel } from "@/lib/query-types";
 
 export type InboxMessage = {
@@ -17,6 +18,7 @@ export type InboxMessage = {
   type: string;
   message: string;
   ip: string;
+  device: string;
   emailed: boolean;
   read: boolean;
   createdAt: string; // ISO
@@ -36,7 +38,7 @@ const full = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: 
 
 /** Who replies come from, in one line under the composer. */
 function senderNote(sender: ReplySender) {
-  if (!sender) return "Email isn't set up — add Gmail or your domain mailbox in Settings → Email.";
+  if (!sender) return "Email isn't set up. Add Gmail or your domain mailbox in Settings > Email.";
   if (sender.via === "domain") return `Sends from ${sender.from}`;
   return sender.replyTo ? `Sends via Gmail (${sender.from}); their answer goes to ${sender.replyTo}` : `Sends from ${sender.from} (Gmail)`;
 }
@@ -52,12 +54,17 @@ function ReplyBox({ message, senders, onSent }: { message: InboxMessage; senders
     const body = draft.trim();
     if (!body || sending) return;
     setSending(true);
-    const r = await replyToMessage(message.id, body, sender?.via);
-    setSending(false);
-    if ("error" in r) return void toast.error(r.error, { duration: 8000 });
-    setDraft("");
-    onSent(r.reply);
-    toast.success(`Reply sent to ${message.email}`);
+    try {
+      const r = await replyToMessage(message.id, body, sender?.via);
+      if ("error" in r) return void toast.error(r.error, { duration: 8000 });
+      setDraft("");
+      onSent(r.reply);
+      toast.success(r.unsaved ? `Sent to ${message.email}, but the copy couldn't be saved here` : `Reply sent to ${message.email}`);
+    } catch {
+      toast.error("Couldn't confirm it was sent. Check your Sent mail before trying again.", { duration: 8000 });
+    } finally {
+      setSending(false);
+    }
   }
 
   return (
@@ -79,7 +86,7 @@ function ReplyBox({ message, senders, onSent }: { message: InboxMessage; senders
         maxLength={10000}
         disabled={!sender || sending}
         placeholder={`Hi ${firstName},\n\nThanks for reaching out…`}
-        className="w-full resize-y rounded-lg border border-line bg-ink px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:border-volt/60 disabled:opacity-60"
+        className="w-full resize-y rounded-lg border border-line bg-ink px-3 py-2.5 text-sm leading-relaxed outline-none transition focus:border-paper/40 disabled:opacity-60"
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-dim">
@@ -103,6 +110,7 @@ function ReplyBox({ message, senders, onSent }: { message: InboxMessage; senders
 export default function InboxList({ messages, senders }: { messages: InboxMessage[]; senders: MailSender[] }) {
   const router = useRouter();
   const [items, setItems] = useState(messages);
+  const paged = usePaged(items, 20);
   const [openId, setOpenId] = useState<string | null>(null);
   const [, start] = useTransition();
   // When the server sends a fresh list (after router.refresh), adopt it.
@@ -177,19 +185,19 @@ export default function InboxList({ messages, senders }: { messages: InboxMessag
 
   const replyHref = (m: InboxMessage) =>
     `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent("Re: your message on sakebul.com")}&body=${encodeURIComponent(
-      `\n\n\n— On ${full(m.createdAt)}, ${m.name} wrote:\n> ${m.message.split("\n").join("\n> ")}`,
+      `\n\n\nOn ${full(m.createdAt)}, ${m.name} wrote:\n> ${m.message.split("\n").join("\n> ")}`,
     )}`;
 
   return (
     <>
       <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
-        {items.map((m) => (
+        {paged.rows.map((m) => (
           <li key={m.id}>
             <button
               onClick={() => open(m.id)}
-              className={`flex w-full items-start gap-4 p-4 text-left transition hover:bg-ink-2 ${m.read ? "" : "bg-volt/[0.04]"}`}
+              className={`flex w-full items-start gap-4 p-4 text-left transition hover:bg-ink-2 ${m.read ? "" : "bg-paper/[0.025]"}`}
             >
-              <span className={`mt-1 grid size-9 shrink-0 place-items-center rounded-full font-medium ${m.read ? "bg-ink-3 text-dim" : "bg-volt text-ink"}`}>
+              <span className={`mt-1 grid size-9 shrink-0 place-items-center rounded-full font-medium ${m.read ? "bg-ink-3 text-dim" : "bg-ink-3 text-paper"}`}>
                 {m.name.charAt(0).toUpperCase()}
               </span>
               <span className="min-w-0 flex-1">
@@ -203,12 +211,12 @@ export default function InboxList({ messages, senders }: { messages: InboxMessag
                   </span>
                 </span>
                 <span className="mt-1 flex items-start gap-2 text-sm text-dim">
-                  <span className="mt-0.5 shrink-0 rounded border border-volt/30 bg-volt/10 px-1.5 py-px text-[0.65rem] text-volt">{queryLabel(m.type)}</span>
+                  <span className="mt-0.5 shrink-0 rounded border border-line bg-ink-3 px-1.5 py-px text-xs font-normal text-dim">{queryLabel(m.type)}</span>
                   <span className="line-clamp-2">{m.message}</span>
                 </span>
                 {!m.emailed && (
                   <span className="mt-2 inline-flex items-center gap-1 text-xs text-amber-300">
-                    <MailWarning className="size-3.5" /> Email notification wasn&apos;t sent — saved here only
+                    <MailWarning className="size-3.5" /> Email notification wasn&apos;t sent. Saved here only
                   </span>
                 )}
               </span>
@@ -216,11 +224,12 @@ export default function InboxList({ messages, senders }: { messages: InboxMessag
           </li>
         ))}
       </ul>
+      <Pager {...paged.pager} label="Inbox pages" className="mt-4" />
 
       <AnimatePresence>
         {current && (
           <motion.div
-            className="fixed inset-0 z-[90] grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-[90] grid place-items-center bg-black/70 p-4"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -234,20 +243,20 @@ export default function InboxList({ messages, senders }: { messages: InboxMessag
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 20, scale: 0.97 }}
               transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              className="flex max-h-[88svh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-ink-2 shadow-2xl"
+              className="flex max-h-[88svh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-ink-2 shadow-2xl"
             >
               <header className="flex items-center gap-4 border-b border-line p-5">
-                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-volt text-lg font-medium text-ink">
+                <span className="grid size-12 shrink-0 place-items-center rounded-full bg-ink-3 text-base font-medium text-paper">
                   {current.name.charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0 flex-1">
                   <p id="msg-title" className="flex items-center gap-2 truncate font-medium">
                     {current.name}
-                    <span className="rounded border border-volt/30 bg-volt/10 px-1.5 py-px text-[0.65rem] font-normal text-volt">{queryLabel(current.type)}</span>
+                    <span className="rounded border border-line bg-ink-3 px-1.5 py-px text-xs font-normal text-dim">{queryLabel(current.type)}</span>
                   </p>
                   <button
                     onClick={() => navigator.clipboard.writeText(current.email).then(() => toast.success("Email copied"))}
-                    className="inline-flex items-center gap-1.5 text-sm text-volt hover:underline"
+                    className="inline-flex items-center gap-1.5 text-sm text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper"
                     title="Copy email"
                   >
                     {current.email} <Copy className="size-3.5" />
@@ -257,7 +266,7 @@ export default function InboxList({ messages, senders }: { messages: InboxMessag
                   <button onClick={() => step(-1)} disabled={index <= 0} aria-label="Newer message" className="grid size-9 place-items-center rounded-lg text-dim hover:bg-ink-3 hover:text-paper disabled:opacity-30">
                     <ChevronLeft className="size-4" />
                   </button>
-                  <span className="font-mono text-xs text-dim">
+                  <span className="text-xs text-dim tabular-nums">
                     {index + 1}/{items.length}
                   </span>
                   <button onClick={() => step(1)} disabled={index >= items.length - 1} aria-label="Older message" className="grid size-9 place-items-center rounded-lg text-dim hover:bg-ink-3 hover:text-paper disabled:opacity-30">
@@ -271,15 +280,15 @@ export default function InboxList({ messages, senders }: { messages: InboxMessag
 
               <div data-lenis-prevent className="flex-1 overflow-y-auto">
                 <p className="p-6 pb-3 leading-relaxed whitespace-pre-wrap break-words">{current.message}</p>
-                <p className="px-6 pb-4 font-mono text-xs text-dim">
-                  {full(current.createdAt)} (Dhaka) · IP {current.ip || "—"} · {current.emailed ? "email notification sent" : "not emailed"}
+                <p className="px-6 pb-4 text-xs text-dim tabular-nums">
+                  {full(current.createdAt)} (Dhaka) · IP {current.ip || "–"} · {current.device && `${current.device} · `} {current.emailed ? "email notification sent" : "not emailed"}
                 </p>
                 {current.replies.length > 0 && (
                   <ol className="space-y-3 border-t border-line p-6" aria-label="Your replies">
                     {current.replies.map((r) => (
-                      <li key={r.id} className="rounded-xl border border-volt/20 bg-volt/[0.05] p-4">
+                      <li key={r.id} className="rounded-xl border border-paper/25 bg-ink-3 p-4">
                         <p className="mb-2 flex flex-wrap items-center gap-x-2 text-xs text-dim">
-                          <CornerDownRight className="size-3.5 text-volt" /> You replied · {ago(r.sentAt)} · from {r.fromAddress}
+                          <CornerDownRight className="size-3.5 text-dim" /> You replied · {ago(r.sentAt)} · from {r.fromAddress}
                         </p>
                         <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">{r.body}</p>
                       </li>

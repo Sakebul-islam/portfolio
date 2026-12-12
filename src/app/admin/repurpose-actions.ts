@@ -160,7 +160,7 @@ function parseJson(text: string): Record<string, unknown> {
         return JSON.parse(match[0]);
       } catch {}
     }
-    throw new AiError("The AI returned an unexpected format — please try again.");
+    throw new AiError("The AI returned an unexpected format. Please try again.");
   }
 }
 
@@ -181,14 +181,14 @@ export async function repurposePost(input: RepurposeInput): Promise<{ result?: R
   const excerpt = String(input?.excerpt ?? "").trim().slice(0, 500);
   const content = String(input?.content ?? "").trim();
   if (!title) return { error: "Add a title first." };
-  if (content.length < 200) return { error: "Write a bit more first — the post needs at least a few paragraphs to repurpose." };
+  if (content.length < 200) return { error: "Write a bit more first. The post needs at least a few paragraphs to repurpose." };
 
   const { ip } = await clientInfo();
   const limit = await rateLimit(`ai-repurpose:${ip}`, 30, 3600);
-  if (!limit.ok) return { error: `Repurpose limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `Repurpose limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
 
   const key = await getSetting("ai.geminiKey");
-  if (!key) return { error: "Add a Gemini API key in Settings → AI assistant first." };
+  if (!key) return { error: "Add a Gemini API key in Settings > AI assistant first." };
 
   const [{ site }, profile] = await Promise.all([mailConfig(), getProfile()]);
   const slug = slugify(String(input?.slug ?? ""));
@@ -239,7 +239,7 @@ RULES FOR ALL:
     const rawThread = Array.isArray(out.xThread) ? out.xThread.map((t) => fixBlogLinks(String(t), site, url)) : fixBlogLinks(String(out.xThread ?? ""), site, url);
     const xThread = finishThread(rawThread, url);
     const facebook = finishFacebook(fixBlogLinks(plain(out.facebook), site, url), url);
-    if (linkedin.length < 200 || xThread.length < 2 || facebook.length < 80) throw new AiError("The AI's answer came back incomplete — please try again.");
+    if (linkedin.length < 200 || xThread.length < 2 || facebook.length < 80) throw new AiError("The AI's answer came back incomplete. Please try again.");
     return { result: { linkedin, xThread, facebook, url } };
   } catch (err) {
     return { error: aiErrorMessage(err) };

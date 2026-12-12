@@ -29,7 +29,7 @@ export async function addQuestionToKnowledge(id: string): Promise<Result> {
   const line = todoLine(row.question);
   if (current.split("\n").some((l) => l.trim() === line)) return { ok: true, already: true };
   const next = `${current}\n${line}`;
-  if (next.length > 30_000) return { error: "Your AI knowledge notes are full (30,000 characters) — tidy them up first." };
+  if (next.length > 30_000) return { error: "Your AI knowledge notes are full (30,000 characters). Tidy them up first." };
 
   await db
     .insert(schema.settings)

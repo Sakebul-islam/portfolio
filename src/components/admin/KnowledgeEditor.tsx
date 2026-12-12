@@ -1,8 +1,7 @@
 "use client";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import toast from "react-hot-toast";
-import { ArrowUp, LoaderCircle, RefreshCw, Sparkles, Undo2, Wand2 } from "lucide-react";
-import { SiGithub as Github } from "react-icons/si";
+import { ArrowUp, LoaderCircle, PenLine, RefreshCw, Undo2 } from "lucide-react";
 import { refreshGithub, saveKnowledge } from "@/app/admin/knowledge-actions";
 import { expandKnowledge } from "@/app/admin/ai-actions";
 import { SaveButton, inputCls } from "./fields";
@@ -10,7 +9,7 @@ import WebSources from "./WebSources";
 import type { WebSource } from "@/app/admin/knowledge-actions";
 
 const PROMPTS = [
-  "Education — degree, institution, years",
+  "Education: degree, institution, years",
   "Certifications & courses",
   "Skills I'm strongest at (and how I use them)",
   "Achievements, awards, numbers I'm proud of",
@@ -51,13 +50,13 @@ export default function KnowledgeEditor({
         setUndo(text);
         setText(r.text);
         setNote("");
-        toast.success(`Merged ${r.added ?? 0} new line${r.added === 1 ? "" : "s"} — review, then Save`, { id: t, duration: 5000 });
+        toast.success(`Merged ${r.added ?? 0} new line${r.added === 1 ? "" : "s"}. Review, then Save`, { id: t, duration: 5000 });
       } else toast.error(r.error ?? "Failed", { id: t, duration: 6000 });
     });
 
   useEffect(() => {
     if (state?.error) toast.error(state.error);
-    else if (state?.ok) toast.success("Saved — the AI uses it immediately");
+    else if (state?.ok) toast.success("Saved. The chat uses it from now on");
   }, [state]);
 
   const insert = (heading: string) =>
@@ -83,7 +82,7 @@ export default function KnowledgeEditor({
         setAnswer(full);
       }
     } catch (err) {
-      setAnswer(`⚠ ${(err as Error).message} — the public chat would fall back to its built-in answers.`);
+      setAnswer(`${(err as Error).message}. The public chat would fall back to its built-in answers.`);
     } finally {
       setAsking(false);
     }
@@ -94,20 +93,20 @@ export default function KnowledgeEditor({
       <form action={action} className="min-w-0 space-y-4 rounded-xl border border-line bg-ink-2 p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-medium">About me — for the AI</h2>
+            <h2 className="font-medium">About me</h2>
             <p className="mt-0.5 text-sm text-dim">
-              Plain sentences. Only write things that are true — the assistant repeats them to visitors. This is its most trusted source.
+              Plain sentences, and only true ones. The chat repeats them to visitors.
             </p>
           </div>
-          {usingFile && <span className="rounded-full bg-sky-400/15 px-2 py-0.5 text-xs text-sky-300">Showing src/data/about-me.ts — save to manage it here</span>}
+          {usingFile && <span className="rounded-md bg-ink-3 px-1.5 py-0.5 text-xs text-dim">From src/data/about-me.ts. Save once to edit it here</span>}
         </div>
 
-        <div className="rounded-xl border border-volt/30 bg-gradient-to-br from-volt/[0.07] to-transparent p-4">
-          <p className="flex items-center gap-2 text-sm font-medium">
-            <Wand2 className="size-4 text-volt" /> Quick add — expand with AI
+        <div className="rounded-xl border border-line bg-ink-2 p-4">
+          <p className="text-sm font-medium">
+            Quick add
           </p>
           <p className="mt-0.5 text-xs text-dim">
-            Type a short note in any form (English or বাংলা). Gemini rewrites it into clear knowledge lines and merges them below — it never
+            Type a short note in any form (English or বাংলা). Gemini rewrites it into clear knowledge lines and merges them below. It never
             invents details; anything missing becomes a <code>TODO:</code> question for you.
           </p>
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
@@ -126,8 +125,8 @@ export default function KnowledgeEditor({
               disabled={expanding || note.trim().length < 3}
               className="inline-flex h-10 shrink-0 items-center justify-center gap-2 self-end rounded-lg bg-volt px-4 text-sm font-medium text-ink disabled:opacity-50"
             >
-              {expanding ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-              {expanding ? "Expanding…" : "Expand & merge"}
+              {expanding ? <LoaderCircle className="size-4 animate-spin" /> : <PenLine className="size-4" />}
+              {expanding ? "Expanding…" : "Expand and merge"}
             </button>
           </div>
           {undo !== null && (
@@ -144,7 +143,7 @@ export default function KnowledgeEditor({
               key={p}
               onClick={() => insert(p)}
               title={`Add a "${p}" line`}
-              className="rounded-full border border-line px-2.5 py-1 text-xs text-dim transition hover:border-volt/40 hover:text-paper"
+              className="rounded-md border border-line px-2.5 py-1 text-xs text-dim transition hover:border-paper/30 hover:text-paper"
             >
               + {p.split(" — ")[0]}
             </button>
@@ -157,11 +156,11 @@ export default function KnowledgeEditor({
           onChange={(e) => setText(e.target.value)}
           rows={22}
           maxLength={30000}
-          placeholder={"Birthday: 5 September 2000\nHometown: Dinajpur Sadar, Bangladesh — I live in Dhaka for work.\nEducation: …"}
+          placeholder={"Birthday: 5 September 2000\nHometown: Dinajpur Sadar, Bangladesh. I live in Dhaka for work.\nEducation: …"}
           className={`${inputCls} resize-y font-mono leading-relaxed`}
         />
         <div className="flex items-center justify-between gap-3">
-          <span className="font-mono text-xs text-dim">
+          <span className="text-xs text-dim tabular-nums">
             {text.length.toLocaleString()} / 30,000 · lines starting with TODO are ignored
           </span>
           <SaveButton label="Save knowledge" />
@@ -171,7 +170,7 @@ export default function KnowledgeEditor({
       <aside className="min-w-0 space-y-6 xl:sticky xl:top-6 xl:self-start">
         <section className="space-y-3 rounded-xl border border-line bg-ink-2 p-5">
           <h2 className="flex items-center gap-2 font-medium">
-            <Github className="size-4" /> GitHub data
+            GitHub data
           </h2>
           <p className="text-sm text-dim">
             {github.repos} repos · {Math.round(github.chars / 1000)}k characters · collected {github.at}
@@ -184,11 +183,11 @@ export default function KnowledgeEditor({
               start(async () => {
                 const t = toast.loading("Collecting public GitHub data…");
                 const r = await refreshGithub();
-                if (r.ok) toast.success(`Updated — ${r.repos} repos, ${r.readmes} READMEs`, { id: t });
+                if (r.ok) toast.success(`Updated. ${r.repos} repos, ${r.readmes} READMEs`, { id: t });
                 else toast.error(r.error ?? "Failed", { id: t });
               })
             }
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-volt/40 disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-paper/30 disabled:opacity-50"
           >
             {pending ? <LoaderCircle className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
             Refresh from GitHub
@@ -197,9 +196,9 @@ export default function KnowledgeEditor({
 
         <WebSources sources={sources} />
 
-        <section className="space-y-3 rounded-xl border border-volt/25 bg-gradient-to-br from-volt/[0.06] to-ink-2 p-5">
+        <section className="space-y-3 rounded-xl border border-line bg-ink-2 p-5">
           <h2 className="flex items-center gap-2 font-medium">
-            <Sparkles className="size-4 text-volt" /> Test the AI
+            Test the AI
           </h2>
           <p className="text-sm text-dim">Save first, then ask what a visitor might ask.</p>
           <div className="flex gap-2">

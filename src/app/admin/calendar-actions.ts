@@ -49,7 +49,7 @@ async function scheduleAt(post: Loaded, date: string, time: string): Promise<Res
   const { timezone } = await getConfig();
   const at = zonedInstant(date, time, timezone);
   const now = Date.now();
-  if (at.getTime() <= now + 60_000) return { error: "Pick a time in the future — use “Publish now” to post right away." };
+  if (at.getTime() <= now + 60_000) return { error: "Pick a time in the future. Use “Publish now” to post right away." };
   if (at.getTime() > now + MAX_AHEAD_MS) return { error: "You can schedule up to two years ahead." };
   await db!.update(schema.posts).set({ published: true, publishedAt: at, updatedAt: new Date() }).where(eq(schema.posts.id, post.id));
   await audit("post_scheduled", true, `${post.slug} → ${at.toISOString()}`);

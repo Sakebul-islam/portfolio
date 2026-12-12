@@ -3,18 +3,10 @@ import { connection } from "next/server";
 import {
   ArrowUpRight,
   CircleAlert,
-  Cpu,
-  Database,
-  GitBranch,
-  HardDrive,
-  FolderTree,
   KeyRound,
-  Network,
-  Plug,
-  Server,
   Table2,
-  Timer,
 } from "lucide-react";
+import { Figure, Figures } from "@/components/admin/Figures";
 import { NoDb, PageHead } from "@/components/admin/PageHead";
 import { requireAdmin } from "@/lib/auth";
 import {
@@ -28,8 +20,7 @@ import { db } from "@/db";
 // Admin data is always live, so this route renders per request (no instant prefetch shell).
 export const instant = false;
 
-const card = "rounded-2xl border border-line bg-ink-2 p-5 sm:p-6";
-const tile = "rounded-xl border border-line bg-ink-2 p-5";
+const card = "rounded-xl border border-line bg-ink-2 p-5 sm:p-6";
 const TZ = "Asia/Dhaka";
 
 const fmtDate = (iso: string | null, time = false) =>
@@ -39,20 +30,20 @@ const fmtDate = (iso: string | null, time = false) =>
         dateStyle: "medium",
         ...(time ? { timeStyle: "short" } : {}),
       })
-    : "—";
+    : "–";
 const hours = (s: number) =>
   s >= 3600 ? `${(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`;
 const cu = (min: number | null, max: number | null) =>
   min == null && max == null
-    ? "—"
+    ? "–"
     : min === max
       ? `${min} CU`
       : `${min ?? "?"}–${max ?? "?"} CU`;
 const region = (id: string) =>
-  id.replace(/^aws-|^azure-/, "").toUpperCase() || "—";
+  id.replace(/^aws-|^azure-/, "").toUpperCase() || "–";
 
 function ago(iso: string | null, now: number) {
-  if (!iso) return "—";
+  if (!iso) return "–";
   const m = Math.round((now - Date.parse(iso)) / 60_000);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;
@@ -64,13 +55,13 @@ function State({ state }: { state: string }) {
   const on = state === "active" || state === "ready" || state === "running";
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs ${
+      className={`inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs ${
         on
-          ? "border-volt/40 bg-volt/10 text-volt"
+          ? "border-line bg-ink-3 text-paper"
           : "border-line bg-ink-3 text-dim"
       }`}
     >
-      <span className={`size-1.5 rounded-full ${on ? "bg-volt" : "bg-dim"}`} />
+      <span className={`size-1.5 rounded-full ${on ? "bg-ok" : "bg-dim"}`} />
       {state || "unknown"}
     </span>
   );
@@ -106,38 +97,31 @@ export default async function NeonPage({
       ? "bg-red-400"
       : share >= 0.5
         ? "bg-amber-400"
-        : "bg-volt";
+        : "bg-paper/60";
   const totalRows = o.db?.tables.reduce((n, t) => n + t.rows, 0) ?? 0;
 
   return (
     <>
-      <PageHead title="Neon database">
+      <PageHead title="Neon database" intro={`The free plan allows ${formatBytes(DB_TRANSFER_LIMIT)} of data transfer a month. Past that, every query is refused until the period resets.`}>
         {p && (
           <a
             href={`https://console.neon.tech/app/projects/${encodeURIComponent(p.id)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-volt/50 hover:text-volt"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-line px-4 text-sm transition hover:border-paper/30 hover:text-paper"
           >
             Open in Neon <ArrowUpRight className="size-4" />
           </a>
         )}
       </PageHead>
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Usage and project details come from Neon&apos;s API; table sizes and row
-        counts come from the database itself. Neon&apos;s free plan allows{" "}
-        {formatBytes(DB_TRANSFER_LIMIT)} of data transfer a month. Past that,
-        every query is refused until the period resets.
-      </p>
-
       {!o.configured && (
         <section className={`${card} mb-6 flex flex-wrap items-start gap-4`}>
-          <KeyRound className="mt-0.5 size-5 shrink-0 text-volt" />
-          <div className="min-w-0 flex-1 text-sm">
+          <KeyRound className="mt-0.5 size-5 shrink-0 text-dim" />
+          <div className="min-w-0 flex-1 basis-60 text-sm">
             <p className="font-medium">Add a Neon API key to see usage</p>
             <p className="mt-1 text-dim">
-              In Neon, open Account settings → API keys → Create new API key,
-              then save it in Settings → Neon database. Until then, only the
+              In Neon, open Account settings &gt; API keys &gt; Create new API key,
+              then save it in Settings &gt; Neon database. Until then, only the
               database section below is shown.
             </p>
           </div>
@@ -166,15 +150,15 @@ export default async function NeonPage({
                 key={x.id}
                 href={projectHref(x.id, x.isOurs)}
                 aria-current={on ? "page" : undefined}
-                className={`inline-flex h-9 items-center gap-2 rounded-full border px-4 text-sm transition ${
+                className={`inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm transition-colors ${
                   on
-                    ? "border-volt/50 bg-volt/10 text-paper"
+                    ? "border-paper/25 bg-ink-3 text-paper"
                     : "border-line text-dim hover:border-paper/30 hover:text-paper"
                 }`}
               >
                 {x.name}
                 {x.isOurs && (
-                  <span className="rounded bg-volt/15 px-1.5 py-0.5 text-[10px] text-volt">
+                  <span className="rounded-md bg-ink-3 px-1.5 py-0.5 text-[11px] text-dim">
                     this site
                   </span>
                 )}
@@ -199,108 +183,75 @@ export default async function NeonPage({
         </p>
       )}
 
-      <div className="space-y-6 pb-24">
+      <div className="space-y-6">
         {p && (
           <>
             {/* ───────── Data transfer ───────── */}
-            <section className={`${card} relative overflow-hidden`}>
-              <div
-                aria-hidden
-                className={`absolute -top-24 -right-24 size-56 rounded-full blur-3xl ${share >= DB_ALERT_AT ? "bg-red-400/10" : "bg-volt/10"}`}
-              />
-              <p className="label flex items-center gap-2">
-                <Network className="size-3.5" /> Data transfer this period
-              </p>
-              <p className="relative mt-3 text-3xl font-medium tracking-tight">
+            <section className={`${card}`}>
+              <h2 className="text-sm text-dim">Data transfer this period</h2>
+              <p className="mt-1 text-2xl font-semibold tracking-tight tabular-nums">
                 {formatBytes(p.dataTransferBytes)}{" "}
-                <span className="text-lg text-dim">
-                  / {formatBytes(DB_TRANSFER_LIMIT)}
+                <span className="text-base font-normal text-dim">
+                  of {formatBytes(DB_TRANSFER_LIMIT)}
                 </span>
               </p>
               <div
-                className="relative mt-4 h-2.5 overflow-hidden rounded-full bg-ink-3"
+                className="mt-4 h-1.5 overflow-hidden rounded-sm bg-ink-3"
                 role="progressbar"
                 aria-valuenow={Math.round(share * 100)}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
                 <div
-                  className={`h-full rounded-full ${barColor}`}
+                  className={`h-full ${barColor}`}
                   style={{ width: `${Math.min(100, share * 100).toFixed(1)}%` }}
                 />
               </div>
-              <p className="relative mt-3 text-sm text-dim">
+              <p className="mt-3 text-sm text-dim">
                 {(share * 100).toFixed(1)}% used · period{" "}
                 {fmtDate(p.periodStart)} – {fmtDate(p.periodEnd)}
                 {share >= DB_ALERT_AT ? " · you get an email past 80%" : ""}
               </p>
-              <p className="relative mt-2 text-xs text-dim">
+              <p className="mt-2 text-xs text-dim">
                 Neon updates these counters with a delay (often several hours),
                 so a new project or today&apos;s use can still show 0.
               </p>
             </section>
 
             {/* ───────── Usage tiles ───────── */}
-            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-              {[
-                {
-                  label: "Compute time",
-                  value: hours(p.computeTimeSeconds),
-                  note: "CU-hours this period",
-                  Icon: Cpu,
-                },
-                {
-                  label: "Active time",
-                  value: hours(p.activeTimeSeconds),
-                  note: "compute was running",
-                  Icon: Timer,
-                },
-                {
-                  label: "Data size",
-                  value: formatBytes(p.storageBytes),
-                  note: "data across all branches",
-                  Icon: HardDrive,
-                },
-                o.selectedIsOurs
-                  ? {
-                      label: "Connections",
-                      value: o.db ? String(o.db.connections) : "—",
-                      note: "open right now",
-                      Icon: Plug,
-                    }
-                  : {
-                      label: "Databases",
-                      value: String(
-                        o.branches.reduce((n, b) => n + b.databases.length, 0),
-                      ),
-                      note: "across all branches",
-                      Icon: Plug,
-                    },
-              ].map(({ label, value, note, Icon }) => (
-                <div key={label} className={tile}>
-                  <p className="flex items-center justify-between text-sm text-dim">
-                    {label} <Icon className="size-4" />
-                  </p>
-                  <p className="mt-3 text-2xl font-medium tracking-tight sm:text-3xl">
-                    {value}
-                  </p>
-                  <p className="mt-1 text-xs text-dim">{note}</p>
-                </div>
-              ))}
-            </div>
+            <Figures className="lg:grid-cols-4">
+              <Figure label="Compute time" value={hours(p.computeTimeSeconds)}>
+                compute-unit hours this period
+              </Figure>
+              <Figure label="Active time" value={hours(p.activeTimeSeconds)}>
+                compute was running
+              </Figure>
+              <Figure label="Data size" value={formatBytes(p.storageBytes)}>
+                across all branches
+              </Figure>
+              {o.selectedIsOurs ? (
+                <Figure label="Connections" value={o.db ? String(o.db.connections) : "–"}>
+                  open right now
+                </Figure>
+              ) : (
+                <Figure label="Databases" value={String(o.branches.reduce((n, b) => n + b.databases.length, 0))}>
+                  across all branches
+                </Figure>
+              )}
+            </Figures>
 
             {/* ───────── Project ───────── */}
             <section className={card}>
-              <h2 className="mb-4 flex items-center gap-2 font-medium">
-                <Server className="size-4 text-volt" /> Project
+              <h2 className="mb-4 text-sm font-medium">
+                Project
               </h2>
               <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 {[
                   ["Name", p.name],
                   ["Project ID", p.id],
-                  ["Plan", p.plan ? p.plan.replace(/_/g, " ") : "—"],
+                  ["Plan", p.plan ? p.plan.replace(/_/g, " ") : "–"],
                   ["Region", region(p.regionId)],
-                  ["Postgres", p.pgVersion ? `v${p.pgVersion}` : "—"],
+                  ["Postgres", p.pgVersion ? `v${p.pgVersion}` : "–"],
                   ["Created", fmtDate(p.createdAt)],
                   ["Compute size", cu(p.minCu, p.maxCu)],
                   ["Last active", ago(p.lastActiveAt, now)],
@@ -322,8 +273,8 @@ export default async function NeonPage({
             {/* ───────── Compute + branches ───────── */}
             <div className="grid gap-6 lg:grid-cols-2">
               <section className={card}>
-                <h2 className="mb-4 flex items-center gap-2 font-medium">
-                  <Cpu className="size-4 text-volt" /> Compute endpoints
+                <h2 className="mb-4 text-sm font-medium">
+                  Compute endpoints
                 </h2>
                 <ul className="divide-y divide-line text-sm">
                   {o.endpoints.map((e) => (
@@ -335,7 +286,7 @@ export default async function NeonPage({
                         <p className="truncate font-mono text-xs">
                           {e.id}
                           {e.isOurs && (
-                            <span className="ml-2 rounded bg-volt/10 px-1.5 py-0.5 text-[10px] text-volt">
+                            <span className="ml-2 rounded-md bg-ink-3 px-1.5 py-0.5 text-[11px] text-dim">
                               this site
                             </span>
                           )}
@@ -359,8 +310,8 @@ export default async function NeonPage({
               </section>
 
               <section className={card}>
-                <h2 className="mb-4 flex items-center gap-2 font-medium">
-                  <GitBranch className="size-4 text-volt" /> Branches
+                <h2 className="mb-4 text-sm font-medium">
+                  Branches
                 </h2>
                 <ul className="divide-y divide-line text-sm">
                   {o.branches.map((b) => (
@@ -372,7 +323,7 @@ export default async function NeonPage({
                         <p className="truncate">
                           {b.name}
                           {b.isDefault && (
-                            <span className="ml-2 rounded bg-volt/10 px-1.5 py-0.5 text-[10px] text-volt">
+                            <span className="ml-2 rounded-md bg-ink-3 px-1.5 py-0.5 text-[11px] text-dim">
                               default
                             </span>
                           )}
@@ -405,8 +356,8 @@ export default async function NeonPage({
         {/* ───────── All projects ───────── */}
         {o.projects.length > 1 && (
           <section className={card}>
-            <h2 className="mb-1 flex items-center gap-2 font-medium">
-              <FolderTree className="size-4 text-volt" /> All projects in your
+            <h2 className="mb-1 text-sm font-medium">
+              All projects in your
               Neon account
             </h2>
             <p className="mb-4 text-sm text-dim">
@@ -428,12 +379,12 @@ export default async function NeonPage({
                         <p className="truncate">
                           {x.name}
                           {x.isOurs && (
-                            <span className="ml-2 rounded bg-volt/10 px-1.5 py-0.5 text-[10px] text-volt">
+                            <span className="ml-2 rounded-md bg-ink-3 px-1.5 py-0.5 text-[11px] text-dim">
                               this site
                             </span>
                           )}
                         </p>
-                        <p className="mt-0.5 font-mono text-[11px] text-dim">
+                        <p className="mt-0.5 text-[11px] text-dim tabular-nums">
                           {x.id} · created {fmtDate(x.createdAt)}
                         </p>
                       </div>
@@ -447,7 +398,7 @@ export default async function NeonPage({
                         </p>
                         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-ink-3">
                           <div
-                            className={`h-full rounded-full ${s2 >= DB_ALERT_AT ? "bg-red-400" : s2 >= 0.5 ? "bg-amber-400" : "bg-volt/70"}`}
+                            className={`h-full rounded-full ${s2 >= DB_ALERT_AT ? "bg-red-400" : s2 >= 0.5 ? "bg-amber-400" : "bg-paper/35"}`}
                             style={{
                               width: `${Math.min(100, s2 * 100).toFixed(1)}%`,
                             }}
@@ -465,8 +416,8 @@ export default async function NeonPage({
         {/* ───────── Database (SQL) — only the site's own database can be queried ───────── */}
         {o.selectedIsOurs && (
           <section className={card}>
-            <h2 className="mb-1 flex items-center gap-2 font-medium">
-              <Database className="size-4 text-volt" /> Database
+            <h2 className="mb-1 text-sm font-medium">
+              Database
             </h2>
             {o.db ? (
               <>
@@ -482,7 +433,7 @@ export default async function NeonPage({
                   {formatBytes(o.db.bytes)} · {o.db.connections} open connection
                   {o.db.connections === 1 ? "" : "s"}
                 </p>
-                <div className="overflow-x-auto">
+                <div className="relative overflow-x-auto">
                   <table className="w-full min-w-[420px] text-sm">
                     <thead>
                       <tr className="border-b border-line text-left text-xs text-dim">
@@ -518,7 +469,7 @@ export default async function NeonPage({
                           <td className="py-2.5">
                             <div className="h-1.5 rounded-full bg-ink-3">
                               <div
-                                className="h-full rounded-full bg-volt/70"
+                                className="h-full rounded-full bg-paper/35"
                                 style={{
                                   width: `${o.db && o.db.bytes ? Math.max(1, (t.bytes / o.db.bytes) * 100).toFixed(1) : 0}%`,
                                 }}

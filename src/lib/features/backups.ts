@@ -220,7 +220,7 @@ type Creds = NonNullable<Awaited<ReturnType<typeof creds>>>;
 
 async function cloud(): Promise<Creds> {
   const c = await creds();
-  if (!c) throw new Error("Cloudinary isn't configured (Settings → Media).");
+  if (!c) throw new Error("Cloudinary isn't configured (Settings > Media).");
   return c;
 }
 
@@ -371,7 +371,7 @@ async function prune() {
 /** Makes a backup and stores it in Cloudinary. Records the result in settings. */
 export async function cloudBackup(trigger: "auto" | "manual"): Promise<LastResult> {
   if (!db) throw new Error("Database not connected.");
-  if (!(await claimLock())) throw new Error("A backup is already running — try again in a minute.");
+  if (!(await claimLock())) throw new Error("A backup is already running. Try again in a minute.");
   const at = new Date();
   try {
     const c = await cloud();

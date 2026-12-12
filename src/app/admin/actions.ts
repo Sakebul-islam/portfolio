@@ -46,14 +46,14 @@ const list = (f: FormData, k: string) =>
     .filter(Boolean);
 
 function needDb() {
-  if (!db) throw new Error("Database not connected — set DATABASE_URL in .env.local.");
+  if (!db) throw new Error("Database not connected. Set DATABASE_URL in .env.local.");
   return db;
 }
 
 function errorMessage(err: unknown) {
   if (err instanceof ValidationError) return err.message;
   const msg = (err as Error)?.message ?? "Something went wrong.";
-  if (/unique|duplicate/i.test(msg)) return "That slug is already used — pick another.";
+  if (/unique|duplicate/i.test(msg)) return "That slug is already used. Pick another.";
   return msg;
 }
 
@@ -123,7 +123,7 @@ export async function loginTwoFactor(_: FormState, form: FormData): Promise<Form
   const waiting = await pendingTwoFactor();
   if (!waiting) {
     await clearPendingTwoFactor();
-    return { error: "This sign-in timed out — enter your password again." };
+    return { error: "This sign-in timed out. Enter your password again." };
   }
   const { ip } = await clientInfo();
   const ipKey = `login2fa:ip:${ip}`;
@@ -508,8 +508,8 @@ export async function getUploadSignature(folder: "blog" | "projects") {
   if (folder !== "blog" && folder !== "projects") return { error: "Invalid folder." } as const;
   const { ip } = await clientInfo();
   const limit = await rateLimit(`upload:${ip}`, 30, 600);
-  if (!limit.ok) return { error: `Upload limit reached — try again in ${waitText(limit.retryAfterSec)}.` } as const;
-  return (await uploadSignature(folder)) ?? ({ error: "Cloudinary isn't configured — add CLOUDINARY_* to .env.local." } as const);
+  if (!limit.ok) return { error: `Upload limit reached. Try again in ${waitText(limit.retryAfterSec)}.` } as const;
+  return (await uploadSignature(folder)) ?? ({ error: "Cloudinary isn't configured. Add CLOUDINARY_* to .env.local." } as const);
 }
 
 /** Delete an image that was uploaded in the editor but replaced before saving. */

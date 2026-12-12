@@ -18,6 +18,7 @@
   --volt: #d4ff3f;
   --iris: #a99bff;
   --line: rgba(244, 243, 238, 0.09);
+  --ok: #4cc38a;
   --radius: 0.875rem;
   /* Text/strokes that sit ON the volt colour — always dark, in both themes. */
   --on-volt: #0a0a0b;
@@ -107,6 +108,7 @@ html[data-theme="light"]:not(:has([data-admin])) .prose-invert {
   --color-volt: var(--volt);
   --color-iris: var(--iris);
   --color-line: var(--line);
+  --color-ok: var(--ok);
 
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
@@ -843,4 +845,35 @@ html[data-theme="light"]:not(:has([data-admin])) .hero-field {
   .hero-depth {
     transform: none;
   }
+}
+
+/*
+ * Admin: neutral graphite instead of the site's near-black, tighter corners, grey in place of the violet.
+ * Lime is kept for the one main action on a page and the main series in a chart; --ok (green) means "healthy".
+ * :has() on the root so dialogs that render outside the panel (confirm, menus) get the same colours.
+ */
+html:has([data-admin]) {
+  --ink: #141415;
+  --ink-2: #19191b;
+  --ink-3: #242427;
+  --paper: #ededee;
+  --dim: #a1a1a6;
+  --iris: #8f8f97;
+  --line: rgba(255, 255, 255, 0.085);
+  --input: rgba(255, 255, 255, 0.13);
+  --ring: rgba(255, 255, 255, 0.5);
+  --radius: 0.5rem;
+}
+html:has([data-admin]) ::selection {
+  background: rgba(255, 255, 255, 0.22);
+  color: inherit;
+}
+/* Keyboard focus is always visible, whatever a control sets for itself. */
+[data-admin] :is(a, button, summary, [role="tab"], [role="radio"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* Wide tables scroll inside their card; figures line up. */
+[data-admin] :is(table, dl, time) {
+  font-variant-numeric: tabular-nums;
 }

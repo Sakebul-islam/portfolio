@@ -1,4 +1,4 @@
-import { BarChart3, BookOpenCheck, Clock3, ExternalLink, Eye, History, Users } from "lucide-react";
+import { BookOpenCheck, Clock3, ExternalLink, Eye, History, Users } from "lucide-react";
 import DailyChart from "@/components/admin/analytics/DailyChart";
 import { fmtDuration, READ_DEPTH, type PostDetail } from "@/lib/features/analytics";
 
@@ -13,7 +13,7 @@ const SOURCE: Record<string, string> = {
 };
 const DEVICE: Record<string, string> = { mobile: "📱 Mobile", tablet: "📲 Tablet", desktop: "💻 Desktop" };
 const flag = (code: string) => (/^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)) : "🌐");
-const fmt = (d: Date | null) => (d ? d.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—");
+const fmt = (d: Date | null) => (d ? d.toLocaleString("en-GB", { timeZone: "Asia/Dhaka", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }) : "–");
 function ago(d: Date, now: number) {
   const m = Math.round((now - d.getTime()) / 60_000);
   if (m < 1) return "just now";
@@ -30,12 +30,12 @@ export default function PostAnalytics({ detail, slug, live, now, days = 30 }: { 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-lg font-medium">
-            <BarChart3 className="size-5 text-volt" /> Post analytics
+            Post analytics
           </h2>
           <p className="mt-1 text-sm text-dim">Last {days} days · times in Dhaka · bots and your own visits are never counted.</p>
         </div>
         {live && (
-          <a href={`/blog/${slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-dim hover:text-volt">
+          <a href={`/blog/${slug}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-dim hover:text-paper">
             View live <ExternalLink className="size-3.5" />
           </a>
         )}
@@ -51,9 +51,9 @@ export default function PostAnalytics({ detail, slug, live, now, days = 30 }: { 
             <Kpi icon={Eye} label="Views" value={detail.views.toLocaleString("en-US")} sub={`${detail.allTimeViews.toLocaleString("en-US")} all time`} />
             <Kpi icon={Users} label="Readers" value={detail.visitors.toLocaleString("en-US")} sub="unique visitors" />
             <Kpi icon={Clock3} label="Avg time on page" value={fmtDuration(detail.avgMs)} sub={detail.medianMs != null ? `median ${fmtDuration(detail.medianMs)}` : "visible time only"} />
-            <Kpi icon={BookOpenCheck} label="Read-through" value={detail.readRate == null ? "—" : `${detail.readRate}%`} sub={`scrolled ${READ_DEPTH}%+ of the post`} />
-            <Kpi icon={History} label="Last visit" value={detail.lastViewed ? ago(detail.lastViewed, now) : "—"} sub={detail.lastViewed ? fmt(detail.lastViewed) : ""} />
-            <Kpi icon={History} label="First visit" value={detail.firstViewed ? ago(detail.firstViewed, now) : "—"} sub={detail.firstViewed ? fmt(detail.firstViewed) : ""} />
+            <Kpi icon={BookOpenCheck} label="Read-through" value={detail.readRate == null ? "–" : `${detail.readRate}%`} sub={`scrolled ${READ_DEPTH}%+ of the post`} />
+            <Kpi icon={History} label="Last visit" value={detail.lastViewed ? ago(detail.lastViewed, now) : "–"} sub={detail.lastViewed ? fmt(detail.lastViewed) : ""} />
+            <Kpi icon={History} label="First visit" value={detail.firstViewed ? ago(detail.firstViewed, now) : "–"} sub={detail.firstViewed ? fmt(detail.firstViewed) : ""} />
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -69,10 +69,10 @@ export default function PostAnalytics({ detail, slug, live, now, days = 30 }: { 
                   <li key={d.at}>
                     <div className="flex justify-between text-xs">
                       <span>{d.at === 100 ? "The end" : `${d.at}% of the post`}</span>
-                      <span className="font-mono text-dim">{d.pct}%</span>
+                      <span className="text-dim tabular-nums">{d.pct}%</span>
                     </div>
                     <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-ink-3">
-                      <div className="h-full rounded-full bg-gradient-to-r from-volt to-volt/60" style={{ width: `${Math.max(d.pct, 1)}%` }} />
+                      <div className="h-full rounded-full bg-paper/60" style={{ width: `${Math.max(d.pct, 1)}%` }} />
                     </div>
                   </li>
                 ))}
@@ -99,7 +99,7 @@ export default function PostAnalytics({ detail, slug, live, now, days = 30 }: { 
 
           <div className={card}>
             <h3 className="mb-3 text-sm font-medium">Recent visits</h3>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto">
               <table className="w-full min-w-[560px] text-left text-sm">
                 <thead className="text-xs text-dim">
                   <tr>
@@ -119,11 +119,11 @@ export default function PostAnalytics({ detail, slug, live, now, days = 30 }: { 
                       </td>
                       <td className="py-2 pr-3">{v.referrer || SOURCE[v.source] || v.source}</td>
                       <td className="py-2 pr-3">
-                        {flag(v.country)} {v.country || "—"}
+                        {flag(v.country)} {v.country || "–"}
                       </td>
                       <td className="py-2 pr-3 capitalize">{v.device}</td>
                       <td className="py-2 pr-3 tabular-nums">{v.ms ? fmtDuration(v.ms) : <span className="text-dim">left fast / not measured</span>}</td>
-                      <td className="py-2 tabular-nums">{v.ms ? `${v.scroll}%` : "—"}</td>
+                      <td className="py-2 tabular-nums">{v.ms ? `${v.scroll}%` : "–"}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -158,11 +158,11 @@ function List({ title, rows, empty = "No data yet." }: { title: string; rows: { 
           {rows.map((r) => (
             <li key={r.label}>
               <div className="flex justify-between gap-3 text-xs">
-                <span className={`truncate ${r.hi ? "text-volt" : ""}`}>{r.label}</span>
-                <span className="font-mono text-dim">{r.n}</span>
+                <span className={`truncate ${r.hi ? "font-medium" : ""}`}>{r.label}</span>
+                <span className="text-dim tabular-nums">{r.n}</span>
               </div>
               <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-3">
-                <div className={`h-full rounded-full ${r.hi ? "bg-volt" : "bg-iris/70"}`} style={{ width: `${Math.max((r.n / total) * 100, 3)}%` }} />
+                <div className={`h-full rounded-full ${r.hi ? "bg-paper/60" : "bg-paper/25"}`} style={{ width: `${Math.max((r.n / total) * 100, 3)}%` }} />
               </div>
             </li>
           ))}
@@ -182,10 +182,10 @@ function Hours({ hours }: { hours: number[] }) {
     <>
       <div className="flex h-24 items-end gap-[3px]" role="img" aria-label={`Most visits around ${label(peak)}`}>
         {hours.map((v, h) => (
-          <div key={h} title={`${label(h)}: ${v} view${v === 1 ? "" : "s"}`} className="flex-1 rounded-t-sm bg-iris/60 hover:bg-volt" style={{ height: `${Math.max((v / max) * 100, v ? 6 : 2)}%` }} />
+          <div key={h} title={`${label(h)}: ${v} view${v === 1 ? "" : "s"}`} className="flex-1 rounded-t-sm bg-paper/25 hover:bg-paper/60" style={{ height: `${Math.max((v / max) * 100, v ? 6 : 2)}%` }} />
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between font-mono text-[10px] text-dim">
+      <div className="mt-1.5 flex justify-between text-[11px] text-dim tabular-nums">
         <span>12am</span>
         <span>6am</span>
         <span>12pm</span>

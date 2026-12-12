@@ -24,9 +24,9 @@ function validate(def: SettingDef, raw: string): string {
     try {
       j = JSON.parse(v);
     } catch {
-      throw new Error("That isn't a service account key — paste the whole .json file.");
+      throw new Error("That isn't a service account key. Paste the whole .json file.");
     }
-    if (j.type !== "service_account" || !j.client_email || !j.private_key?.includes("PRIVATE KEY")) throw new Error("That isn't a service account key — paste the whole .json file.");
+    if (j.type !== "service_account" || !j.client_email || !j.private_key?.includes("PRIVATE KEY")) throw new Error("That isn't a service account key. Paste the whole .json file.");
   }
   if (def.type === "url") {
     let u: URL;
@@ -118,7 +118,7 @@ export async function testIntegration(group: "ai" | "email" | "media"): Promise<
           totalMs: 15_000,
         });
         const note = s["ai.model"] && model !== s["ai.model"] ? ` (${s["ai.model"]} was unavailable, so it fell back)` : "";
-        return { ok: true, message: `Gemini works — “${text.trim().slice(0, 20)}” from ${model} in ${((Date.now() - started) / 1000).toFixed(1)} s${note}` };
+        return { ok: true, message: `Gemini works: “${text.trim().slice(0, 20)}” from ${model} in ${((Date.now() - started) / 1000).toFixed(1)} s${note}` };
       } catch (err) {
         return { error: aiErrorMessage(err) };
       }

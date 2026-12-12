@@ -124,7 +124,7 @@ export default function ProjectEditor({ project, created }: { project: ProjectIn
               <button
                 type="button"
                 onClick={() => setCaseStudy(CASE_STUDY_TEMPLATE)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-dim transition hover:border-volt/40 hover:text-paper"
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-dim transition hover:border-paper/30 hover:text-paper"
               >
                 <FileText aria-hidden className="size-3.5" /> Use template
               </button>
@@ -136,7 +136,7 @@ export default function ProjectEditor({ project, created }: { project: ProjectIn
             onChange={setCaseStudy}
             mode={mode}
             onModeChange={setMode}
-            placeholder="## The problem — what was hard, for whom, and why it mattered…"
+            placeholder="## The problem\nWhat was hard, for whom, and why it mattered"
             preview={caseStudy.trim() ? <Markdown className="prose-lg">{caseStudy}</Markdown> : <p className="text-dim">Write the case study to see it here.</p>}
           />
         </div>

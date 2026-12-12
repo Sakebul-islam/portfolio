@@ -65,7 +65,7 @@ export default function SenderPicker({
             }`}
           >
             <span className="truncate">{s.from}</span>
-            <span className={`shrink-0 rounded px-1 text-[0.6rem] uppercase tracking-wide ${on ? "bg-ink/10" : "bg-ink-3"}`}>{label(s)}</span>
+            <span className={`shrink-0 rounded px-1 text-[11px] ${on ? "bg-ink/10" : "bg-ink-3"}`}>{label(s)}</span>
           </button>
         );
       })}

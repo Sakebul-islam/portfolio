@@ -4,7 +4,7 @@ import { after, connection } from "next/server";
 import { markOwnerNetwork } from "@/lib/features/owner-network";
 import { clientInfo } from "@/lib/security";
 import { count, eq } from "drizzle-orm";
-import { ExternalLink, LogOut } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { LogoMark } from "@/components/Logo";
 import AdminNav from "@/components/admin/AdminNav";
 import AdminMobileNav from "@/components/admin/AdminMobileNav";
@@ -55,28 +55,24 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
       <Suspense fallback={<AdminMobileNav />}>
         <MobileNavWithCount />
       </Suspense>
-      <aside className="hidden shrink-0 flex-col border-line bg-ink-2 md:sticky md:top-0 md:flex md:h-svh md:w-60 md:border-r">
-        <Link href="/admin" className="flex items-center gap-2.5 px-5 py-4">
-          <LogoMark className="size-8" />
-          <span className="text-sm font-medium">
-            Admin <span className="text-dim">· sakebul</span>
-          </span>
+      <aside className="hidden shrink-0 flex-col border-line bg-[#0f0f10] md:sticky md:top-0 md:flex md:h-svh md:w-56 md:border-r">
+        <Link href="/admin" className="flex items-center gap-2.5 px-5 pt-4 pb-3">
+          <LogoMark className="size-7" />
+          <span className="text-sm font-medium">sakebul.com</span>
         </Link>
         <Suspense fallback={<AdminNav />}>
           <NavWithCount />
         </Suspense>
-        <div className="mt-auto space-y-1 p-3">
-          <Link href="/" target="_blank" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-dim hover:bg-ink-3 hover:text-paper">
-            <ExternalLink className="size-4" /> View site
+        <div className="mt-auto flex items-center gap-1 border-t border-line px-3 py-2 text-sm">
+          <Link href="/" target="_blank" className="flex h-8 flex-1 items-center gap-2 rounded-md px-2.5 text-dim hover:bg-ink-3/60 hover:text-paper">
+            <ExternalLink aria-hidden className="size-4" strokeWidth={1.75} /> View site
           </Link>
           <form action={logout}>
-            <button className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-dim hover:bg-ink-3 hover:text-paper">
-              <LogOut className="size-4" /> Sign out
-            </button>
+            <button className="flex h-8 items-center rounded-md px-2.5 text-dim hover:bg-ink-3/60 hover:text-paper">Sign out</button>
           </form>
         </div>
       </aside>
-      <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-8">
+      <main className="min-w-0 flex-1 overflow-x-clip p-4 sm:p-6 lg:px-8 lg:py-7">
         {/* Admin is always request-time (auth + live data); this tells Cache Components so. */}
         <Suspense fallback={null}>
           <RequestTime />
@@ -85,7 +81,7 @@ export default function PanelLayout({ children }: { children: React.ReactNode })
           <Gate>
             <AutoExclude />
             <ConfirmHost />
-            {children}
+            <div className="max-w-[1480px]">{children}</div>
           </Gate>
         </Suspense>
       </main>

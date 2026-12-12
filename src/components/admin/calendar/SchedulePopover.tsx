@@ -113,7 +113,7 @@ export default function SchedulePopover({
       >
         <div className="flex items-start justify-between gap-2">
           <p className="flex items-center gap-2 text-sm font-medium">
-            <CalendarClock className="size-4 text-volt" /> {heading}
+            <CalendarClock className="size-4 text-dim" /> {heading}
           </p>
           <button type="button" onClick={onClose} aria-label="Close" className="-mt-1 -mr-1 grid size-7 place-items-center rounded-lg text-dim hover:text-paper">
             <X className="size-4" />
@@ -137,7 +137,7 @@ export default function SchedulePopover({
             <input type="time" required value={t} onChange={(e) => setT(e.target.value)} className={inputCls} data-autofocus={pickDate ? undefined : true} />
           </label>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-dim">It goes live on the blog — and is sent to search engines — within 5 minutes of this time.</p>
+        <p className="mt-2 text-[11px] leading-relaxed text-dim">It goes live within 5 minutes of this time.</p>
 
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onClose} className="h-9 rounded-lg px-3 text-sm text-dim hover:text-paper">

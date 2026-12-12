@@ -249,9 +249,9 @@ export default function ImageInsertModal({
 
   async function insert() {
     if (!img || !file) return;
-    if (!alt.trim()) return void toast.error("Add alt text — it describes the image for screen readers and Google.");
+    if (!alt.trim()) return void toast.error("Add alt text. It describes the image for screen readers and Google.");
     setBusy(true);
-    const t = toast.loading("Processing & uploading…");
+    const t = toast.loading("Uploading…");
     try {
       // Full-resolution render (capped for memory), then crop + resize.
       const cap = Math.min(1, 4096 / Math.max(W, H));
@@ -298,17 +298,17 @@ export default function ImageInsertModal({
       <span className="flex justify-between text-[11px] text-dim">
         {label} <span className="font-mono">{fx[key]}%</span>
       </span>
-      <input type="range" min={50} max={150} value={fx[key]} onChange={(e) => setFx({ ...fx, [key]: Number(e.target.value) })} className="w-full accent-[var(--volt)]" />
+      <input type="range" min={50} max={150} value={fx[key]} onChange={(e) => setFx({ ...fx, [key]: Number(e.target.value) })} className="w-full accent-[var(--paper)]" />
     </label>
   );
 
   return (
-    <div className="fixed inset-0 z-[100] grid place-items-center bg-ink/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Insert image">
-      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-ink-2 shadow-2xl">
+    <div className="fixed inset-0 z-[100] grid place-items-center bg-ink/75 p-3 sm:p-6" role="dialog" aria-modal="true" aria-label="Insert image">
+      <div className="flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-line bg-ink-2 shadow-2xl">
         {/* header */}
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <p className="flex items-center gap-2 font-medium">
-            <ImageUp className="size-4 text-volt" /> {img ? "Edit image" : "Insert image"}
+            <ImageUp className="size-4 text-dim" /> {img ? "Edit image" : "Insert image"}
           </p>
           <button type="button" onClick={close} disabled={busy} aria-label="Close" className="grid size-8 place-items-center rounded-md text-dim hover:bg-ink-3 hover:text-paper">
             <X className="size-4" />
@@ -332,10 +332,10 @@ export default function ImageInsertModal({
                 pick(e.dataTransfer.files?.[0]);
               }}
               className={`flex w-full flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed px-6 py-16 text-center transition ${
-                dragOver ? "border-volt bg-volt/[0.06]" : "border-line hover:border-paper/30"
+                dragOver ? "border-paper/30 bg-ink-3" : "border-line hover:border-paper/30"
               }`}
             >
-              {file ? <LoaderCircle className="size-8 animate-spin text-volt" /> : <Upload className="size-8 text-dim" />}
+              {file ? <LoaderCircle className="size-8 animate-spin text-dim" /> : <Upload className="size-8 text-dim" />}
               <span className="text-base">{file ? "Loading…" : "Drop an image, click to choose, or paste (Ctrl+V)"}</span>
               <span className="text-xs text-dim">JPG, PNG, WebP, GIF · up to 15 MB · you can crop and adjust it next</span>
             </button>
@@ -366,7 +366,7 @@ export default function ImageInsertModal({
                   </div>
                   {/* crop box */}
                   <div
-                    className="absolute cursor-move border border-volt"
+                    className="absolute cursor-move border border-paper"
                     style={{ left: crop.x * dw, top: crop.y * dh, width: crop.w * dw, height: crop.h * dh }}
                     onPointerDown={(e) => onDown(e, "move")}
                     onPointerMove={onMove}
@@ -384,7 +384,7 @@ export default function ImageInsertModal({
                         onPointerDown={(e) => onDown(e, h)}
                         onPointerMove={onMove}
                         onPointerUp={onUp}
-                        className={`absolute size-3.5 rounded-sm border-2 border-ink bg-volt ${h.includes("n") ? "-top-[7px]" : "-bottom-[7px]"} ${
+                        className={`absolute size-3.5 rounded-sm border-2 border-ink bg-paper ${h.includes("n") ? "-top-[7px]" : "-bottom-[7px]"} ${
                           h.includes("w") ? "-left-[7px]" : "-right-[7px]"
                         } ${h === "nw" || h === "se" ? "cursor-nwse-resize" : "cursor-nesw-resize"}`}
                       />
@@ -399,7 +399,7 @@ export default function ImageInsertModal({
                 <button type="button" className={btn} onClick={() => rotate(1)}>
                   <RotateCw className="size-3.5" /> Rotate right
                 </button>
-                <button type="button" className={`${btn} ${flip ? "border-volt/50 text-volt" : ""}`} onClick={() => setFlip((f) => !f)}>
+                <button type="button" className={`${btn} ${flip ? "border-paper/30" : ""}`} onClick={() => setFlip((f) => !f)}>
                   <FlipHorizontal2 className="size-3.5" /> Flip
                 </button>
                 <button type="button" className={btn} onClick={() => setAspectPreset(aspect)}>
@@ -416,7 +416,7 @@ export default function ImageInsertModal({
             <div className="space-y-5 p-5">
               <div>
                 <p className="mb-2 flex items-center gap-1.5 text-xs font-medium text-paper/80">
-                  <Crop className="size-3.5 text-volt" /> Crop
+                  <Crop className="size-3.5 text-dim" /> Crop
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {ASPECTS.map((a) => (
@@ -424,7 +424,7 @@ export default function ImageInsertModal({
                       key={a.id}
                       type="button"
                       onClick={() => setAspectPreset(a.id)}
-                      className={`h-8 rounded-md border px-2.5 font-mono text-xs transition ${aspect === a.id ? "border-volt bg-volt/10 text-volt" : "border-line text-dim hover:text-paper"}`}
+                      className={`h-8 rounded-md border px-2.5 font-mono text-xs transition ${aspect === a.id ? "border-paper/30 bg-ink-3 text-paper" : "border-line text-dim hover:text-paper"}`}
                     >
                       {a.label}
                     </button>
@@ -435,7 +435,7 @@ export default function ImageInsertModal({
               <div className="space-y-2.5">
                 <p className="flex items-center justify-between text-xs font-medium text-paper/80">
                   <span className="flex items-center gap-1.5">
-                    <SlidersHorizontal className="size-3.5 text-volt" /> Adjust
+                    <SlidersHorizontal className="size-3.5 text-dim" /> Adjust
                   </span>
                   {(fx.brightness !== 100 || fx.contrast !== 100 || fx.saturate !== 100) && (
                     <button type="button" onClick={() => setFx({ brightness: 100, contrast: 100, saturate: 100 })} className="text-[11px] font-normal text-dim hover:text-paper">
@@ -473,18 +473,18 @@ export default function ImageInsertModal({
                   <span className="flex justify-between text-[11px] text-dim">
                     Quality <span className="font-mono">{Math.round(quality * 100)}</span>
                   </span>
-                  <input type="range" min={50} max={100} value={Math.round(quality * 100)} onChange={(e) => setQuality(Number(e.target.value) / 100)} className="w-full accent-[var(--volt)]" />
+                  <input type="range" min={50} max={100} value={Math.round(quality * 100)} onChange={(e) => setQuality(Number(e.target.value) / 100)} className="w-full accent-[var(--paper)]" />
                 </label>
               )}
 
               <div className="space-y-2">
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-dim">Alt text (required — for accessibility & SEO)</span>
-                  <input value={alt} onChange={(e) => setAlt(e.target.value)} placeholder="What the image shows" className="h-9 w-full rounded-md border border-line bg-ink px-2.5 text-sm outline-none focus:border-volt/60" />
+                  <span className="text-[11px] text-dim">Alt text (required)</span>
+                  <input value={alt} onChange={(e) => setAlt(e.target.value)} placeholder="What the image shows" className="h-9 w-full rounded-md border border-line bg-ink px-2.5 text-sm outline-none focus:border-paper/40" />
                 </label>
                 <label className="block space-y-1">
                   <span className="text-[11px] text-dim">Caption (optional, shown under the image)</span>
-                  <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="e.g. The new DevTools panel" className="h-9 w-full rounded-md border border-line bg-ink px-2.5 text-sm outline-none focus:border-volt/60" />
+                  <input value={caption} onChange={(e) => setCaption(e.target.value)} placeholder="e.g. The new DevTools panel" className="h-9 w-full rounded-md border border-line bg-ink px-2.5 text-sm outline-none focus:border-paper/40" />
                 </label>
               </div>
             </div>
@@ -493,7 +493,7 @@ export default function ImageInsertModal({
 
         {/* footer */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5">
-          <p className="font-mono text-xs text-dim">{img ? `${out.w} × ${out.h}px · ${format.split("/")[1].toUpperCase()} → Cloudinary` : "Saved to Cloudinary → portfolio/blog"}</p>
+          <p className="text-xs text-dim tabular-nums">{img ? `${out.w} × ${out.h}px · ${format.split("/")[1].toUpperCase()}` : "Saved to Cloudinary > portfolio/blog"}</p>
           <div className="flex gap-2">
             <button type="button" onClick={close} disabled={busy} className="h-9 rounded-lg px-3 text-sm text-dim hover:text-paper">
               Cancel

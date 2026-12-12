@@ -53,7 +53,7 @@ export default function JobEditor({ job, created }: { job: JobInput; created?: b
         <Field label="Summary" hint="One sentence about the role.">
           <textarea name="summary" defaultValue={job.summary} rows={2} className={inputCls} />
         </Field>
-        <Field label="Products" hint="One product per line: Name | https://link | one-line description | what I did | what I did … (use **bold** for key words). E.g. Muckard | https://muckard.com | Automated crypto trading platform | Built the **Next.js dashboard**">
+        <Field label="Products" hint="One product per line: Name | https://link | one-line description | what I did | what I did (use **bold** for key words). E.g. Muckard | https://muckard.com | Automated crypto trading platform | Built the **Next.js dashboard**">
           <textarea name="products" defaultValue={job.products.join("\n")} rows={6} className={inputCls} />
         </Field>
         <Field label="What I do" hint="One highlight per line. Wrap key words or numbers in **double asterisks** to make them bold.">
@@ -89,7 +89,7 @@ export default function JobEditor({ job, created }: { job: JobInput; created?: b
             </Field>
           </div>
           <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="current" checked={current} onChange={(e) => setCurrent(e.target.checked)} className="size-4 accent-[var(--volt)]" />
+            <input type="checkbox" name="current" checked={current} onChange={(e) => setCurrent(e.target.checked)} className="size-4 accent-[var(--paper)]" />
             I currently work here
           </label>
           <Field label="Order" hint="Lower shows first.">

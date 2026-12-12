@@ -40,7 +40,7 @@ function parseJson(text: string): Record<string, unknown> {
   } catch {
     const m = cleaned.match(/\{[\s\S]*\}/);
     if (m) return JSON.parse(m[0]);
-    throw new AiError("The AI returned an unexpected format — please try again.");
+    throw new AiError("The AI returned an unexpected format. Please try again.");
   }
 }
 
@@ -70,9 +70,9 @@ export async function proposeMeta(id: string): Promise<Result & { proposal?: Met
 
   const { ip } = await clientInfo();
   const limit = await rateLimit(`seo-ai:${ip}`, 30, 3600);
-  if (!limit.ok) return { error: `AI limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `AI limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
   const key = await getSetting("ai.geminiKey");
-  if (!key) return { error: "Add a Gemini API key in Settings → AI first." };
+  if (!key) return { error: "Add a Gemini API key in Settings > AI first." };
 
   const system = `You are an SEO editor for a personal developer blog. Rewrite the post's title and meta description for search results.
 Rules:
@@ -126,7 +126,7 @@ Return ONLY JSON: {"title": string, "excerpt": string}`;
       const issues2 = problems(t2, e2);
       if (t2 && issues2.length <= issues.length) [title, excerpt, issues] = [t2, e2, issues2];
     }
-    if (!title || !excerpt) throw new AiError("The AI didn't return a title and description — please try again.");
+    if (!title || !excerpt) throw new AiError("The AI didn't return a title and description. Please try again.");
     return {
       ok: true,
       proposal: {
@@ -134,7 +134,7 @@ Return ONLY JSON: {"title": string, "excerpt": string}`;
         oldExcerpt: post.excerpt,
         title: title.slice(0, 120),
         excerpt: excerpt.slice(0, 300),
-        notes: issues.map((i) => `Heads-up: ${i} — edit it before applying if you like.`),
+        notes: issues.map((i) => `Heads-up: ${i}. Edit it before applying if you like.`),
       },
     };
   } catch (err) {
@@ -207,8 +207,8 @@ async function checkOne(url: string): Promise<LinkCheck> {
     const msg = err instanceof SourceError ? err.message : "Couldn't connect.";
     const code = Number(msg.match(/^HTTP (\d{3})$/)?.[1]) || null;
     if (code === 404 || code === 410) return { url, status: "broken", code, note: code === 404 ? "Page not found (404)" : "Page removed (410)" };
-    if (code && BLOCKS_BOTS.has(code)) return { url, status: "unverified", code, note: `The site blocks automated checks (HTTP ${code}) — open it to be sure.` };
-    if (code && code >= 500) return { url, status: "unverified", code, note: `Server error (HTTP ${code}) — may be temporary.` };
+    if (code && BLOCKS_BOTS.has(code)) return { url, status: "unverified", code, note: `The site blocks automated checks (HTTP ${code}). Open it to be sure.` };
+    if (code && code >= 500) return { url, status: "unverified", code, note: `Server error (HTTP ${code}). May be temporary.` };
     if (code) return { url, status: "broken", code, note: `HTTP ${code}` };
     if (/couldn't find that website/i.test(msg)) return { url, status: "broken", code: null, note: "Domain doesn't exist any more." };
     if (/redirects/i.test(msg)) return { url, status: "unverified", code: null, note: "Too many redirects." };
@@ -221,7 +221,7 @@ export async function checkOutboundLinks(id: string): Promise<Result & { results
   await requireAdmin();
   const { ip } = await clientInfo();
   const limit = await rateLimit(`seo-links:${ip}`, 60, 3600);
-  if (!limit.ok) return { error: `Link-check limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `Link-check limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
   try {
     const post = await loadPost(id);
     const all = externalLinks(post.content, await getSetting("seo.siteUrl"));

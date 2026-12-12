@@ -45,11 +45,7 @@ export default async function AutoblogPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHead title="Auto-blog" />
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Every posting day the site reads your news sources, lets Gemini pick the strongest fresh story, writes an SEO post from the original
-        articles (with sources), adds a real cover photo and publishes it — on the schedule you set here.
-      </p>
+      <PageHead title="Auto-blog" intro="Picks a story from your news sources, writes a post from the original articles and publishes it on your schedule." />
       <AutoblogPanel
         config={cfg}
         covers={covers}

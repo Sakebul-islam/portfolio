@@ -9,6 +9,7 @@ import {
   BriefcaseBusiness,
   CalendarClock,
   CalendarDays,
+  Clock,
   Database,
   DatabaseBackup,
   FolderKanban,
@@ -27,13 +28,13 @@ import {
 
 type Item = { href: string; label: string; icon: LucideIcon };
 
-const groups: { title: string; items: Item[] }[] = [
+const groups: { title?: string; items: Item[] }[] = [
   {
-    title: "Overview",
     items: [
       { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
       { href: "/admin/analytics", label: "Analytics", icon: BarChart3 },
       { href: "/admin/monitor", label: "Monitor", icon: Activity },
+      { href: "/admin/today", label: "Today", icon: Clock },
     ],
   },
   {
@@ -49,7 +50,7 @@ const groups: { title: string; items: Item[] }[] = [
     ],
   },
   {
-    title: "Audience",
+    title: "People",
     items: [
       { href: "/admin/messages", label: "Inbox", icon: Inbox },
       { href: "/admin/compose", label: "Send email", icon: Send },
@@ -59,15 +60,10 @@ const groups: { title: string; items: Item[] }[] = [
     ],
   },
   {
-    title: "AI",
+    title: "Site",
     items: [
       { href: "/admin/knowledge", label: "AI knowledge", icon: BrainCircuit },
       { href: "/admin/ai-insights", label: "AI insights", icon: BotMessageSquare },
-    ],
-  },
-  {
-    title: "System",
-    items: [
       { href: "/admin/neon", label: "Neon database", icon: Database },
       { href: "/admin/backups", label: "Backups", icon: DatabaseBackup },
       { href: "/admin/settings", label: "Settings", icon: Settings },
@@ -85,9 +81,9 @@ export default function AdminNav({ unread = 0, onNavigate }: { unread?: number; 
 
   return (
     <nav aria-label="Admin" className="flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-2 [scrollbar-width:thin]">
-      {groups.map((g) => (
-        <div key={g.title} className="mb-3 flex flex-col">
-          <p className="px-3 pt-1 pb-1.5 font-mono text-[10px] tracking-[0.14em] text-dim/70 uppercase">{g.title}</p>
+      {groups.map((g, i) => (
+        <div key={g.title ?? "main"} className={`flex flex-col gap-px ${i ? "mt-3" : ""}`}>
+          {g.title && <p className="px-2.5 pb-1 text-xs text-dim/75">{g.title}</p>}
           {g.items.map(({ href, label, icon: Icon }) => {
             const active = isActive(href);
             return (
@@ -96,15 +92,16 @@ export default function AdminNav({ unread = 0, onNavigate }: { unread?: number; 
                 href={href}
                 aria-current={active ? "page" : undefined}
                 onClick={onNavigate}
-                className={`relative flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-1.5 text-sm transition ${
-                  active ? "bg-volt/10 font-medium text-paper" : "text-dim hover:bg-ink-3 hover:text-paper"
+                className={`flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors md:h-[30px] ${
+                  active ? "bg-ink-3 text-paper" : "text-dim hover:bg-ink-3/60 hover:text-paper"
                 }`}
               >
-                {active && <span aria-hidden className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-volt" />}
-                <Icon className={`size-4 shrink-0 ${active ? "text-volt" : ""}`} />
+                <Icon aria-hidden strokeWidth={1.75} className="size-4 shrink-0" />
                 <span className="min-w-0 truncate">{label}</span>
                 {href === "/admin/messages" && unread > 0 && (
-                  <span className="ml-auto shrink-0 rounded-full bg-volt px-1.5 py-px font-mono text-[0.65rem] font-semibold text-ink">{unread}</span>
+                  <span className="ml-auto shrink-0 text-xs font-medium text-volt tabular-nums" aria-label={`${unread} unread`}>
+                    {unread}
+                  </span>
                 )}
               </Link>
             );

@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import Pager, { usePaged } from "@/components/admin/Pager";
 import { confirmDialog } from "@/components/admin/confirm";
 import { finishMediaUpload, prepareMediaUpload, removeMedia } from "@/app/admin/media-actions";
 import { ACCEPT, MEDIA_RULES, checkFile, type MediaKind } from "@/lib/media-types";
@@ -60,7 +61,7 @@ function Preview({ item }: { item: MediaItem }) {
     <div className="grid aspect-video place-items-center bg-ink-3/60">
       <div className="flex flex-col items-center gap-2 text-dim">
         <Icon className="size-9" />
-        <span className="rounded bg-ink px-2 py-0.5 font-mono text-[11px] uppercase">{item.format}</span>
+        <span className="rounded bg-ink px-2 py-0.5 text-xs uppercase">{item.format}</span>
       </div>
     </div>
   );
@@ -88,6 +89,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
     const q = query.trim().toLowerCase();
     return items.filter((i) => (kind === "all" || i.kind === kind) && (!q || i.name.includes(q)));
   }, [items, kind, query]);
+  const paged = usePaged(shown, 12, `${kind}|${query}`);
 
   const update = (key: string, patch: Partial<Job>) => setJobs((js) => js.map((j) => (j.key === key ? { ...j, ...patch } : j)));
 
@@ -155,7 +157,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
       toast.success(`${what} copied`);
       setTimeout(() => setCopied((c) => (c === text ? "" : c)), 2000);
     } catch {
-      toast.error("Couldn't copy — select the link and copy it by hand.");
+      toast.error("Couldn't copy. Select the link and copy it by hand.");
     }
   }
 
@@ -181,7 +183,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
   return (
     <div className="space-y-6 pb-24">
       {/* Upload */}
-      <section className="rounded-2xl border border-line bg-ink-2 p-5 sm:p-6">
+      <section className="rounded-xl border border-line bg-ink-2 p-5 sm:p-6">
         <button
           type="button"
           disabled={!ready}
@@ -197,11 +199,11 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
             if (ready) addFiles(e.dataTransfer.files);
           }}
           className={`flex w-full flex-col items-center gap-2 rounded-xl border border-dashed p-8 text-center transition disabled:opacity-50 ${
-            drag ? "border-volt bg-volt/[0.06]" : "border-line hover:border-paper/30"
+            drag ? "border-paper/30 bg-ink-3" : "border-line hover:border-paper/30"
           }`}
         >
-          <CloudUpload className="size-8 text-volt" />
-          <span className="text-sm font-medium">{ready ? "Drop files here or click to upload" : "Add your Cloudinary keys in Settings → Media first"}</span>
+          <CloudUpload className="size-8 text-dim" />
+          <span className="text-sm font-medium">{ready ? "Drop files here or click to upload" : "Add your Cloudinary keys in Settings > Media first"}</span>
           <span className="max-w-2xl text-xs leading-relaxed text-dim">
             Images ({types("image").join(", ")}) and documents ({types("document").join(", ")}) up to 10 MB · video ({types("video").join(", ")}) and audio (
             {types("audio").join(", ")}) up to 100 MB.
@@ -209,9 +211,8 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
         </button>
         <input ref={input} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => (addFiles(e.target.files), (e.target.value = ""))} />
         <p className="mt-3 flex gap-2 text-xs leading-relaxed text-dim">
-          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-volt" />
-          Every file is checked by its real content, in your browser and again on the server — a renamed program or script is refused and deleted. Programs,
-          scripts, web pages, SVG and archives are never accepted.
+          <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-ok" />
+          Files are checked by their content, not their name. Programs, scripts, web pages, SVG and archives are refused.
         </p>
 
         {jobs.length > 0 && (
@@ -220,11 +221,11 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
               <li key={j.key} className="rounded-lg border border-line bg-ink/40 px-3 py-2 text-sm">
                 <div className="flex items-center gap-2">
                   {j.status === "done" ? (
-                    <Check className="size-4 shrink-0 text-volt" />
+                    <Check className="size-4 shrink-0 text-ok" />
                   ) : j.status === "error" ? (
                     <X className="size-4 shrink-0 text-red-300" />
                   ) : (
-                    <LoaderCircle className="size-4 shrink-0 animate-spin text-volt" />
+                    <LoaderCircle className="size-4 shrink-0 animate-spin text-dim" />
                   )}
                   <span className="min-w-0 flex-1 truncate">{j.name}</span>
                   <span className="shrink-0 text-xs text-dim">
@@ -238,7 +239,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
                 </div>
                 {j.status === "uploading" && (
                   <div className="mt-2 h-1 overflow-hidden rounded bg-ink-3">
-                    <div className="h-full bg-volt transition-all" style={{ width: `${j.progress}%` }} />
+                    <div className="h-full bg-paper transition-[width]" style={{ width: `${j.progress}%` }} />
                   </div>
                 )}
                 {j.error && <p className="mt-1 text-xs text-red-300">{j.error}</p>}
@@ -249,7 +250,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
       </section>
 
       {/* Library */}
-      <section className="rounded-2xl border border-line bg-ink-2 p-5 sm:p-6">
+      <section className="rounded-xl border border-line bg-ink-2 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           {KINDS.map((k) => {
             const n = k.id === "all" ? items.length : items.filter((i) => i.kind === k.id).length;
@@ -258,9 +259,9 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
                 key={k.id}
                 type="button"
                 onClick={() => setKind(k.id)}
-                className={`h-9 rounded-lg border px-3 text-sm transition ${kind === k.id ? "border-volt/60 bg-volt/10 text-volt" : "border-line text-dim hover:text-paper"}`}
+                className={`h-9 rounded-lg border px-3 text-sm transition ${kind === k.id ? "border-line bg-ink-3 text-paper" : "border-line text-dim hover:text-paper"}`}
               >
-                {k.label} <span className="font-mono text-xs">{n}</span>
+                {k.label} <span className="text-xs tabular-nums">{n}</span>
               </button>
             );
           })}
@@ -271,7 +272,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by name"
-              className="h-9 w-full rounded-lg border border-line bg-ink pr-3 pl-8 text-sm outline-none focus:border-volt/60"
+              className="h-9 w-full rounded-lg border border-line bg-ink pr-3 pl-8 text-sm outline-none focus:border-paper/40"
             />
           </label>
         </div>
@@ -280,11 +281,11 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
 
         {shown.length === 0 ? (
           <p className="mt-4 rounded-xl border border-dashed border-line p-8 text-center text-sm text-dim">
-            {items.length ? "No files match." : "No files yet — upload one above."}
+            {items.length ? "No files match." : "No files yet. Upload one above."}
           </p>
         ) : (
           <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {shown.map((item) => (
+            {paged.rows.map((item) => (
               <li key={item.id} className="overflow-hidden rounded-xl border border-line bg-ink/40">
                 <a href={item.share} target="_blank" rel="noopener" className="block" aria-label={`Open ${item.name}`}>
                   <Preview item={item} />
@@ -300,9 +301,9 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 rounded-lg border border-line bg-ink px-2 py-1.5">
-                    <input readOnly value={item.share} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-dim outline-none" />
-                    <button type="button" onClick={() => copy(item.share, "Share link")} aria-label="Copy share link" className="shrink-0 rounded p-1 text-dim hover:text-volt">
-                      {copied === item.share ? <Check className="size-3.5 text-volt" /> : <Copy className="size-3.5" />}
+                    <input readOnly value={item.share} onFocus={(e) => e.currentTarget.select()} aria-label="Share link" className="min-w-0 flex-1 bg-transparent text-[11px] text-dim tabular-nums outline-none" />
+                    <button type="button" onClick={() => copy(item.share, "Share link")} aria-label="Copy share link" className="shrink-0 rounded p-1 text-dim hover:text-paper">
+                      {copied === item.share ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />}
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-1.5 text-xs">
@@ -321,6 +322,7 @@ export default function MediaLibrary({ initial, ready, error }: { initial: Media
             ))}
           </ul>
         )}
+        <Pager {...paged.pager} label="Library pages" className="mt-5" />
       </section>
     </div>
   );

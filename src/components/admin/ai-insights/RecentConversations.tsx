@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import Pager, { usePaged } from "@/components/admin/Pager";
 
 export type ConversationItem = {
   id: string;
@@ -16,9 +17,11 @@ export type ConversationItem = {
 /** Latest questions with the assistant's reply (click a row to read the full reply). */
 export default function RecentConversations({ items }: { items: ConversationItem[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const paged = usePaged(items, 10);
 
   return (
-    <div className="-mx-5 overflow-x-auto sm:mx-0">
+    <>
+    <div className="-mx-5 relative overflow-x-auto sm:mx-0">
       <table className="w-full min-w-[640px] text-left text-sm">
         <thead className="text-xs text-dim">
           <tr className="border-b border-line">
@@ -30,7 +33,7 @@ export default function RecentConversations({ items }: { items: ConversationItem
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
-          {items.map((c) => {
+          {paged.rows.map((c) => {
             const expanded = open === c.id;
             return (
               <tr key={c.id} className="align-top">
@@ -52,15 +55,15 @@ export default function RecentConversations({ items }: { items: ConversationItem
                 </td>
                 <td className="px-3 py-3">
                   <span
-                    className={`inline-flex rounded-full border px-2 py-0.5 text-xs whitespace-nowrap ${
-                      c.answered ? "border-volt/30 bg-volt/10 text-volt" : "border-iris/30 bg-iris/10 text-iris"
+                    className={`inline-flex rounded-md border px-1.5 py-0.5 text-xs whitespace-nowrap ${
+                      c.answered ? "border-line bg-ink-3 text-paper" : "border-line bg-ink-3 text-dim"
                     }`}
                   >
                     {c.answered ? "Answered" : "Couldn’t answer"}
                   </span>
                 </td>
-                <td className="px-3 py-3 font-mono text-xs whitespace-nowrap text-dim">
-                  {c.model || "—"}
+                <td className="px-3 py-3 text-xs whitespace-nowrap text-dim">
+                  {c.model || "–"}
                   {c.seconds && <span className="block text-dim/70">{c.seconds}</span>}
                 </td>
                 <td className="py-3 pr-5 pl-3 text-right text-xs whitespace-nowrap text-dim sm:pr-0" title={c.when}>
@@ -72,5 +75,7 @@ export default function RecentConversations({ items }: { items: ConversationItem
         </tbody>
       </table>
     </div>
+    <Pager {...paged.pager} label="Question pages" className="border-t border-line pt-4" />
+    </>
   );
 }

@@ -2,7 +2,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import toast from "react-hot-toast";
-import { Check, Copy, Eye, EyeOff, KeyRound, LoaderCircle, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, KeyRound, LoaderCircle, X } from "lucide-react";
 import { changePassword, type PasswordState } from "@/app/admin/security-actions";
 import { MIN_LENGTH, SCORE_LABEL, passwordRules, passwordScore } from "@/lib/password-policy";
 
@@ -48,8 +48,8 @@ function PwInput({
   const [show, setShow] = useState(false);
   return (
     <label className="block space-y-1.5">
-      <span className="text-xs font-medium tracking-wide text-paper/80">{label}</span>
-      <span className={`flex items-center rounded-lg border bg-ink transition focus-within:border-volt/60 ${invalid ? "border-red-400/60" : "border-line"}`}>
+      <span className="text-xs text-dim">{label}</span>
+      <span className={`flex items-center rounded-lg border bg-ink transition focus-within:border-paper/40 ${invalid ? "border-red-400/60" : "border-line"}`}>
         <input
           ref={inputRef}
           name={name}
@@ -108,7 +108,7 @@ export default function SecurityPanel({ info }: { info: Info }) {
     if (!state) return;
     const t = setTimeout(() => {
       if (state.ok) {
-        toast.success("Password changed — other devices were signed out.");
+        toast.success("Password changed. Other devices were signed out.");
         setCurrent("");
         setNext("");
         setConfirm("");
@@ -124,14 +124,14 @@ export default function SecurityPanel({ info }: { info: Info }) {
   const changed = info.changedAt
     ? new Date(info.changedAt).toLocaleString("en-GB", { timeZone: "Asia/Dhaka", dateStyle: "medium", timeStyle: "short" })
     : null;
-  const meterColor = ["bg-red-400", "bg-red-400", "bg-amber-400", "bg-volt", "bg-volt"][score];
+  const meterColor = ["bg-red-400", "bg-red-400", "bg-amber-400", "bg-ok", "bg-ok"][score];
 
   return (
     <section className="rounded-xl border border-line bg-ink-2">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line p-5">
         <div>
           <h2 className="flex items-center gap-2 font-medium">
-            <ShieldCheck className="size-4 text-volt" /> Admin password
+            Admin password
           </h2>
           <p className="mt-1 text-sm text-dim">
             Stored only as a bcrypt hash (cost 12), encrypted in the database. Changing it signs out every other device.
@@ -167,17 +167,17 @@ export default function SecurityPanel({ info }: { info: Info }) {
                 setConfirm(pw);
                 setGenerated(pw);
               }}
-              className="inline-flex items-center gap-1.5 text-xs text-volt hover:underline"
+              className="inline-flex items-center gap-1.5 text-xs text-paper underline decoration-paper/30 underline-offset-4 hover:decoration-paper"
             >
-              <Sparkles className="size-3.5" /> Generate a strong password
+              <KeyRound className="size-3.5" /> Generate a strong password
             </button>
             {generated && (
-              <div className="flex items-center gap-2 rounded-lg border border-volt/30 bg-volt/[0.06] p-2.5">
+              <div className="flex items-center gap-2 rounded-lg border border-paper/25 bg-ink-3 p-2.5">
                 <code className="min-w-0 flex-1 truncate font-mono text-sm text-paper">{generated}</code>
                 <button
                   type="button"
-                  onClick={() => navigator.clipboard.writeText(generated).then(() => toast.success("Copied — save it in your password manager"))}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-xs hover:border-volt/50"
+                  onClick={() => navigator.clipboard.writeText(generated).then(() => toast.success("Copied. Save it in your password manager"))}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line px-2 py-1 text-xs hover:border-paper/30"
                 >
                   <Copy className="size-3.5" /> Copy
                 </button>
@@ -188,7 +188,7 @@ export default function SecurityPanel({ info }: { info: Info }) {
           <div className="space-y-1.5">
             <PwInput name="confirm" label="Confirm new password" value={confirm} onChange={setConfirm} autoComplete="new-password" invalid={state?.field === "confirm" || (confirm.length > 0 && !matches)} />
             {confirm.length > 0 && (
-              <p className={`flex items-center gap-1.5 text-xs ${matches ? "text-volt" : "text-red-300"}`}>
+              <p className={`flex items-center gap-1.5 text-xs ${matches ? "text-ok" : "text-red-300"}`}>
                 {matches ? <Check className="size-3.5" /> : <X className="size-3.5" />} {matches ? "Passwords match" : "Passwords don't match yet"}
               </p>
             )}
@@ -202,7 +202,7 @@ export default function SecurityPanel({ info }: { info: Info }) {
 
         {/* requirements */}
         <div className="rounded-lg border border-line bg-ink/50 p-4">
-          <p className="text-xs font-medium tracking-wide text-paper/80">Requirements</p>
+          <p className="text-xs text-dim">Requirements</p>
           <ul className="mt-3 space-y-2">
             {rules.map((r) => (
               <li key={r.id} className={`flex items-start gap-2 text-xs transition-colors ${r.ok ? "text-paper" : "text-dim"}`}>

@@ -19,7 +19,7 @@ export async function prepareMediaUpload(fileName: unknown, size: unknown, headB
   }
   const { ip } = await clientInfo();
   const limit = await rateLimit(`media-upload:${ip}`, 60, 3600);
-  if (!limit.ok) return { error: `Upload limit reached — try again in ${waitText(limit.retryAfterSec)}.` };
+  if (!limit.ok) return { error: `Upload limit reached. Try again in ${waitText(limit.retryAfterSec)}.` };
   try {
     return await signUpload(fileName, size, new Uint8Array(Buffer.from(headB64, "base64")));
   } catch (err) {

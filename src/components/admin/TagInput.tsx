@@ -35,11 +35,11 @@ export default function TagInput({
   return (
     <div className="space-y-2">
       <input type="hidden" name={name} value={value.join(", ")} />
-      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg border border-line bg-ink p-1.5 focus-within:border-volt/60">
+      <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-lg border border-line bg-ink p-1.5 focus-within:border-paper/40">
         {value.map((t) => (
-          <span key={t} className="inline-flex items-center gap-1 rounded-full border border-volt/30 bg-volt/10 py-0.5 pr-1 pl-2.5 text-xs text-volt">
+          <span key={t} className="inline-flex items-center gap-1 rounded-md border border-line bg-ink-3 py-0.5 pr-1 pl-2.5 text-xs text-paper">
             {t}
-            <button type="button" onClick={() => remove(t)} aria-label={`Remove ${t}`} className="grid size-4 place-items-center rounded-full hover:bg-volt/20">
+            <button type="button" onClick={() => remove(t)} aria-label={`Remove ${t}`} className="grid size-4 place-items-center rounded-full hover:bg-paper/10">
               <X className="size-3" />
             </button>
           </span>
@@ -68,7 +68,7 @@ export default function TagInput({
               type="button"
               key={s}
               onClick={() => add(s)}
-              className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs text-dim transition hover:border-volt/40 hover:text-paper"
+              className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-xs text-dim transition hover:border-paper/30 hover:text-paper"
             >
               <Plus className="size-3" /> {s}
             </button>

@@ -75,18 +75,13 @@ export default async function NewsletterPage() {
       .filter((p) => p.newsletterSentAt && !logged.has(p.id))
       .map((p) => ({ postId: p.id, slug: p.slug, title: p.title, sent: -1, failed: 0, at: p.newsletterSentAt!.toISOString() })),
   ]
-    .sort((a, b) => b.at.localeCompare(a.at))
-    .slice(0, 30);
+    .sort((a, b) => b.at.localeCompare(a.at));
 
   const sendingPost = sendingId ? byId.get(sendingId) : undefined;
 
   return (
     <>
-      <PageHead title="Newsletter" />
-      <p className="-mt-4 mb-8 max-w-3xl text-sm text-dim">
-        Readers subscribe from the blog and are active right away (no confirmation email). Each new post is emailed to active subscribers in small batches — one email per post, with a
-        one-click unsubscribe link.
-      </p>
+      <PageHead title="Newsletter" intro="Each new post goes to your active subscribers by email, with a one-click unsubscribe link." />
       <NewsletterPanel
         counts={counts}
         autoSend={cfg.autoSend}
